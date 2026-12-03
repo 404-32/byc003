@@ -1,0 +1,7 @@
+import {
+  "404-32/moonlineage",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
