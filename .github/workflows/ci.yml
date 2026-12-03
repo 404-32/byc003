@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit on Unix
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s latest
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Install MoonBit on Windows
+        if: runner.os == 'Windows'
+        env:
+          MOONBIT_INSTALL_VERSION: latest
+        run: |
+          Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+          irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
+          "C:\Users\runneradmin\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Show versions
+        run: moon version --all
+
+      - name: Check
+        run: moon check --deny-warn
+
+      - name: Format
+        run: moon fmt --check
+
+      - name: Test
+        run: moon test
+
+      - name: Run demo
+        run: moon run cmd/main -- demo
+
+      - name: Validate example events
+        run: moon run cmd/main -- validate examples/orders.ndjson
+
+      - name: Query example impact
+        run: moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders

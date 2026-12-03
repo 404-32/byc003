@@ -1,0 +1,123 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "404-32/moonlineage"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn decode_dataset(@json.Json, String) -> Result[DatasetRef, String]
+
+pub fn decode_run_event(@json.Json) -> Result[LineageEvent, String]
+
+pub fn decode_run_event_text(StringView) -> Result[LineageEvent, String]
+
+pub fn diff_schema(Array[SchemaField], Array[SchemaField]) -> Array[SchemaChange]
+
+pub fn encode_dataset(DatasetRef) -> @json.Json
+
+pub fn encode_run_event(LineageEvent) -> @json.Json
+
+pub fn encode_run_event_text(LineageEvent) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct DatasetId {
+  namespace_id : String
+  name : String
+}
+pub fn DatasetId::new(String, String) -> Self
+pub fn DatasetId::qualified_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct DatasetRef {
+  id : DatasetId
+  schema : Array[SchemaField]
+}
+pub fn DatasetRef::new(DatasetId) -> Self
+pub fn DatasetRef::with_schema(DatasetId, Array[SchemaField]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct JobId {
+  namespace_id : String
+  name : String
+}
+pub fn JobId::new(String, String) -> Self
+pub fn JobId::qualified_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct JobRecord {
+  id : JobId
+  inputs : Array[DatasetId]
+  outputs : Array[DatasetId]
+  run_ids : Array[String]
+  mut last_state : RunState
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LineageEvent {
+  event_time : String
+  producer : String
+  state : RunState
+  run_id : String
+  job : JobId
+  inputs : Array[DatasetRef]
+  outputs : Array[DatasetRef]
+}
+pub fn LineageEvent::new(String, String, RunState, String, JobId, Array[DatasetRef], Array[DatasetRef]) -> Self
+pub fn LineageEvent::signature(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct LineageGraph {
+  events : Array[LineageEvent]
+  jobs : Array[JobRecord]
+  datasets : Array[DatasetId]
+}
+pub fn LineageGraph::apply(Self, LineageEvent) -> Bool
+pub fn LineageGraph::dataset_count(Self) -> Int32
+pub fn LineageGraph::direct_downstream_datasets(Self, DatasetId) -> Array[DatasetId]
+pub fn LineageGraph::direct_upstream_datasets(Self, DatasetId) -> Array[DatasetId]
+pub fn LineageGraph::downstream_datasets(Self, DatasetId) -> Array[DatasetId]
+pub fn LineageGraph::event_count(Self) -> Int32
+pub fn LineageGraph::impacted_jobs(Self, DatasetId) -> Array[JobId]
+pub fn LineageGraph::ingest(Self, Array[LineageEvent]) -> Int32
+pub fn LineageGraph::job_count(Self) -> Int32
+pub fn LineageGraph::new() -> Self
+pub fn LineageGraph::upstream_datasets(Self, DatasetId) -> Array[DatasetId]
+pub fn LineageGraph::upstream_jobs(Self, DatasetId) -> Array[JobId]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunState {
+  Start
+  Running
+  Complete
+  Abort
+  Fail
+  Other(String)
+}
+pub fn RunState::event_type(Self) -> String
+pub fn RunState::parse(StringView) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SchemaChange {
+  Added(String, String)
+  Removed(String, String)
+  TypeChanged(String, String, String)
+  NullabilityChanged(String, Bool, Bool)
+}
+pub fn SchemaChange::describe(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct SchemaField {
+  name : String
+  data_type : String
+  nullable : Bool
+}
+pub fn SchemaField::new(String, String, Bool) -> Self
+
+// Type aliases
+
+// Traits
