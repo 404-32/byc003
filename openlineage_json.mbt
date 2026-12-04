@@ -96,10 +96,124 @@ fn looks_like_uri(value : String) -> Bool {
 }
 
 ///|
+fn is_digit(unit : UInt16) -> Bool {
+  unit >= 48 && unit <= 57
+}
+
+///|
+fn two_digits(units : ArrayView[UInt16], offset : Int32) -> Int32? {
+  if offset + 1 >= units.length() ||
+    !is_digit(units[offset]) ||
+    !is_digit(units[offset + 1]) {
+    return None
+  }
+  Some((units[offset].to_int() - 48) * 10 + units[offset + 1].to_int() - 48)
+}
+
+///|
+fn four_digits(units : ArrayView[UInt16], offset : Int32) -> Int32? {
+  if offset + 3 >= units.length() {
+    return None
+  }
+  let mut value = 0
+  let mut index = offset
+  while index <= offset + 3 {
+    if !is_digit(units[index]) {
+      return None
+    }
+    value = value * 10 + units[index].to_int() - 48
+    index += 1
+  }
+  Some(value)
+}
+
+///|
+fn days_in_month(year : Int32, month : Int32) -> Int32 {
+  match month {
+    2 =>
+      if year % 400 == 0 || (year % 4 == 0 && year % 100 != 0) {
+        29
+      } else {
+        28
+      }
+    4 | 6 | 9 | 11 => 30
+    _ => 31
+  }
+}
+
+///|
 fn looks_like_datetime(value : String) -> Bool {
-  value.length() >= 20 &&
-  (value.contains("T") || value.contains("t")) &&
-  value.contains(":")
+  let units = value.code_units()
+  if units.length() < 20 {
+    return false
+  }
+  if units[4] != 45 || units[7] != 45 || units[13] != 58 || units[16] != 58 {
+    return false
+  }
+  if units[10] != 84 && units[10] != 116 {
+    return false
+  }
+  let year = four_digits(units, 0)
+  let month = two_digits(units, 5)
+  let day = two_digits(units, 8)
+  let hour = two_digits(units, 11)
+  let minute = two_digits(units, 14)
+  let second = two_digits(units, 17)
+  if year is None ||
+    month is None ||
+    day is None ||
+    hour is None ||
+    minute is None ||
+    second is None {
+    return false
+  }
+  let year_value = year.unwrap()
+  let month_value = month.unwrap()
+  let day_value = day.unwrap()
+  let hour_value = hour.unwrap()
+  let minute_value = minute.unwrap()
+  let second_value = second.unwrap()
+  if month_value < 1 ||
+    month_value > 12 ||
+    day_value < 1 ||
+    day_value > days_in_month(year_value, month_value) ||
+    hour_value > 23 ||
+    minute_value > 59 ||
+    second_value > 60 {
+    return false
+  }
+  let mut index = 19
+  if units[index] == 46 {
+    index += 1
+    let fraction_start = index
+    while index < units.length() && is_digit(units[index]) {
+      index += 1
+    }
+    if index == fraction_start {
+      return false
+    }
+  }
+  if index >= units.length() {
+    return false
+  }
+  if units[index] == 90 || units[index] == 122 {
+    return index + 1 == units.length()
+  }
+  if units[index] != 43 && units[index] != 45 {
+    return false
+  }
+  let offset_hour = two_digits(units, index + 1)
+  let colon = index + 3
+  if offset_hour is None || colon >= units.length() || units[colon] != 58 {
+    return false
+  }
+  let offset_minute = two_digits(units, colon + 1)
+  if offset_minute is None {
+    return false
+  }
+  offset_hour.unwrap() <= 23 &&
+  offset_minute.unwrap() <= 59 &&
+  colon + 3 == units.length()
 }
 
 ///|
@@ -193,12 +307,12 @@ fn decode_schema_fields(
       Some(_) => return Err("\{field_path}.type: expected string")
     }
     let nullable = match field.get("nullable") {
-      None => false
-      Some(True) => true
-      Some(False) => false
+      None => None
+      Some(True) => Some(true)
+      Some(False) => Some(false)
       Some(_) => return Err("\{field_path}.nullable: expected boolean")
     }
-    fields.push(SchemaField::new(field_name, data_type, nullable))
+    fields.push(SchemaField::from_openlineage(field_name, data_type, nullable))
     index += 1
   }
   Ok(fields)
@@ -459,7 +573,10 @@ fn encoded_schema_field(
   } else {
     object.set("type", Json::string(field.data_type))
   }
-  object.set("nullable", Json::boolean(field.nullable))
+  match field.nullable {
+    Some(value) => object.set("nullable", Json::boolean(value))
+    None => object.remove("nullable")
+  }
   Json::object(object)
 }
 

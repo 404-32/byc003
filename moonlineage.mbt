@@ -87,7 +87,7 @@ pub fn JobId::qualified_name(self : JobId) -> String {
 pub struct SchemaField {
   name : String
   data_type : String
-  nullable : Bool
+  nullable : Bool?
 }
 
 ///|
@@ -95,6 +95,15 @@ pub fn SchemaField::new(
   name : String,
   data_type : String,
   nullable : Bool,
+) -> SchemaField {
+  { name, data_type, nullable: Some(nullable), }
+}
+
+///|
+pub fn SchemaField::from_openlineage(
+  name : String,
+  data_type : String,
+  nullable : Bool?,
 ) -> SchemaField {
   { name, data_type, nullable, }
 }
@@ -257,11 +266,6 @@ pub fn LineageEvent::with_facets(
 }
 
 ///|
-pub fn LineageEvent::signature(self : LineageEvent) -> String {
-  "\{self.run_id}|\{self.state.event_type()}|\{self.job.qualified_name()}"
-}
-
-///|
 /// A materialized job in the lineage graph.
 #derive(Eq, @debug.Debug)
 pub struct JobRecord {
@@ -345,11 +349,6 @@ fn find_job(graph : LineageGraph, id : JobId) -> Int32 {
 pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
   if self.events.contains(event) {
     return false
-  }
-  for existing in self.events {
-    if existing.signature() == event.signature() {
-      return false
-    }
   }
   self.events.push(event)
   let job_index = find_job(self, event.job)
@@ -562,14 +561,12 @@ pub fn diff_schema(
             ),
           )
         }
-        if old_field.nullable != new_field.nullable {
-          changes.push(
-            NullabilityChanged(
-              old_field.name,
-              old_field.nullable,
-              new_field.nullable,
-            ),
-          )
+        match (old_field.nullable, new_field.nullable) {
+          (Some(before), Some(after)) =>
+            if before != after {
+              changes.push(NullabilityChanged(old_field.name, before, after))
+            }
+          _ => ()
         }
       }
     }

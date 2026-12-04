@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.2.0`
+- 本次申报版本：`0.2.1`
 
 ## 项目定位
 
@@ -39,6 +39,9 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 - 所有 Facet 校验并保留规范必填 `_producer`、`_schemaURL`。
 - Schema Facet 保留字段描述、序号、嵌套字段、nullability 和扩展属性。
 - 未知 Facet、自定义字段、扩展属性及“存在但为空”的容器不再被回写丢弃。
+- 同一 run 的多次 RUNNING/OTHER 事件只有在内容完全相同才去重，避免丢失运行记录。
+- Schema 字段缺失 nullability 时保持缺失，不擅自补成 `false`。
+- EventTime 按 RFC 3339 日期、时间、时区和日历范围进行校验。
 - 新增 `roundtrip` CLI，回写结果可直接交给其他 OpenLineage 生产者或消费者。
 
 ## 实际互操作流程
@@ -56,7 +59,7 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 ## 当前成果与一个月计划
 
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
-任务分析、Schema Diff、10 个 MoonBit 测试，以及官方 Schema 与消费者 CI。
+任务分析、Schema Diff、15 个 MoonBit 测试，以及官方 Schema 与消费者 CI。
 
 第 1 周补齐 DatasetEvent、JobEvent 与更多官方 Facet 样例；第 2 周增加持久化快照、
 重放和循环图测试；第 3 周实现明确语法边界的列级血缘与兼容等级；第 4 周接入
@@ -65,7 +68,8 @@ MoonBit DataFrame/SQL/Parquet 示例并完成基准和验收材料。
 ## 行为范围与验收
 
 本期保证 RunEvent 系列及标准 Facet 容器互操作；暂不承诺 DatasetEvent/JobEvent
-生产、全部自定义 Facet 的语义校验或非 JSON 传输。上述边界已写入兼容性文档。
+生产、全部自定义 Facet 的语义校验或非 JSON 传输。当前血缘图驻留内存，持久化、
+时间戳重排和大规模索引列入后续计划；上述边界已写入 README 与兼容性文档。
 
 验收产物包括：可发布至 Mooncakes 的库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及

@@ -48,6 +48,11 @@ jobs:
       - name: Test
         run: moon test
 
+      - name: Test core on portable targets
+        run: |
+          moon test -p 404-32/moonlineage --target wasm-gc
+          moon test -p 404-32/moonlineage --target js
+
       - name: Run demo
         run: moon run cmd/main -- demo
 
