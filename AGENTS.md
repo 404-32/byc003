@@ -13,6 +13,8 @@ moon check --deny-warn
 moon test
 moon run cmd/main -- demo
 moon run cmd/main -- validate examples/orders.ndjson
+moon run cmd/main -- roundtrip compat/run-event.json _build/compat/run-event.roundtrip.json
+python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-event.roundtrip.json
 ```
 
 ## Design constraints

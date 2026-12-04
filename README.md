@@ -16,14 +16,23 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 
 ## Status
 
-Initial-review candidate, implemented and tested with MoonBit `0.1.20261126`
-and `moonc v1.0.0-rc1`.
+OpenLineage compatibility candidate, implemented and tested with MoonBit
+`0.1.20261126` and `moonc v1.0.0-rc1`.
+
+Interoperability baseline:
+
+- OpenLineage core schema `2.0.2`
+- `SchemaDatasetFacet` `1.2.0`
+- `openlineage-python` `1.55.0`
 
 The current foundation includes:
 
 - Normalized OpenLineage `RunEvent` model.
-- JSON parsing, validation, and serialization.
-- Dataset schema facet support.
+- Required `schemaURL` and facet metadata validation.
+- Run, Job, Dataset, Input Dataset, and Output Dataset facet preservation.
+- Dataset schema facet support, including nested field metadata.
+- Unknown extension properties are preserved instead of silently dropped.
+- All standard RunEvent states: START, RUNNING, COMPLETE, ABORT, FAIL, OTHER.
 - Idempotent event ingestion.
 - Incremental job and dataset graph.
 - Direct and transitive upstream/downstream queries.
@@ -44,6 +53,7 @@ Run a realistic impact query:
 ```bash
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- roundtrip compat/run-event.json _build/run-event.roundtrip.json
 ```
 
 Expected impact from the included example:
@@ -86,7 +96,8 @@ The CLI accepts one OpenLineage RunEvent JSON object per line:
   "eventType": "COMPLETE",
   "eventTime": "2026-12-03T08:05:00Z",
   "producer": "https://github.com/404-32/byc003",
-  "run": { "runId": "run-clean-001" },
+  "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
+  "run": { "runId": "11111111-1111-4111-8111-111111111111" },
   "job": { "namespace": "orders", "name": "clean" },
   "inputs": [{ "namespace": "s3", "name": "raw/orders" }],
   "outputs": [{ "namespace": "s3", "name": "curated/orders" }]
@@ -99,6 +110,8 @@ Optional output schema facets use the OpenLineage schema shape:
 {
   "facets": {
     "schema": {
+      "_producer": "https://github.com/404-32/byc003",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet",
       "fields": [
         { "name": "id", "type": "LONG", "nullable": false },
         { "name": "amount", "type": "DECIMAL", "nullable": false }
@@ -124,6 +137,24 @@ work focuses on:
 
 - [Initial-review proposal](docs/proposal.md)
 - [Architecture](docs/architecture.md)
+- [OpenLineage compatibility](docs/openlineage-compatibility.md)
+
+## Interoperability verification
+
+The conformance fixture is validated in both directions:
+
+```bash
+python -m pip install -r compat/requirements.txt
+mkdir -p _build/compat
+moon run cmd/main -- roundtrip compat/run-event.json _build/compat/run-event.roundtrip.json
+python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-event.roundtrip.json
+```
+
+The verifier requires:
+
+1. Input and output to pass the official OpenLineage `2.0.2` JSON Schema.
+2. The output to reconstruct successfully through `openlineage-python 1.55.0`.
+3. Input and MoonLineage output to be semantically identical JSON.
 
 ## Originality and licensing
 

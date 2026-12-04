@@ -28,7 +28,7 @@ fn demo() -> Unit {
     "2026-12-03T08:00:00Z",
     "https://github.com/404-32/byc003",
     @moonlineage.Complete,
-    "run-clean-001",
+    "11111111-1111-4111-8111-111111111111",
     @moonlineage.JobId::new("orders", "clean"),
     [@moonlineage.DatasetRef::new(raw)],
     [@moonlineage.DatasetRef::new(curated)],
@@ -37,7 +37,7 @@ fn demo() -> Unit {
     "2026-12-03T08:10:00Z",
     "https://github.com/404-32/byc003",
     @moonlineage.Complete,
-    "run-feature-001",
+    "22222222-2222-4222-8222-222222222222",
     @moonlineage.JobId::new("ml", "build_features"),
     [@moonlineage.DatasetRef::new(curated)],
     [@moonlineage.DatasetRef::new(features)],
@@ -46,7 +46,7 @@ fn demo() -> Unit {
     "2026-12-03T08:20:00Z",
     "https://github.com/404-32/byc003",
     @moonlineage.Complete,
-    "run-train-001",
+    "33333333-3333-4333-8333-333333333333",
     @moonlineage.JobId::new("ml", "train"),
     [@moonlineage.DatasetRef::new(features)],
     [@moonlineage.DatasetRef::new(model)],
@@ -65,28 +65,51 @@ fn usage() -> Unit {
   println("MoonLineage")
   println("  moon run cmd/main")
   println("  moon run cmd/main -- validate <events.ndjson>")
+  println("  moon run cmd/main -- roundtrip <input.ndjson> <output.ndjson>")
   println("  moon run cmd/main -- impact <events.ndjson> <namespace> <dataset>")
   println("")
   println("Input is one OpenLineage RunEvent JSON object per line.")
 }
 
 ///|
-async fn load_graph(path : String) -> @moonlineage.LineageGraph {
+async fn load_events(path : String) -> Array[@moonlineage.LineageEvent] {
   let text = @fs.read_text(path)
-  let graph = @moonlineage.LineageGraph::new()
+  match @moonlineage.decode_run_event_text(text) {
+    Ok(event) => return [event]
+    Err(_) => ()
+  }
+  let events = []
   let mut line_number = 0
   for part in text.split("\n") {
     line_number += 1
     let line = part.trim()
     if !line.is_empty() {
       match @moonlineage.decode_run_event_text(line) {
-        Ok(event) => ignore(graph.apply(event))
+        Ok(event) => events.push(event)
         Err(message) =>
           raise Failure::Failure("line \{line_number}: \{message}")
       }
     }
   }
+  events
+}
+
+///|
+async fn load_graph(path : String) -> @moonlineage.LineageGraph {
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(graph.ingest(load_events(path)))
   graph
+}
+
+///|
+async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
+  let events = load_events(input_path)
+  let mut output = ""
+  for event in events {
+    output = output + @moonlineage.encode_run_event_text(event) + "\n"
+  }
+  @fs.write_text(output_path, output)
+  println("roundtrip: \{events.length()} OpenLineage RunEvents")
 }
 
 ///|
@@ -109,6 +132,14 @@ async fn main {
         println(
           "valid: \{graph.event_count()} events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
         )
+      } else {
+        usage()
+      }
+    "roundtrip" =>
+      if args.length() == 4 {
+        roundtrip_file(args[2], args[3]) catch {
+          error => println("roundtrip failed: \{error}")
+        }
       } else {
         usage()
       }

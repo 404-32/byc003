@@ -31,6 +31,11 @@ jobs:
           irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
           "C:\Users\runneradmin\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Show versions
         run: moon version --all
 
@@ -51,3 +56,13 @@ jobs:
 
       - name: Query example impact
         run: moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+
+      - name: Install OpenLineage conformance dependencies
+        run: python -m pip install -r compat/requirements.txt
+
+      - name: Verify OpenLineage 2.0.2 interoperability
+        shell: bash
+        run: |
+          mkdir -p _build/compat
+          moon run cmd/main -- roundtrip compat/run-event.json _build/compat/run-event.roundtrip.json
+          python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-event.roundtrip.json

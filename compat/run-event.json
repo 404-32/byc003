@@ -1,0 +1,86 @@
+{
+  "eventType": "COMPLETE",
+  "eventTime": "2026-12-04T03:00:00Z",
+  "producer": "https://github.com/404-32/byc003",
+  "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
+  "run": {
+    "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "facets": {
+      "nominalTime": {
+        "_producer": "https://github.com/404-32/byc003",
+        "_schemaURL": "https://openlineage.io/spec/facets/1-0-0/NominalTimeRunFacet.json",
+        "nominalStartTime": "2026-12-04T02:50:00Z"
+      }
+    }
+  },
+  "job": {
+    "namespace": "orders",
+    "name": "clean",
+    "facets": {
+      "documentation": {
+        "_producer": "https://github.com/404-32/byc003",
+        "_schemaURL": "https://openlineage.io/spec/facets/1-0-0/DocumentationJobFacet.json",
+        "description": "Cleans and validates raw order records."
+      }
+    }
+  },
+  "inputs": [
+    {
+      "namespace": "s3",
+      "name": "raw/orders",
+      "facets": {},
+      "inputFacets": {
+        "dataQualityMetrics": {
+          "_producer": "https://github.com/404-32/byc003",
+          "_schemaURL": "https://openlineage.io/spec/facets/1-0-3/DataQualityMetricsInputDatasetFacet.json",
+          "rowCount": 120,
+          "columnMetrics": {}
+        }
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "namespace": "s3",
+      "name": "curated/orders",
+      "facets": {
+        "schema": {
+          "_producer": "https://github.com/404-32/byc003",
+          "_schemaURL": "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet",
+          "fields": [
+            {
+              "name": "order_id",
+              "type": "LONG",
+              "description": "Stable order identifier.",
+              "ordinal_position": 1,
+              "nullable": false,
+              "fields": [
+                {
+                  "name": "source_system",
+                  "type": "STRING"
+                }
+              ]
+            },
+            {
+              "name": "amount",
+              "type": "DECIMAL",
+              "ordinal_position": 2,
+              "nullable": true
+            }
+          ]
+        }
+      },
+      "outputFacets": {
+        "outputStatistics": {
+          "_producer": "https://github.com/404-32/byc003",
+          "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/OutputStatisticsOutputDatasetFacet.json",
+          "rowCount": 119
+        }
+      },
+      "x-custom": "preserved"
+    }
+  ],
+  "x-extension": {
+    "version": 1
+  }
+}

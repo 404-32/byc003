@@ -25,8 +25,11 @@ CLI validation and impact reports
 ### Event layer
 
 `LineageEvent`, `DatasetRef`, and `SchemaField` form the normalized model.
-`decode_run_event_text` validates required OpenLineage fields and produces
-actionable JSON-path errors. `encode_run_event` provides round-trip output.
+Raw Run, Job, Dataset, input, and output facet containers are retained alongside
+the typed Schema projection. `decode_run_event_text` validates required
+OpenLineage `2.0.2` fields and facet metadata, producing actionable JSON-path
+errors. `encode_run_event` preserves extension properties, empty containers,
+and nested Schema metadata during round-trip output.
 
 ### Graph layer
 
@@ -51,13 +54,16 @@ useful in CI and local development.
 - No scheduler or execution engine.
 - No direct database or object-store I/O.
 - No hidden global state.
-- Unknown run-state values are preserved instead of silently discarded.
-- The initial implementation only models output schema facets.
+- Only the six RunEvent states defined by the OpenLineage schema are accepted.
+- DatasetEvent and JobEvent production is not implemented in this version.
+- Unknown Facet payloads are preserved, but only SchemaDatasetFacet fields are
+  projected into typed query structures.
 
 ## Planned extensions
 
 - Persistent append-only snapshots.
-- OpenLineage event-type and custom-facet conformance suites.
+- Broader OpenLineage event and custom-facet conformance suites.
+- DatasetEvent and JobEvent support.
 - Column-level provenance.
 - Compatibility policy and SARIF/JSON output for CI.
 - Adapters for MoonBit DataFrame, SQL, and Parquet packages.
