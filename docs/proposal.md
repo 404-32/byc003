@@ -3,73 +3,70 @@
 ## 基本信息
 
 - 项目名称：MoonLineage
+- GitHub 账号：404-32
 - 项目方向：数据处理 / 开发者工具 / 数据治理基础设施
-- GitHub：https://github.com/404-32/byc003
-- 竞赛方向：新生态项目建设
-- 项目性质：原创实现，参考公开的 OpenLineage 事件规范，不移植或复制其他实现
+- 项目仓库：https://github.com/404-32/byc003
+- Mooncakes 包：`404-32/moonlineage`
+- 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
+- 本次申报版本：`0.2.0`
 
-## 项目简介
+## 项目定位
 
-MoonLineage 是 MoonBit 原生的数据血缘图与变更影响分析基础设施。它接收与
-OpenLineage 兼容的数据任务事件，记录数据输入、处理任务和数据输出之间的关系，
-并回答“上游数据或字段发生变化后，哪些下游数据、任务、报表和模型会受到影响”。
+MoonLineage 是 MoonBit 原生的数据血缘图与变更影响分析基础设施。它把 OpenLineage
+RunEvent 转换为可查询的任务—数据集依赖图，记录运行状态、数据输入输出和 Schema
+变化，并计算上游变更会波及哪些下游任务、报表、特征集和模型。
 
-项目不是某一种文件格式的审计工具，而是为 MoonBit 数据处理生态补齐可嵌入的
-血缘建模、历史重放、影响传播和互操作层，使 MoonBit 数据应用能够接入现有数据治理
-工具，同时保持类型安全和跨后端可嵌入能力。
+项目不绑定调度器或数据库，提供事件互操作、增量建图、双向影响查询和 Schema Diff，
+可作为 MoonBit 数据处理库、ETL CLI、CI 与数据治理服务的共同底层。
 
-## 生态缺口与通用性
+## 生态缺口与使用场景
 
-MoonBit 已出现 DataFrame、Parquet、SQL、对象存储、工作流等方向的项目，但缺少一个
-独立、可复用、与外部生态互操作的数据血缘层。若每个数据处理框架自行实现任务与数据
-集追踪，会重复处理事件格式、去重、图查询和兼容性判断。
+MoonBit 已有 DataFrame、Parquet、SQL、对象存储和 workflow 项目，但缺少独立的
+OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重和影响查询，生态会形成
+不互通的私有协议；MoonLineage 专门补齐这一层，并保持执行引擎无关。
 
-MoonLineage 的复用边界是：不负责执行任务、不绑定具体调度器、不绑定某个数据库，
-只定义统一事件输入、图模型和影响查询。因此它可被数据处理库、ETL CLI、CI 工具和
-数据治理服务共同使用。
+1. 数据工程 CI：字段删除、类型变化或影响超限时，根据历史血缘阻断高风险合并。
+2. 数据治理审计：从报表或模型追溯到特征任务、源数据和 Schema 版本。
+3. 数据事故定位：反查上游根因任务，计算下游 blast radius，降低跨平台排查成本。
 
-## 三个实际使用场景
+## 针对审核意见的修正
 
-1. 数据工程 CI：提交表结构变更时，根据历史血缘计算受影响的下游资产和任务；
-   发现字段删除或类型变化时阻止高风险合并。
-2. 企业数据治理与审计：从训练数据集追溯到特征任务、源数据和模型版本，为删除请求、
-   数据来源核查和模型复现提供结构化证据。
-3. 数据事故定位：报表或模型结果异常时，从故障资产向上游查询根因任务与输入，
-   向下游列出影响范围，替代人工跨平台排查。
+- 兼容基线固定为 OpenLineage 核心 Schema `2.0.2`、SchemaDatasetFacet `1.2.0`。
+- 补齐必填 `schemaURL`，校验 EventTime、Producer URI、RunId UUID 与事件状态。
+- 支持 START、RUNNING、COMPLETE、ABORT、FAIL、OTHER 全部 RunEvent 状态。
+- 完整保留 Run、Job、Dataset、InputDataset、OutputDataset Facet 容器。
+- 所有 Facet 校验并保留规范必填 `_producer`、`_schemaURL`。
+- Schema Facet 保留字段描述、序号、嵌套字段、nullability 和扩展属性。
+- 未知 Facet、自定义字段、扩展属性及“存在但为空”的容器不再被回写丢弃。
+- 新增 `roundtrip` CLI，回写结果可直接交给其他 OpenLineage 生产者或消费者。
 
-## 初审阶段已完成内容
+## 实际互操作流程
 
-- 建立标准化 `RunEvent`、任务、数据集、Schema 字段和变更类型模型。
-- 完成 OpenLineage RunEvent JSON 的解析、必填字段校验和回写。
-- 支持 Dataset Schema Facet 的读取、输出和确定性差异计算。
-- 完成事件幂等写入、增量任务图、直接及传递上下游查询。
-- 提供受影响任务查询、NDJSON 文件校验和影响分析 CLI。
-- 提供端到端示例、单元测试和 GitHub Actions。
+1. `compat/run-event.json` 覆盖 Run/Job/Dataset/Input/Output Facets、嵌套 Schema
+   字段、自定义扩展和必填元数据。
+2. MoonLineage 通过 `roundtrip` 解码、规范化并回写 RunEvent。
+3. 输入和回写结果分别通过官方 OpenLineage `2.0.2` JSON Schema。
+4. 回写结果通过固定版本 `openlineage-python 1.55.0` 构造 RunEvent、Schema Facet
+   和嵌套字段。
+5. 输入与回写结果 JSON 语义完全一致；任一环节失败均阻断 CI。
 
-## 后续一个月实现计划
+当前三项验证均已通过：官方 Schema 校验、同版本消费者重建、无损回写。
 
-- 第 1 周：补齐 OpenLineage 事件变体、规范样例和错误边界。
-- 第 2 周：增加可持久化图快照、重放、冲突与循环图测试。
-- 第 3 周：实现有明确语法边界的列级血缘和 Schema 兼容等级。
-- 第 4 周：接入 MoonBit 数据处理包示例，完成基准、文档和验收材料。
+## 当前成果与一个月计划
 
-## 技术路线
+当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
+任务分析、Schema Diff、10 个 MoonBit 测试，以及官方 Schema 与消费者 CI。
 
-核心采用“事件规范化 -> 幂等增量建图 -> 双向影响遍历 -> 规则化变更分类”的分层设计。
-事件层保持 OpenLineage 互操作，图层只依赖 MoonBit 标准库，查询层提供确定性排序和
-环检测，CLI 层用于无平台依赖的验证与展示。测试将以规范样例、随机图、
-往返序列化和真实管道示例为主。
+第 1 周补齐 DatasetEvent、JobEvent 与更多官方 Facet 样例；第 2 周增加持久化快照、
+重放和循环图测试；第 3 周实现明确语法边界的列级血缘与兼容等级；第 4 周接入
+MoonBit DataFrame/SQL/Parquet 示例并完成基准和验收材料。
 
-## 预期验收产物
+## 行为范围与验收
 
-- 可发布至 mooncakes.io 的 MoonBit 库和 CLI。
-- OpenLineage 兼容事件样例与 Schema Facet 支持。
-- 至少三个可运行示例，覆盖校验、影响查询和 Schema 变更。
-- CI 覆盖检查、构建、测试、格式检查和示例运行。
-- README、架构说明、API 示例、许可证和来源说明。
+本期保证 RunEvent 系列及标准 Facet 容器互操作；暂不承诺 DatasetEvent/JobEvent
+生产、全部自定义 Facet 的语义校验或非 JSON 传输。上述边界已写入兼容性文档。
 
-## 非目标
-
-本期不实现通用任务调度器、完整 SQL 引擎或图形化数据治理平台；这些能力必须建立在
-稳定、可测试的血缘核心之上。
+验收产物包括：可发布至 Mooncakes 的库与 CLI、OpenLineage `2.0.2` 兼容事件、
+Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及
+CI、README、架构、兼容范围、许可证和来源说明。

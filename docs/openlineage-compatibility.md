@@ -1,0 +1,66 @@
+# OpenLineage compatibility
+
+## Compatibility baseline
+
+MoonLineage pins its interoperability contract to:
+
+| Component | Version |
+| --- | --- |
+| OpenLineage core JSON Schema | `2.0.2` |
+| SchemaDatasetFacet | `1.2.0` |
+| Verification consumer | `openlineage-python 1.55.0` |
+
+The compatibility fixtures are copied from OpenLineage commit
+`eb2313393cde2fd798ea6dd589e3fc7d9103fd18` and retained under
+`compat/spec/`.
+
+## Supported behavior
+
+MoonLineage currently supports the OpenLineage RunEvent family:
+
+- `START`, `RUNNING`, `COMPLETE`, `ABORT`, `FAIL`, and `OTHER` event types.
+- Required `eventTime`, `producer`, `schemaURL`, `run.runId`, `job.namespace`,
+  and `job.name` fields.
+- RFC 3339 event timestamps and UUID run identifiers.
+- Run facets and Job facets.
+- Dataset facets, input facets, and output facets.
+- Required BaseFacet `_producer` and `_schemaURL` metadata.
+- SchemaDatasetFacet `1.2.0`, including optional field descriptions, ordinal
+  positions, nested fields, and the MoonLineage nullability extension.
+- Unknown facet payloads and extension properties are retained.
+- Missing optional arrays and present-but-empty facet containers are
+  distinguished and preserved.
+
+For normalized events created by MoonLineage, generated SchemaDatasetFacets
+automatically receive `_producer`, `_schemaURL`, and field metadata.
+
+## Out of scope
+
+- Producing or ingesting DatasetEvent and JobEvent variants.
+- Semantic validation of every registered custom facet schema.
+- Scheduler-specific lifecycle rules beyond RunEvent field validation.
+- Non-JSON transports. MoonLineage operates on JSON values and NDJSON files.
+
+These boundaries are part of the compatibility contract rather than implicit
+behavior.
+
+## Verification flow
+
+```text
+canonical RunEvent
+       |
+       v
+MoonLineage decode -> normalized model -> encode
+       |
+       +--> official JSON Schema 2.0.2: valid
+       +--> openlineage-python 1.55.0: reconstructable
+       +--> canonical input == round-trip output
+```
+
+The fixture `compat/run-event.json` contains Run facets, Job facets, output
+Schema facets with nested metadata, input facets, output facets, custom dataset
+properties, and a custom top-level extension.
+
+CI executes `scripts/verify_openlineage.py` after the MoonLineage round trip.
+The verifier fails on schema errors, consumer reconstruction errors, missing
+facet metadata, or any semantic JSON difference.

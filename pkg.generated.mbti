@@ -7,6 +7,12 @@ import {
 }
 
 // Values
+pub const OPENLINEAGE_SPEC_VERSION : String = "2.0.2"
+
+pub const RUN_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
+
+pub const SCHEMA_DATASET_FACET_SCHEMA_URL : String = "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet"
+
 pub fn decode_dataset(@json.Json, String) -> Result[DatasetRef, String]
 
 pub fn decode_run_event(@json.Json) -> Result[LineageEvent, String]
@@ -15,7 +21,7 @@ pub fn decode_run_event_text(StringView) -> Result[LineageEvent, String]
 
 pub fn diff_schema(Array[SchemaField], Array[SchemaField]) -> Array[SchemaChange]
 
-pub fn encode_dataset(DatasetRef) -> @json.Json
+pub fn encode_dataset(DatasetRef, String) -> @json.Json
 
 pub fn encode_run_event(LineageEvent) -> @json.Json
 
@@ -36,8 +42,16 @@ pub fn DatasetId::qualified_name(Self) -> String
 pub struct DatasetRef {
   id : DatasetId
   schema : Array[SchemaField]
+  facets : Map[String, @json.Json]
+  input_facets : Map[String, @json.Json]
+  output_facets : Map[String, @json.Json]
+  extensions : Map[String, @json.Json]
+  mut has_facets : Bool
+  mut has_input_facets : Bool
+  mut has_output_facets : Bool
 }
 pub fn DatasetRef::new(DatasetId) -> Self
+pub fn DatasetRef::with_facets(DatasetId, Array[SchemaField], Map[String, @json.Json], Map[String, @json.Json], Map[String, @json.Json]) -> Self
 pub fn DatasetRef::with_schema(DatasetId, Array[SchemaField]) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -61,14 +75,25 @@ pub struct JobRecord {
 pub struct LineageEvent {
   event_time : String
   producer : String
+  schema_url : String
   state : RunState
   run_id : String
   job : JobId
   inputs : Array[DatasetRef]
   outputs : Array[DatasetRef]
+  run_facets : Map[String, @json.Json]
+  job_facets : Map[String, @json.Json]
+  extensions : Map[String, @json.Json]
+  run_extensions : Map[String, @json.Json]
+  job_extensions : Map[String, @json.Json]
+  mut has_run_facets : Bool
+  mut has_job_facets : Bool
+  mut has_inputs : Bool
+  mut has_outputs : Bool
 }
 pub fn LineageEvent::new(String, String, RunState, String, JobId, Array[DatasetRef], Array[DatasetRef]) -> Self
 pub fn LineageEvent::signature(Self) -> String
+pub fn LineageEvent::with_facets(String, String, String, RunState, String, JobId, Map[String, @json.Json], Map[String, @json.Json], Array[DatasetRef], Array[DatasetRef]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct LineageGraph {
@@ -96,7 +121,7 @@ pub(all) enum RunState {
   Complete
   Abort
   Fail
-  Other(String)
+  Other
 }
 pub fn RunState::event_type(Self) -> String
 pub fn RunState::parse(StringView) -> Self?

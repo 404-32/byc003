@@ -1,4 +1,14 @@
 ///|
+/// OpenLineage compatibility baseline used by this package.
+pub const OPENLINEAGE_SPEC_VERSION = "2.0.2"
+
+///|
+pub const RUN_EVENT_SCHEMA_URL = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
+
+///|
+pub const SCHEMA_DATASET_FACET_SCHEMA_URL = "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet"
+
+///|
 /// OpenLineage run states supported by MoonLineage.
 #derive(Eq, @debug.Debug)
 pub(all) enum RunState {
@@ -7,7 +17,7 @@ pub(all) enum RunState {
   Complete
   Abort
   Fail
-  Other(String)
+  Other
 }
 
 ///|
@@ -18,7 +28,7 @@ pub fn RunState::event_type(self : RunState) -> String {
     Complete => "COMPLETE"
     Abort => "ABORT"
     Fail => "FAIL"
-    Other(value) => value
+    Other => "OTHER"
   }
 }
 
@@ -30,7 +40,8 @@ pub fn RunState::parse(value : StringView) -> RunState? {
     "COMPLETE" => Some(Complete)
     "ABORT" => Some(Abort)
     "FAIL" => Some(Fail)
-    _ => if value.is_empty() { None } else { Some(Other(value.to_owned())) }
+    "OTHER" => Some(Other)
+    _ => None
   }
 }
 
@@ -94,11 +105,28 @@ pub fn SchemaField::new(
 pub struct DatasetRef {
   id : DatasetId
   schema : Array[SchemaField]
+  facets : Map[String, Json]
+  input_facets : Map[String, Json]
+  output_facets : Map[String, Json]
+  extensions : Map[String, Json]
+  mut has_facets : Bool
+  mut has_input_facets : Bool
+  mut has_output_facets : Bool
 }
 
 ///|
 pub fn DatasetRef::new(id : DatasetId) -> DatasetRef {
-  { id, schema: [], }
+  {
+    id,
+    schema: [],
+    facets: Map([]),
+    input_facets: Map([]),
+    output_facets: Map([]),
+    extensions: Map([]),
+    has_facets: false,
+    has_input_facets: false,
+    has_output_facets: false,
+  }
 }
 
 ///|
@@ -106,7 +134,38 @@ pub fn DatasetRef::with_schema(
   id : DatasetId,
   schema : Array[SchemaField],
 ) -> DatasetRef {
-  { id, schema, }
+  {
+    id,
+    schema,
+    facets: Map([]),
+    input_facets: Map([]),
+    output_facets: Map([]),
+    extensions: Map([]),
+    has_facets: false,
+    has_input_facets: false,
+    has_output_facets: false,
+  }
+}
+
+///|
+pub fn DatasetRef::with_facets(
+  id : DatasetId,
+  schema : Array[SchemaField],
+  facets : Map[String, Json],
+  input_facets : Map[String, Json],
+  output_facets : Map[String, Json],
+) -> DatasetRef {
+  {
+    id,
+    schema,
+    facets,
+    input_facets,
+    output_facets,
+    extensions: Map([]),
+    has_facets: !facets.is_empty(),
+    has_input_facets: !input_facets.is_empty(),
+    has_output_facets: !output_facets.is_empty(),
+  }
 }
 
 ///|
@@ -115,11 +174,21 @@ pub fn DatasetRef::with_schema(
 pub struct LineageEvent {
   event_time : String
   producer : String
+  schema_url : String
   state : RunState
   run_id : String
   job : JobId
   inputs : Array[DatasetRef]
   outputs : Array[DatasetRef]
+  run_facets : Map[String, Json]
+  job_facets : Map[String, Json]
+  extensions : Map[String, Json]
+  run_extensions : Map[String, Json]
+  job_extensions : Map[String, Json]
+  mut has_run_facets : Bool
+  mut has_job_facets : Bool
+  mut has_inputs : Bool
+  mut has_outputs : Bool
 }
 
 ///|
@@ -132,7 +201,59 @@ pub fn LineageEvent::new(
   inputs : Array[DatasetRef],
   outputs : Array[DatasetRef],
 ) -> LineageEvent {
-  { event_time, producer, state, run_id, job, inputs, outputs, }
+  {
+    event_time,
+    producer,
+    schema_url: RUN_EVENT_SCHEMA_URL,
+    state,
+    run_id,
+    job,
+    inputs,
+    outputs,
+    run_facets: Map([]),
+    job_facets: Map([]),
+    extensions: Map([]),
+    run_extensions: Map([]),
+    job_extensions: Map([]),
+    has_run_facets: false,
+    has_job_facets: false,
+    has_inputs: true,
+    has_outputs: true,
+  }
+}
+
+///|
+pub fn LineageEvent::with_facets(
+  event_time : String,
+  producer : String,
+  schema_url : String,
+  state : RunState,
+  run_id : String,
+  job : JobId,
+  run_facets : Map[String, Json],
+  job_facets : Map[String, Json],
+  inputs : Array[DatasetRef],
+  outputs : Array[DatasetRef],
+) -> LineageEvent {
+  {
+    event_time,
+    producer,
+    schema_url,
+    state,
+    run_id,
+    job,
+    inputs,
+    outputs,
+    run_facets,
+    job_facets,
+    extensions: Map([]),
+    run_extensions: Map([]),
+    job_extensions: Map([]),
+    has_run_facets: !run_facets.is_empty(),
+    has_job_facets: !job_facets.is_empty(),
+    has_inputs: true,
+    has_outputs: true,
+  }
 }
 
 ///|
