@@ -34,6 +34,8 @@ The current foundation includes:
 - Unknown extension properties are preserved instead of silently dropped.
 - All standard RunEvent states: START, RUNNING, COMPLETE, ABORT, FAIL, OTHER.
 - Idempotent event ingestion.
+- Repeated RUNNING/OTHER events are retained unless the complete payload is a
+  duplicate.
 - Incremental job and dataset graph.
 - Direct and transitive upstream/downstream queries.
 - Affected-job analysis.
@@ -132,6 +134,17 @@ work focuses on:
 4. Schema compatibility rules and CI policy output.
 5. Adapters for MoonBit DataFrame and Parquet/SQL processing packages.
 6. Dependency-graph and external OpenLineage event benchmarks.
+
+## Known limitations
+
+- The graph is in memory. Persistence and snapshot loading are planned.
+- Job state reflects ingestion order; MoonLineage does not reorder historical
+  events by timestamp.
+- Graph query complexity grows with the number of known jobs and datasets.
+  Large-scale indexing and benchmarks are planned.
+- The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
+  MoonBit async filesystem APIs and targets wasm/native.
+- DatasetEvent and JobEvent ingestion is not implemented yet.
 
 ## Project documents
 

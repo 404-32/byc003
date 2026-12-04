@@ -5,6 +5,9 @@
   "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
   "run": {
     "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "x-run": {
+      "attempt": 1
+    },
     "facets": {
       "nominalTime": {
         "_producer": "https://github.com/404-32/byc003",
@@ -16,6 +19,9 @@
   "job": {
     "namespace": "orders",
     "name": "clean",
+    "x-job": {
+      "team": "data-platform"
+    },
     "facets": {
       "documentation": {
         "_producer": "https://github.com/404-32/byc003",

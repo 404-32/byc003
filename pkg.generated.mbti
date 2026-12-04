@@ -92,7 +92,6 @@ pub struct LineageEvent {
   mut has_outputs : Bool
 }
 pub fn LineageEvent::new(String, String, RunState, String, JobId, Array[DatasetRef], Array[DatasetRef]) -> Self
-pub fn LineageEvent::signature(Self) -> String
 pub fn LineageEvent::with_facets(String, String, String, RunState, String, JobId, Map[String, @json.Json], Map[String, @json.Json], Array[DatasetRef], Array[DatasetRef]) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -139,8 +138,9 @@ pub fn SchemaChange::describe(Self) -> String
 pub struct SchemaField {
   name : String
   data_type : String
-  nullable : Bool
+  nullable : Bool?
 }
+pub fn SchemaField::from_openlineage(String, String, Bool?) -> Self
 pub fn SchemaField::new(String, String, Bool) -> Self
 
 // Type aliases

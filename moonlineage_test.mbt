@@ -148,7 +148,7 @@ test "dataset schema facet is decoded and encoded" {
   }
   assert_eq(decoded.schema.length(), 2)
   assert_eq(decoded.schema[0].name, "id")
-  assert_eq(decoded.schema[1].nullable, true)
+  assert_eq(decoded.schema[1].nullable, Some(true))
   let encoded = @moonlineage.encode_dataset(
     decoded, "https://example.com/producer",
   )
@@ -169,7 +169,7 @@ test "duplicate JSON keys are rejected" {
 ///|
 test "all RunEvent facet containers and extensions survive round trip" {
   let source =
-    #|{"eventType":"COMPLETE","eventTime":"2026-12-03T11:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","facets":{"nominalTime":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/NominalTimeRunFacet.json","nominalStartTime":"2026-12-03T10:00:00Z"}}},"job":{"namespace":"jobs","name":"clean","facets":{"documentation":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/DocumentationJobFacet.json","description":"cleans orders"}}},"inputs":[{"namespace":"s3","name":"raw/orders","facets":{},"inputFacets":{"dataQualityMetrics":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-3/DataQualityMetricsInputDatasetFacet.json","rowCount":1,"columnMetrics":{}}}}],"outputs":[{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG","nullable":false,"description":"order id","ordinal_position":1,"fields":[{"name":"part","type":"STRING"}]}]}},"outputFacets":{"outputStatistics":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-1/OutputStatisticsOutputDatasetFacet.json","rowCount":2}},"x-custom":"preserved"}],"x-extension":{"version":1}}
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-03T11:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","x-run":{"attempt":1},"facets":{"nominalTime":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/NominalTimeRunFacet.json","nominalStartTime":"2026-12-03T10:00:00Z"}}},"job":{"namespace":"jobs","name":"clean","x-job":{"team":"data-platform"},"facets":{"documentation":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/DocumentationJobFacet.json","description":"cleans orders"}}},"inputs":[{"namespace":"s3","name":"raw/orders","facets":{},"inputFacets":{"dataQualityMetrics":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-3/DataQualityMetricsInputDatasetFacet.json","rowCount":1,"columnMetrics":{}}}}],"outputs":[{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG","nullable":false,"description":"order id","ordinal_position":1,"fields":[{"name":"part","type":"STRING"}]}]}},"outputFacets":{"outputStatistics":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-1/OutputStatisticsOutputDatasetFacet.json","rowCount":2}},"x-custom":"preserved"}],"x-extension":{"version":1}}
   let event = match @moonlineage.decode_run_event_text(source) {
     Ok(value) => value
     Err(message) => {
@@ -195,6 +195,98 @@ test "schema facets require producer and schema URL metadata" {
 test "optional RunEvent fields keep their original presence" {
   let source =
     #|{"eventType":"RUNNING","eventTime":"2026-12-03T12:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc"},"job":{"namespace":"jobs","name":"clean"}}
+  let event = match @moonlineage.decode_run_event_text(source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  let encoded = @moonlineage.encode_run_event_text(event)
+  assert_eq(@json.parse(encoded), @json.parse(source))
+}
+
+///|
+test "all RunEvent states are accepted and encoded" {
+  for
+    pair in [
+      ("START", @moonlineage.Start),
+      ("RUNNING", @moonlineage.Running),
+      ("COMPLETE", @moonlineage.Complete),
+      ("ABORT", @moonlineage.Abort),
+      ("FAIL", @moonlineage.Fail),
+      ("OTHER", @moonlineage.Other),
+    ] {
+    assert_eq(@moonlineage.RunState::parse(pair.0), Some(pair.1))
+    assert_eq(pair.1.event_type(), pair.0)
+  }
+}
+
+///|
+test "repeated states with different payloads are retained" {
+  let graph = @moonlineage.LineageGraph::new()
+  let base = sample_event()
+  let running_one = @moonlineage.LineageEvent::new(
+    "2026-12-03T08:01:00Z",
+    base.producer,
+    @moonlineage.Running,
+    base.run_id,
+    base.job,
+    base.inputs,
+    base.outputs,
+  )
+  let running_two = @moonlineage.LineageEvent::new(
+    "2026-12-03T08:02:00Z",
+    base.producer,
+    @moonlineage.Running,
+    base.run_id,
+    base.job,
+    base.inputs,
+    base.outputs,
+  )
+  assert_eq(graph.ingest([running_one, running_two]), 2)
+  assert_eq(graph.event_count(), 2)
+  assert_eq(graph.job_count(), 1)
+  assert_eq(graph.dataset_count(), 2)
+}
+
+///|
+test "compatibility rejects malformed run IDs and schema versions" {
+  let invalid_uuid =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-03T11:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"not-a-uuid"},"job":{"namespace":"jobs","name":"clean"}}
+  match @moonlineage.decode_run_event_text(invalid_uuid) {
+    Ok(_) => fail("expected invalid UUID to fail")
+    Err(message) => assert_true(message.contains("runId"))
+  }
+  let invalid_version =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-03T11:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/1-0-5/OpenLineage.json#/definitions/RunEvent","run":{"runId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd"},"job":{"namespace":"jobs","name":"clean"}}
+  match @moonlineage.decode_run_event_text(invalid_version) {
+    Ok(_) => fail("expected unsupported schema version to fail")
+    Err(message) => assert_true(message.contains("unsupported"))
+  }
+  let invalid_time =
+    #|{"eventType":"COMPLETE","eventTime":"2026-02-31T11:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"ffffffff-ffff-4fff-8fff-ffffffffffff"},"job":{"namespace":"jobs","name":"clean"}}
+  match @moonlineage.decode_run_event_text(invalid_time) {
+    Ok(_) => fail("expected invalid date-time to fail")
+    Err(message) => assert_true(message.contains("eventTime"))
+  }
+}
+
+///|
+test "nullability changes are reported" {
+  let changes = @moonlineage.diff_schema(
+    [@moonlineage.SchemaField::new("note", "STRING", false)],
+    [@moonlineage.SchemaField::new("note", "STRING", true)],
+  )
+  assert_eq(changes.length(), 1)
+  assert_eq(changes[0], @moonlineage.NullabilityChanged("note", false, true))
+  assert_eq(changes[0].describe(), "changed nullability of note: false -> true")
+}
+
+///|
+test "absent nullability stays absent during round trip" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-03T13:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"},"job":{"namespace":"jobs","name":"clean"},"outputs":[{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG"}]}}}]}
   let event = match @moonlineage.decode_run_event_text(source) {
     Ok(value) => value
     Err(message) => {
