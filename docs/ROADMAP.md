@@ -104,6 +104,24 @@ Each nightly run selects exactly one incomplete milestone, prioritizing:
 The run must stop rather than invent requirements or weaken an acceptance
 criterion to make a test pass.
 
+## December delivery schedule
+
+The final work window starts at 23:00 and ends no later than 23:40 Beijing time.
+After 23:25, no new implementation work may start.
+
+| Dates | Objective |
+| --- | --- |
+| 2026-12-08 to 2026-12-14 | Complete DatasetEvent and JobEvent support, schema fixtures, and consumer checks |
+| 2026-12-15 to 2026-12-17 | Complete persistent snapshots, deterministic replay, and corruption rejection |
+| 2026-12-18 to 2026-12-21 | Complete schema compatibility policy, CLI gate, and independent graph oracle |
+| 2026-12-22 to 2026-12-24 | Complete bounded column lineage and MoonBit data-stack example |
+| 2026-12-25 to 2026-12-27 | Close remaining defects, benchmarks, documentation, and release candidate |
+| 2026-12-28 to 2026-12-30 | Feature freeze: independent audit, regression tests, exact-version install, and fixes only |
+| 2026-12-31 | Final `main` verification, Mooncakes release, and submission evidence |
+
+If a milestone slips, reduce speculative scope rather than removing an
+acceptance requirement or claiming incomplete work.
+
 ## Nightly gate
 
 No commit is accepted unless all applicable checks pass:

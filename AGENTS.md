@@ -39,7 +39,14 @@ python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-eve
 - Work directly in the current checkout on `main`; do not create nightly
   branches or managed worktrees.
 - If the working tree contains user changes, stop without overwriting them.
-- Finish implementation work by 23:20, run gates, then stop no later than
-  23:30 Beijing time.
+- Finish implementation work by 23:25, run gates, then stop no later than
+  23:40 Beijing time.
 - After all gates pass, commit and push `main`, publish the exact Mooncakes
   version, and verify the registry release.
+
+## December delivery deadline
+
+- Finish new feature development by 2026-12-27.
+- Use 2026-12-28 through 2026-12-30 for independent review, regression tests,
+  documentation audit, and defect fixes only.
+- Complete final release and submission on 2026-12-31.
