@@ -35,7 +35,11 @@ python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-eve
 - Never document a feature before its code, tests, and runnable example exist.
 - Separate event time, ingestion order, and latest known state; never present
   stale or out-of-order evidence as the current condition.
-- Use an isolated worktree and `nightly/YYYY-MM-DD` branch when the user
-  working tree is dirty.
 - Run all gates in `docs/ROADMAP.md`. Do not commit or push if any gate fails.
-- Mooncakes release and `main` changes require explicit authorization.
+- Work directly in the current checkout on `main`; do not create nightly
+  branches or managed worktrees.
+- If the working tree contains user changes, stop without overwriting them.
+- Finish implementation work by 23:20, run gates, then stop no later than
+  23:30 Beijing time.
+- After all gates pass, commit and push `main`, publish the exact Mooncakes
+  version, and verify the registry release.

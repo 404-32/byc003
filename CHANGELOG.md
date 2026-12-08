@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Add UTC-normalized event chronology with deterministic ingestion-order ties.
 - Add per-run lifecycle tracking and multi-run job status queries.

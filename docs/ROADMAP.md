@@ -126,8 +126,10 @@ Any new workflow also needs a runnable example and failure-path tests.
 
 ## Release policy
 
-- Nightly work is committed to a `nightly/YYYY-MM-DD` branch.
-- `main` is updated only after review or an explicitly authorized merge.
-- Mooncakes publishing is a release action, not part of every nightly commit.
+- Nightly work is performed directly on `main`; no nightly branch or worktree is
+  created.
+- A completed milestone is committed and pushed only after every gate passes.
+- The matching Mooncakes version is published and registry verification is
+  performed as part of the same completed release.
 - README and proposal claims must change in the same commit as the code that
   makes them true.
