@@ -12,7 +12,7 @@ README claim alone.
 | 4. Reproducible README | README documents the compiler minimum, package installation, source build, CLI commands, event format, examples, compatibility baseline, and known limitations. |
 | 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, and OpenLineage interoperability. |
 | 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, the impact query, and the compatibility round trip are runnable without private services. |
-| 7. Complete tests for core paths | MoonBit tests cover parsing, invalid input, schema facets, metadata requirements, round trips, duplicate handling, repeated states, graph traversal, cycles, and schema diffs. The Python CLI verifier adds process-level success and failure checks. |
+| 7. Complete tests for core paths | 20 MoonBit tests cover parsing, invalid input, schema facets, metadata requirements, round trips, duplicate handling, chronology, multi-run status, graph traversal, cycles, and schema diffs. The Python CLI verifier adds process-level success and failure checks. |
 | 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.2.2`; exact publication is verified after release. |
 | 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
 

@@ -297,3 +297,157 @@ test "absent nullability stays absent during round trip" {
   let encoded = @moonlineage.encode_run_event_text(event)
   assert_eq(@json.parse(encoded), @json.parse(source))
 }
+
+///|
+fn status_event(
+  event_time : String,
+  state : @moonlineage.RunState,
+  run_id : String,
+  job : @moonlineage.JobId,
+) -> @moonlineage.LineageEvent {
+  @moonlineage.LineageEvent::new(
+    event_time,
+    "https://example.com/producer",
+    state,
+    run_id,
+    job,
+    [
+      @moonlineage.DatasetRef::new(
+        @moonlineage.DatasetId::new("s3", "raw/orders"),
+      ),
+    ],
+    [
+      @moonlineage.DatasetRef::new(
+        @moonlineage.DatasetId::new("s3", "curated/orders"),
+      ),
+    ],
+  )
+}
+
+///|
+test "older event arrival does not regress current job state" {
+  let graph = @moonlineage.LineageGraph::new()
+  let job = @moonlineage.JobId::new("orders", "clean")
+  let run_id = "10000000-0000-4000-8000-000000000001"
+  let complete = status_event(
+    "2026-12-08T10:10:00Z",
+    @moonlineage.Complete,
+    run_id,
+    job,
+  )
+  let stale_running = status_event(
+    "2026-12-08T10:00:00Z",
+    @moonlineage.Running,
+    run_id,
+    job,
+  )
+  ignore(graph.ingest([complete, stale_running]))
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.lifecycle_state, @moonlineage.Succeeded)
+  assert_eq(status.latest_event_type, Some(@moonlineage.Complete))
+  assert_eq(status.latest_event_time, Some("2026-12-08T10:10:00Z"))
+  assert_eq(status.active_runs, 0)
+}
+
+///|
+test "newer run controls job state while older runs remain terminal" {
+  let graph = @moonlineage.LineageGraph::new()
+  let job = @moonlineage.JobId::new("orders", "clean")
+  let completed_run = "20000000-0000-4000-8000-000000000002"
+  let active_run = "30000000-0000-4000-8000-000000000003"
+  ignore(
+    graph.ingest([
+      status_event(
+        "2026-12-08T10:00:00Z",
+        @moonlineage.Start,
+        completed_run,
+        job,
+      ),
+      status_event(
+        "2026-12-08T10:10:00Z",
+        @moonlineage.Complete,
+        completed_run,
+        job,
+      ),
+      status_event("2026-12-08T11:00:00Z", @moonlineage.Start, active_run, job),
+    ]),
+  )
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.current_run_id, Some(active_run))
+  assert_eq(status.lifecycle_state, @moonlineage.Active)
+  assert_eq(status.active_runs, 1)
+}
+
+///|
+test "metadata OTHER does not rewrite terminal lifecycle" {
+  let graph = @moonlineage.LineageGraph::new()
+  let job = @moonlineage.JobId::new("orders", "clean")
+  let run_id = "40000000-0000-4000-8000-000000000004"
+  ignore(
+    graph.ingest([
+      status_event("2026-12-08T10:00:00Z", @moonlineage.Complete, run_id, job),
+      status_event("2026-12-08T10:05:00Z", @moonlineage.Other, run_id, job),
+    ]),
+  )
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.lifecycle_state, @moonlineage.Succeeded)
+  assert_eq(status.latest_event_type, Some(@moonlineage.Other))
+}
+
+///|
+test "event chronology is UTC-normalized and ties use ingestion order" {
+  let graph = @moonlineage.LineageGraph::new()
+  let job = @moonlineage.JobId::new("orders", "clean")
+  let run_id = "50000000-0000-4000-8000-000000000005"
+  let local_complete = status_event(
+    "2026-12-08T10:00:00+08:00",
+    @moonlineage.Complete,
+    run_id,
+    job,
+  )
+  let utc_running = status_event(
+    "2026-12-08T02:00:00Z",
+    @moonlineage.Running,
+    run_id,
+    job,
+  )
+  ignore(graph.ingest([local_complete, utc_running]))
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.lifecycle_state, @moonlineage.Active)
+  assert_eq(status.latest_event_type, Some(@moonlineage.Running))
+}
+
+///|
+test "abort and fail map to distinct terminal states" {
+  let job = @moonlineage.JobId::new("orders", "clean")
+  let abort_graph = @moonlineage.LineageGraph::new()
+  ignore(
+    abort_graph.ingest([
+      status_event(
+        "2026-12-08T10:00:00Z",
+        @moonlineage.Abort,
+        "60000000-0000-4000-8000-000000000006",
+        job,
+      ),
+    ]),
+  )
+  assert_eq(
+    abort_graph.job_status(job).unwrap().lifecycle_state,
+    @moonlineage.Aborted,
+  )
+  let fail_graph = @moonlineage.LineageGraph::new()
+  ignore(
+    fail_graph.ingest([
+      status_event(
+        "2026-12-08T10:00:00Z",
+        @moonlineage.Fail,
+        "70000000-0000-4000-8000-000000000007",
+        job,
+      ),
+    ]),
+  )
+  assert_eq(
+    fail_graph.job_status(job).unwrap().lifecycle_state,
+    @moonlineage.Failed,
+  )
+}

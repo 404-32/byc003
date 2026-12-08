@@ -39,6 +39,7 @@ The current foundation includes:
 - Incremental job and dataset graph.
 - Direct and transitive upstream/downstream queries.
 - Affected-job analysis.
+- UTC-normalized event chronology and deterministic multi-run job status.
 - Deterministic schema diff.
 - A CLI that validates NDJSON event files and reports impact.
 
@@ -73,6 +74,7 @@ Run a realistic impact query:
 ```bash
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- status examples/orders.ndjson orders clean
 moon run cmd/main -- roundtrip compat/run-event.json _build/run-event.roundtrip.json
 ```
 
@@ -156,8 +158,6 @@ work focuses on:
 ## Known limitations
 
 - The graph is in memory. Persistence and snapshot loading are planned.
-- Job state reflects ingestion order; MoonLineage does not reorder historical
-  events by timestamp.
 - Graph query complexity grows with the number of known jobs and datasets.
   Large-scale indexing and benchmarks are planned.
 - The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
@@ -169,6 +169,7 @@ work focuses on:
 - [Initial-review proposal](docs/proposal.md)
 - [Architecture](docs/architecture.md)
 - [OpenLineage compatibility](docs/openlineage-compatibility.md)
+- [Event chronology semantics](docs/event-semantics.md)
 - [Acceptance matrix](docs/ACCEPTANCE.md)
 
 ## Interoperability verification

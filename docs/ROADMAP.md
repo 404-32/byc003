@@ -25,11 +25,12 @@ distinct facts.
 
 ### P0.1 Event chronology and job-state semantics
 
-**Status:** planned
+**Status:** complete in nightly/2026-12-08
 
-Define how out-of-order START, RUNNING, COMPLETE, ABORT, FAIL, and OTHER events
-affect job state. Tests must distinguish ingestion order from event time and
-must not present a completed run as currently failed.
+Out-of-order START, RUNNING, COMPLETE, ABORT, FAIL, and OTHER events now use
+UTC-normalized event time with ingestion order as a same-instant tiebreaker.
+Job status selects the latest run deterministically, retains terminal lifecycle
+state across metadata-only OTHER events, and exposes the active-run count.
 
 ### P0.2 DatasetEvent and JobEvent
 

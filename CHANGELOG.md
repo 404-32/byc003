@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Add UTC-normalized event chronology with deterministic ingestion-order ties.
+- Add per-run lifecycle tracking and multi-run job status queries.
+- Prevent stale out-of-order events from regressing current job state.
+- Preserve terminal lifecycle state across metadata-only OTHER events.
+- Add the `status` CLI command and event-semantics documentation.
+- Add regression tests for out-of-order completion, concurrent runs, timezone
+  equivalence, tie-breaking, metadata events, ABORT, and FAIL.
+
 ## 0.2.2
 
 - Enforce the MoonBit `1.0.0-rc1` compiler minimum in CI.

@@ -71,6 +71,19 @@ def main() -> int:
     ):
         expect(name in impact.stdout, f"impact output missing {name}")
 
+    status = run_cli(
+        args.moon,
+        [
+            "status",
+            str(ROOT / "examples" / "orders.ndjson"),
+            "orders",
+            "clean",
+        ],
+    )
+    expect(status.returncode == 0, f"status failed:\n{status.stdout}\n{status.stderr}")
+    expect("Lifecycle: succeeded" in status.stdout, "wrong job lifecycle")
+    expect("Active runs: 0" in status.stdout, "wrong active run count")
+
     help_result = run_cli(args.moon, ["help"])
     expect(help_result.returncode == 0, "help must exit successfully")
     expect("MoonLineage" in help_result.stdout, "help output is missing")

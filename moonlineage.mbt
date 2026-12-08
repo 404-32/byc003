@@ -273,7 +273,73 @@ pub struct JobRecord {
   inputs : Array[DatasetId]
   outputs : Array[DatasetId]
   run_ids : Array[String]
-  mut last_state : RunState
+  mut last_ingested_state : RunState
+}
+
+///|
+/// Lifecycle interpretation of RunEvent states.
+#derive(Eq, @debug.Debug)
+pub(all) enum JobLifecycleState {
+  Active
+  Succeeded
+  Aborted
+  Failed
+  Unknown
+}
+
+///|
+pub fn JobLifecycleState::label(self : JobLifecycleState) -> String {
+  match self {
+    Active => "active"
+    Succeeded => "succeeded"
+    Aborted => "aborted"
+    Failed => "failed"
+    Unknown => "unknown"
+  }
+}
+
+///|
+fn lifecycle_state(state : RunState) -> JobLifecycleState {
+  match state {
+    Start | Running => Active
+    Complete => Succeeded
+    Abort => Aborted
+    Fail => Failed
+    Other => Unknown
+  }
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub struct RunRecord {
+  run_id : String
+  job : JobId
+  mut latest_event_time : String
+  mut latest_event_time_key : EventTimeKey
+  mut latest_event_type : RunState
+  mut lifecycle_state : JobLifecycleState
+  mut latest_ingestion_order : Int32
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub struct RunStatus {
+  run_id : String
+  job : JobId
+  latest_event_time : String
+  latest_event_type : RunState
+  lifecycle_state : JobLifecycleState
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub struct JobStatus {
+  job : JobId
+  current_run_id : String?
+  latest_event_time : String?
+  latest_event_type : RunState?
+  lifecycle_state : JobLifecycleState
+  active_runs : Int32
 }
 
 ///|
@@ -305,11 +371,13 @@ pub struct LineageGraph {
   events : Array[LineageEvent]
   jobs : Array[JobRecord]
   datasets : Array[DatasetId]
+  runs : Array[RunRecord]
+  mut next_event_order : Int32
 }
 
 ///|
 pub fn LineageGraph::new() -> LineageGraph {
-  { events: [], jobs: [], datasets: [], }
+  { events: [], jobs: [], datasets: [], runs: [], next_event_order: 0, }
 }
 
 ///|
@@ -346,11 +414,85 @@ fn find_job(graph : LineageGraph, id : JobId) -> Int32 {
 }
 
 ///|
+fn find_run(graph : LineageGraph, run_id : String, job : JobId) -> Int32 {
+  let mut index = 0
+  while index < graph.runs.length() {
+    let run = graph.runs[index]
+    if run.run_id == run_id && run.job == job {
+      return index
+    }
+    index += 1
+  }
+  -1
+}
+
+///|
+fn event_precedes_record(
+  event : LineageEvent,
+  ingestion_order : Int32,
+  run : RunRecord,
+) -> Bool {
+  let event_time_key = parse_event_time(event.event_time)
+  if event_time_key < run.latest_event_time_key {
+    true
+  } else if event_time_key > run.latest_event_time_key {
+    false
+  } else {
+    ingestion_order <= run.latest_ingestion_order
+  }
+}
+
+///|
+fn update_run_state(
+  graph : LineageGraph,
+  event : LineageEvent,
+  ingestion_order : Int32,
+) -> Unit {
+  let run_index = find_run(graph, event.run_id, event.job)
+  if run_index >= 0 {
+    let run = graph.runs[run_index]
+    if event_precedes_record(event, ingestion_order, run) {
+      return
+    }
+    run.latest_event_time = event.event_time
+    run.latest_event_time_key = parse_event_time(event.event_time)
+    run.latest_event_type = event.state
+    run.latest_ingestion_order = ingestion_order
+    let next_lifecycle = lifecycle_state(event.state)
+    if next_lifecycle != Unknown {
+      run.lifecycle_state = next_lifecycle
+    }
+  } else {
+    graph.runs.push({
+      run_id: event.run_id,
+      job: event.job,
+      latest_event_time: event.event_time,
+      latest_event_time_key: parse_event_time(event.event_time),
+      latest_event_type: event.state,
+      lifecycle_state: lifecycle_state(event.state),
+      latest_ingestion_order: ingestion_order,
+    })
+  }
+}
+
+///|
+fn run_record_precedes_record(left : RunRecord, right : RunRecord) -> Bool {
+  left.latest_event_time_key < right.latest_event_time_key ||
+  (
+    left.latest_event_time_key == right.latest_event_time_key &&
+    left.latest_ingestion_order <= right.latest_ingestion_order
+  )
+}
+
+///|
 pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
   if self.events.contains(event) {
     return false
   }
+  let ingestion_order = self.next_event_order
+  self.next_event_order += 1
   self.events.push(event)
+  update_run_state(self, event, ingestion_order)
   let job_index = find_job(self, event.job)
   if job_index >= 0 {
     let record = self.jobs[job_index]
@@ -363,7 +505,7 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       add_unique_dataset(self.datasets, output.id)
     }
     add_unique_string(record.run_ids, event.run_id)
-    record.last_state = event.state
+    record.last_ingested_state = event.state
   } else {
     let inputs = []
     for input in event.inputs {
@@ -381,10 +523,63 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       inputs,
       outputs,
       run_ids,
-      last_state: event.state,
+      last_ingested_state: event.state,
     })
   }
   true
+}
+
+///|
+pub fn LineageGraph::run_status(
+  self : LineageGraph,
+  run_id : String,
+  job : JobId,
+) -> RunStatus? {
+  let index = find_run(self, run_id, job)
+  if index < 0 {
+    None
+  } else {
+    let run = self.runs[index]
+    Some({
+      run_id: run.run_id,
+      job: run.job,
+      latest_event_time: run.latest_event_time,
+      latest_event_type: run.latest_event_type,
+      lifecycle_state: run.lifecycle_state,
+    })
+  }
+}
+
+///|
+pub fn LineageGraph::job_status(self : LineageGraph, job : JobId) -> JobStatus? {
+  let mut current : RunRecord? = None
+  let mut active_runs = 0
+  for run in self.runs {
+    if run.job == job {
+      if run.lifecycle_state == Active {
+        active_runs += 1
+      }
+      let replace = match current {
+        None => true
+        Some(value) => !run_record_precedes_record(run, value)
+      }
+      if replace {
+        current = Some(run)
+      }
+    }
+  }
+  match current {
+    None => None
+    Some(run) =>
+      Some({
+        job,
+        current_run_id: Some(run.run_id),
+        latest_event_time: Some(run.latest_event_time),
+        latest_event_type: Some(run.latest_event_type),
+        lifecycle_state: run.lifecycle_state,
+        active_runs,
+      })
+  }
 }
 
 ///|
