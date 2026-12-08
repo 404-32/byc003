@@ -40,6 +40,13 @@ python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-eve
 - Never document a feature before its code, tests, and runnable example exist.
 - Separate event time, ingestion order, and latest known state; never present
   stale or out-of-order evidence as the current condition.
+- Before adding a feature, verify the real user workflow, inputs, outputs,
+  deployment prerequisites, resource limits, and failure behavior.
+- Prefer correcting a demonstrated defect over adding speculative features.
+  Every nightly run must perform an adversarial audit and add at least one
+  regression check for a plausible misuse or failure.
+- Do not rely on private services, hidden setup, fabricated data, fake usage, or
+  synthetic paths that cannot be reproduced by a clean consumer.
 - Run all gates in `docs/ROADMAP.md`. Do not commit or push if any gate fails.
 - Work directly in the current checkout on `main`; do not create nightly
   branches or managed worktrees.

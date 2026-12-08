@@ -22,6 +22,8 @@ Accepted reference projects demonstrate the expected standard:
 - explicit limits and failure semantics;
 - Windows and Linux CI for every claimed environment;
 - exact-version Mooncakes installation verification before release.
+- a real deployment path without private services or undocumented setup;
+- error correction before speculative feature expansion.
 
 The nightly process must never use stale, out-of-order, or unrelated state as
 evidence for a current diagnosis. This applies directly to lineage events:
@@ -111,6 +113,27 @@ Each nightly run selects exactly one incomplete milestone, prioritizing:
 
 The run must stop rather than invent requirements or weaken an acceptance
 criterion to make a test pass.
+
+## Reality and error-correction gate
+
+Before accepting a feature, answer all of these questions with repository
+evidence:
+
+1. Which real data-pipeline problem does it solve?
+2. What are the concrete inputs, outputs, preconditions, and failure results?
+3. Can a clean consumer install and run it without private services or hidden
+   manual steps?
+4. What happens with malformed, stale, duplicate, out-of-order, oversized, or
+   interrupted input?
+5. Does the documentation state only behavior already proven by code and tests?
+6. Is a simpler existing MoonBit package or OpenLineage component a better
+   fit?
+
+Each nightly run must include an adversarial review of the current code and at
+least one new regression check for a plausible defect. If a known correctness
+problem exists, fixing it takes priority over a new feature. Do not use
+manufactured usage data, unmeasured performance claims, synthetic success paths,
+or mock-only demonstrations to establish maturity.
 
 ## December delivery schedule
 
