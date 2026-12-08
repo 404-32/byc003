@@ -5,6 +5,13 @@ complete only when its code, tests, documentation, examples, and release
 evidence all exist. Unimplemented work must remain explicitly marked as
 planned.
 
+The roadmap is also a living engineering hypothesis. The nightly agent must
+reassess the repository, tests, CI, published package, pinned upstream
+specification, reference projects, and any observed defects before selecting
+work. New evidence may reorder, replace, add, or defer items. Material priority
+changes must explain the evidence and effect on the December milestones rather
+than blindly following this list.
+
 ## Quality bar
 
 Accepted reference projects demonstrate the expected standard:
@@ -98,7 +105,8 @@ Each nightly run selects exactly one incomplete milestone, prioritizing:
 
 1. a confirmed correctness defect;
 2. a prerequisite for an already promised workflow;
-3. the highest-priority incomplete item above;
+3. the highest user-visible risk or incomplete capability found by the current
+   audit, even if it is not yet listed above;
 4. documentation/tests only when no implementation work is ready.
 
 The run must stop rather than invent requirements or weaken an acceptance

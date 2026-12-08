@@ -30,7 +30,12 @@ python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-eve
 
 ## Nightly development
 
-- Read `docs/ROADMAP.md` before choosing work.
+- Treat `docs/ROADMAP.md` as a living hypothesis, not a ceiling or immutable
+  checklist. Reassess the actual code, tests, CI, package state, upstream
+  specification, and observed defects before choosing work.
+- If another issue is more valuable or risky than the next roadmap item,
+  change priority, add the new task, and record why. Remove or defer work that
+  no longer supports the declared product and acceptance goals.
 - Complete one bounded milestone or correctness fix per nightly run.
 - Never document a feature before its code, tests, and runnable example exist.
 - Separate event time, ingestion order, and latest known state; never present
