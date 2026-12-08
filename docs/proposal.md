@@ -59,7 +59,8 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 ## 当前成果与一个月计划
 
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
-任务分析、Schema Diff、15 个 MoonBit 测试，以及官方 Schema 与消费者 CI。
+任务分析、UTC 时间线、多 run 当前状态、Schema Diff、20 个 MoonBit 测试，以及
+官方 Schema 与消费者 CI。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 

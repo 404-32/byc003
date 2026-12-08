@@ -27,6 +27,8 @@ pub fn encode_run_event(LineageEvent) -> @json.Json
 
 pub fn encode_run_event_text(LineageEvent) -> String
 
+pub fn parse_event_time(StringView) -> EventTimeKey
+
 // Errors
 
 // Types and methods
@@ -54,6 +56,12 @@ pub fn DatasetRef::new(DatasetId) -> Self
 pub fn DatasetRef::with_facets(DatasetId, Array[SchemaField], Map[String, @json.Json], Map[String, @json.Json], Map[String, @json.Json]) -> Self
 pub fn DatasetRef::with_schema(DatasetId, Array[SchemaField]) -> Self
 
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum EventTimeKey {
+  Invalid
+  Instant(Int64, Int32)
+}
+
 #derive(Eq, @debug.Debug)
 pub struct JobId {
   namespace_id : String
@@ -63,12 +71,32 @@ pub fn JobId::new(String, String) -> Self
 pub fn JobId::qualified_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum JobLifecycleState {
+  Active
+  Succeeded
+  Aborted
+  Failed
+  Unknown
+}
+pub fn JobLifecycleState::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub struct JobRecord {
   id : JobId
   inputs : Array[DatasetId]
   outputs : Array[DatasetId]
   run_ids : Array[String]
-  mut last_state : RunState
+  mut last_ingested_state : RunState
+}
+
+#derive(Eq, @debug.Debug)
+pub struct JobStatus {
+  job : JobId
+  current_run_id : String?
+  latest_event_time : String?
+  latest_event_type : RunState?
+  lifecycle_state : JobLifecycleState
+  active_runs : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -99,6 +127,8 @@ pub struct LineageGraph {
   events : Array[LineageEvent]
   jobs : Array[JobRecord]
   datasets : Array[DatasetId]
+  runs : Array[RunRecord]
+  mut next_event_order : Int32
 }
 pub fn LineageGraph::apply(Self, LineageEvent) -> Bool
 pub fn LineageGraph::dataset_count(Self) -> Int32
@@ -109,9 +139,22 @@ pub fn LineageGraph::event_count(Self) -> Int32
 pub fn LineageGraph::impacted_jobs(Self, DatasetId) -> Array[JobId]
 pub fn LineageGraph::ingest(Self, Array[LineageEvent]) -> Int32
 pub fn LineageGraph::job_count(Self) -> Int32
+pub fn LineageGraph::job_status(Self, JobId) -> JobStatus?
 pub fn LineageGraph::new() -> Self
+pub fn LineageGraph::run_status(Self, String, JobId) -> RunStatus?
 pub fn LineageGraph::upstream_datasets(Self, DatasetId) -> Array[DatasetId]
 pub fn LineageGraph::upstream_jobs(Self, DatasetId) -> Array[JobId]
+
+#derive(Eq, @debug.Debug)
+pub struct RunRecord {
+  run_id : String
+  job : JobId
+  mut latest_event_time : String
+  mut latest_event_time_key : EventTimeKey
+  mut latest_event_type : RunState
+  mut lifecycle_state : JobLifecycleState
+  mut latest_ingestion_order : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RunState {
@@ -124,6 +167,15 @@ pub(all) enum RunState {
 }
 pub fn RunState::event_type(Self) -> String
 pub fn RunState::parse(StringView) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub struct RunStatus {
+  run_id : String
+  job : JobId
+  latest_event_time : String
+  latest_event_type : RunState
+  lifecycle_state : JobLifecycleState
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SchemaChange {

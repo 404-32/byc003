@@ -31,6 +31,8 @@ MoonLineage currently supports the OpenLineage RunEvent family:
 - Missing optional arrays and present-but-empty facet containers are
   distinguished and preserved.
 - Repeated RUNNING and OTHER events are retained when their content differs.
+- Event chronology uses UTC-normalized time and ingestion order only to break
+  equal-instant ties; stale events cannot regress a run's current state.
 
 For normalized events created by MoonLineage, generated SchemaDatasetFacets
 automatically receive `_producer`, `_schemaURL`, and field metadata.

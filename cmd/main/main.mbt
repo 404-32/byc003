@@ -67,6 +67,7 @@ fn usage() -> Unit {
   println("  moon run cmd/main -- validate <events.ndjson>")
   println("  moon run cmd/main -- roundtrip <input.ndjson> <output.ndjson>")
   println("  moon run cmd/main -- impact <events.ndjson> <namespace> <dataset>")
+  println("  moon run cmd/main -- status <events.ndjson> <namespace> <job>")
   println("")
   println("Input is one OpenLineage RunEvent JSON object per line.")
 }
@@ -163,6 +164,40 @@ async fn main {
           graph.downstream_datasets(target),
         )
         print_job_list("Affected jobs", graph.impacted_jobs(target))
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "status" =>
+      if args.length() == 5 {
+        let graph = load_graph(args[2]) catch {
+          error => {
+            eprintln("lineage load failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let job = @moonlineage.JobId::new(args[3], args[4])
+        match graph.job_status(job) {
+          None => {
+            eprintln("job not found: \{job.qualified_name()}")
+            @env.exit(2)
+          }
+          Some(status) => {
+            println("Job: \{status.job.qualified_name()}")
+            println("Lifecycle: \{status.lifecycle_state.label()}")
+            println("Active runs: \{status.active_runs}")
+            match (status.current_run_id, status.latest_event_type) {
+              (Some(run_id), Some(event_type)) => {
+                println("Current run: \{run_id}")
+                println("Latest event: \{event_type.event_type()}")
+                println(
+                  "Latest event time: \{status.latest_event_time.unwrap()}",
+                )
+              }
+              _ => println("Current run: none")
+            }
+          }
+        }
       } else {
         usage()
         @env.exit(2)
