@@ -1,0 +1,129 @@
+# MoonLineage Development Roadmap
+
+This roadmap is a delivery contract, not a feature wish list. A milestone is
+complete only when its code, tests, documentation, examples, and release
+evidence all exist. Unimplemented work must remain explicitly marked as
+planned.
+
+## Quality bar
+
+Accepted reference projects demonstrate the expected standard:
+
+- one bounded user workflow at a time;
+- independent oracles rather than tests that reproduce the implementation;
+- actual consumer and malformed-input tests;
+- explicit limits and failure semantics;
+- Windows and Linux CI for every claimed environment;
+- exact-version Mooncakes installation verification before release.
+
+The nightly process must never use stale, out-of-order, or unrelated state as
+evidence for a current diagnosis. This applies directly to lineage events:
+run identity, event time, ingestion order, and latest observed state are
+distinct facts.
+
+## P0: Correctness and complete RunEvent lifecycle
+
+### P0.1 Event chronology and job-state semantics
+
+**Status:** planned
+
+Define how out-of-order START, RUNNING, COMPLETE, ABORT, FAIL, and OTHER events
+affect job state. Tests must distinguish ingestion order from event time and
+must not present a completed run as currently failed.
+
+### P0.2 DatasetEvent and JobEvent
+
+**Status:** planned
+
+Parse, validate, preserve, and round-trip OpenLineage DatasetEvent and JobEvent
+variants under the pinned schema version. Add official-schema fixtures and
+`openlineage-python` consumer reconstruction.
+
+### P0.3 Persistent graph snapshot and deterministic replay
+
+**Status:** planned
+
+Provide an explicitly versioned snapshot containing events and graph indexes.
+Loading a snapshot then replaying the same events must produce deterministic
+queries and must reject incompatible or corrupted snapshots.
+
+## P1: User-visible governance workflows
+
+### P1.1 Schema compatibility policy
+
+**Status:** planned
+
+Produce machine-readable compatibility results for field additions, removals,
+type changes, and nullability changes. A CLI example must demonstrate a CI gate
+without claiming source-language or semantic SQL understanding.
+
+### P1.2 Bounded column-level lineage
+
+**Status:** planned
+
+Support a documented SQL subset covering direct projections, aliases,
+`UNION ALL`, and simple inner joins. Unsupported constructs must fail
+explicitly instead of returning partial or fabricated lineage.
+
+### P1.3 MoonBit data-stack adapters
+
+**Status:** planned
+
+Add runnable examples using a MoonBit DataFrame/Parquet/SQL project where a
+stable API exists. Tests must verify emitted events through the same official
+OpenLineage conformance path.
+
+## P2: Scale and release engineering
+
+### P2.1 Independent graph oracle and benchmark
+
+**Status:** planned
+
+Add an independently implemented graph oracle for small random DAGs and cyclic
+graphs, plus reproducible query benchmarks with clearly stated hardware and
+data sizes. Do not claim production-scale performance before measuring it.
+
+### P2.2 Exact-version release verification
+
+**Status:** planned
+
+After a release, install the exact Mooncakes version in a fresh consumer,
+run the documented example, and verify the public package contents match the
+tagged commit.
+
+## Nightly selection
+
+Each nightly run selects exactly one incomplete milestone, prioritizing:
+
+1. a confirmed correctness defect;
+2. a prerequisite for an already promised workflow;
+3. the highest-priority incomplete item above;
+4. documentation/tests only when no implementation work is ready.
+
+The run must stop rather than invent requirements or weaken an acceptance
+criterion to make a test pass.
+
+## Nightly gate
+
+No commit is accepted unless all applicable checks pass:
+
+```bash
+moon fmt --check
+moon check --deny-warn
+moon test
+moon test -p 404-32/moonlineage --target wasm-gc
+moon test -p 404-32/moonlineage --target js
+python scripts/verify_openlineage.py \
+  compat/run-event.json \
+  _build/compat/run-event.roundtrip.json
+```
+
+Any new workflow also needs a runnable example and failure-path tests.
+
+## Release policy
+
+- Nightly work is committed to a `nightly/YYYY-MM-DD` branch.
+- `main` is updated only after review or an explicitly authorized merge.
+- Mooncakes publishing is a release action, not part of every nightly commit.
+- README and proposal claims must change in the same commit as the code that
+  makes them true.

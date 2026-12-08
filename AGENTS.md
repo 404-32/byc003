@@ -24,3 +24,15 @@ python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-eve
 - Preserve deterministic query ordering.
 - Add tests for malformed events, cycles, duplicate events, and schema changes.
 - Update the README and proposal when product scope changes.
+
+## Nightly development
+
+- Read `docs/ROADMAP.md` before choosing work.
+- Complete one bounded milestone or correctness fix per nightly run.
+- Never document a feature before its code, tests, and runnable example exist.
+- Separate event time, ingestion order, and latest known state; never present
+  stale or out-of-order evidence as the current condition.
+- Use an isolated worktree and `nightly/YYYY-MM-DD` branch when the user
+  working tree is dirty.
+- Run all gates in `docs/ROADMAP.md`. Do not commit or push if any gate fails.
+- Mooncakes release and `main` changes require explicit authorization.
