@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.2.2`
+- 本次申报版本：`0.3.0`
 
 ## 项目定位
 
