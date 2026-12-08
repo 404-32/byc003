@@ -121,12 +121,13 @@ async fn main {
   }
   match args[1] {
     "demo" => demo()
+    "help" | "--help" | "-h" => usage()
     "validate" =>
       if args.length() == 3 {
         let graph = load_graph(args[2]) catch {
           error => {
-            println("validation failed: \{error}")
-            return
+            eprintln("validation failed: \{error}")
+            @env.exit(2)
           }
         }
         println(
@@ -134,21 +135,26 @@ async fn main {
         )
       } else {
         usage()
+        @env.exit(2)
       }
     "roundtrip" =>
       if args.length() == 4 {
         roundtrip_file(args[2], args[3]) catch {
-          error => println("roundtrip failed: \{error}")
+          error => {
+            eprintln("roundtrip failed: \{error}")
+            @env.exit(2)
+          }
         }
       } else {
         usage()
+        @env.exit(2)
       }
     "impact" =>
       if args.length() == 5 {
         let graph = load_graph(args[2]) catch {
           error => {
-            println("lineage load failed: \{error}")
-            return
+            eprintln("lineage load failed: \{error}")
+            @env.exit(2)
           }
         }
         let target = @moonlineage.DatasetId::new(args[3], args[4])
@@ -159,7 +165,11 @@ async fn main {
         print_job_list("Affected jobs", graph.impacted_jobs(target))
       } else {
         usage()
+        @env.exit(2)
       }
-    _ => usage()
+    _ => {
+      usage()
+      @env.exit(2)
+    }
   }
 }
