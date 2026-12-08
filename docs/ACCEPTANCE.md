@@ -1,0 +1,52 @@
+# Final acceptance matrix
+
+This matrix maps the competition's final acceptance requirements to concrete,
+reproducible evidence. A requirement is not considered satisfied because of a
+README claim alone.
+
+| Requirement | Current evidence |
+| --- | --- |
+| 1. MoonBit is the main language and `moonc >= 1.0.0-rc1` | The library, parser, graph, CLI routing, and tests are MoonBit. `python scripts/check_toolchain.py` rejects older compilers and CI runs it. |
+| 2. Public GitHub repository with clear history | Public repository and focused commits: initial implementation, OpenLineage interoperability, correctness hardening, and nightly quality policy. |
+| 3. Clear source structure and working core features | Root package contains the model/graph and OpenLineage codec; `cmd/main` is the file CLI; `compat/` and `scripts/` contain conformance fixtures and external verification. |
+| 4. Reproducible README | README documents the compiler minimum, package installation, source build, CLI commands, event format, examples, compatibility baseline, and known limitations. |
+| 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, and OpenLineage interoperability. |
+| 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, the impact query, and the compatibility round trip are runnable without private services. |
+| 7. Complete tests for core paths | MoonBit tests cover parsing, invalid input, schema facets, metadata requirements, round trips, duplicate handling, repeated states, graph traversal, cycles, and schema diffs. The Python CLI verifier adds process-level success and failure checks. |
+| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.2.2`; exact publication is verified after release. |
+| 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
+
+## Mandatory release gate
+
+```bash
+python scripts/check_toolchain.py
+moon build --release --deny-warn
+moon fmt --check
+moon check --deny-warn
+moon test
+moon test -p 404-32/moonlineage --target wasm-gc
+moon test -p 404-32/moonlineage --target js
+moon run cmd/main -- demo
+moon run cmd/main -- validate examples/orders.ndjson
+moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+python scripts/verify_cli.py
+python scripts/verify_openlineage.py \
+  compat/run-event.json \
+  _build/compat/run-event.roundtrip.json
+```
+
+CI must pass on Windows and Linux. A Mooncakes release is complete only after
+the exact version is installed in a fresh consumer project and its documented
+commands succeed.
+
+## Honest boundaries
+
+- The graph is currently in memory.
+- DatasetEvent and JobEvent support is planned.
+- Custom facet payloads are preserved but not semantically validated against
+  every registered custom schema.
+- The CLI file workflow uses the MoonBit async filesystem backend; the pure
+  library is separately tested on wasm-gc and JavaScript.
+
+These boundaries are also listed in the README, compatibility document, and
+development roadmap.

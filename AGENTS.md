@@ -9,11 +9,14 @@ Run these commands before committing:
 ```bash
 moon info
 moon fmt
+moon build --release --deny-warn
 moon check --deny-warn
 moon test
 moon run cmd/main -- demo
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- roundtrip compat/run-event.json _build/compat/run-event.roundtrip.json
+python scripts/check_toolchain.py
+python scripts/verify_cli.py
 python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-event.roundtrip.json
 ```
 

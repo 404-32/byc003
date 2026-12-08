@@ -108,11 +108,14 @@ criterion to make a test pass.
 No commit is accepted unless all applicable checks pass:
 
 ```bash
+python scripts/check_toolchain.py
+moon build --release --deny-warn
 moon fmt --check
 moon check --deny-warn
 moon test
 moon test -p 404-32/moonlineage --target wasm-gc
 moon test -p 404-32/moonlineage --target js
+python scripts/verify_cli.py
 python scripts/verify_openlineage.py \
   compat/run-event.json \
   _build/compat/run-event.roundtrip.json

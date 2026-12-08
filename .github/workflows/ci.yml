@@ -39,6 +39,12 @@ jobs:
       - name: Show versions
         run: moon version --all
 
+      - name: Check compiler minimum
+        run: python scripts/check_toolchain.py
+
+      - name: Build release artifacts
+        run: moon build --release --deny-warn
+
       - name: Check
         run: moon check --deny-warn
 
@@ -61,6 +67,9 @@ jobs:
 
       - name: Query example impact
         run: moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+
+      - name: Verify CLI behavior and exit codes
+        run: python scripts/verify_cli.py
 
       - name: Install OpenLineage conformance dependencies
         run: python -m pip install -r compat/requirements.txt

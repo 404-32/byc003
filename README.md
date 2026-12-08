@@ -42,6 +42,24 @@ The current foundation includes:
 - Deterministic schema diff.
 - A CLI that validates NDJSON event files and reports impact.
 
+## Installation
+
+MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
+
+Install the published package:
+
+```bash
+moon add 404-32/moonlineage@0.2.2
+```
+
+Build from source:
+
+```bash
+git clone https://github.com/404-32/byc003.git
+cd byc003
+moon build --release --deny-warn
+```
+
 ## Quick start
 
 ```bash
@@ -151,6 +169,7 @@ work focuses on:
 - [Initial-review proposal](docs/proposal.md)
 - [Architecture](docs/architecture.md)
 - [OpenLineage compatibility](docs/openlineage-compatibility.md)
+- [Acceptance matrix](docs/ACCEPTANCE.md)
 
 ## Interoperability verification
 

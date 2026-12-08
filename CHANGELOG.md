@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2
+
+- Enforce the MoonBit `1.0.0-rc1` compiler minimum in CI.
+- Add an explicit release build to CI.
+- Add end-to-end CLI verification for success output, validation failures,
+  unknown commands, help, impact queries, and round trips.
+- Make validation, round-trip, and impact failures return nonzero exit codes
+  with diagnostics on stderr.
+- Add an acceptance matrix mapped to the contest's nine final requirements.
+- Make MoonLineage installation and source-build steps explicit in the README.
+
 ## 0.2.1
 
 - Retain repeated RUNNING and OTHER events from the same run when their
