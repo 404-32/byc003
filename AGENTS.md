@@ -58,8 +58,10 @@ python scripts/verify_openlineage_variants.py compat _build/compat
   23:40 Beijing time.
 - After all gates pass, commit and push `main`, publish the exact Mooncakes
   version, and verify the registry release.
-- Routine successful nightly work must stay quiet. Notify the user only when
-  the maturity parity gate is satisfied, a required action is blocked, or a
+- Send a concise daily progress report after each successful nightly run,
+  including the selected work, implemented changes, tests, commit/release, and
+  any unfinished risks. Do not describe routine progress as maturity parity.
+- Send an urgent notification whenever a required action is blocked or a
   material regression cannot be repaired within the run.
 
 ## December delivery deadline

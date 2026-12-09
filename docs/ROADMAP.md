@@ -155,8 +155,10 @@ is a capability threshold, not an exact line-count copy:
 - no known P0/P1 correctness defect remains;
 - the final gate is repeated through three consecutive feature-free audit runs.
 
-Routine nightly completion must not notify the user. Notification occurs when
-this gate is met or when a blockage/failure requires user action.
+Each nightly run should send a concise progress report with implemented changes,
+verification results, released version, and remaining risks. This report must
+not describe routine progress as parity maturity. Additional urgent
+notification is appropriate only when the gate is met or user action is needed.
 
 ## December delivery schedule
 
