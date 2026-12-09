@@ -38,6 +38,8 @@ python scripts/verify_openlineage_variants.py compat _build/compat
   change priority, add the new task, and record why. Remove or defer work that
   no longer supports the declared product and acceptance goals.
 - Complete one bounded milestone or correctness fix per nightly run.
+- Spend at least ten minutes on substantive implementation or defect work
+  unless the run is blocked by a user-workspace conflict or unavailable tooling.
 - Never document a feature before its code, tests, and runnable example exist.
 - Separate event time, ingestion order, and latest known state; never present
   stale or out-of-order evidence as the current condition.
@@ -56,6 +58,9 @@ python scripts/verify_openlineage_variants.py compat _build/compat
   23:40 Beijing time.
 - After all gates pass, commit and push `main`, publish the exact Mooncakes
   version, and verify the registry release.
+- Routine successful nightly work must stay quiet. Notify the user only when
+  the maturity parity gate is satisfied, a required action is blocked, or a
+  material regression cannot be repaired within the run.
 
 ## December delivery deadline
 

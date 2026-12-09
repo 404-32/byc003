@@ -135,6 +135,29 @@ problem exists, fixing it takes priority over a new feature. Do not use
 manufactured usage data, unmeasured performance claims, synthetic success paths,
 or mock-only demonstrations to establish maturity.
 
+## Maturity parity gate
+
+The user considers MoonLineage ready to report only when its engineering
+maturity is comparable to the accepted SwarmCrate and CairnDom projects. This
+is a capability threshold, not an exact line-count copy:
+
+- every declared core workflow is implemented end to end;
+- at least 60 meaningful MoonBit core test blocks pass on both Wasm GC and JS;
+- at least 100 independent CLI, real-file, malformed-input, fault, and consumer
+  scenarios pass on Windows and Linux;
+- graph and chronology logic have independent oracles rather than tests derived
+  from production algorithms;
+- snapshots, state transitions, limits, corruption, and interruption recovery
+  have explicit tested semantics;
+- exact Mooncakes releases install in fresh consumers and run documented flows;
+- README, proposal, roadmap, compatibility, licensing, and acceptance evidence
+  match implemented behavior;
+- no known P0/P1 correctness defect remains;
+- the final gate is repeated through three consecutive feature-free audit runs.
+
+Routine nightly completion must not notify the user. Notification occurs when
+this gate is met or when a blockage/failure requires user action.
+
 ## December delivery schedule
 
 The final work window starts at 23:00 and ends no later than 23:40 Beijing time.
