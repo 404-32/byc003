@@ -1,0 +1,22 @@
+{
+  "eventTime": "2026-12-09T10:05:00Z",
+  "producer": "https://github.com/404-32/byc003",
+  "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent",
+  "job": {
+    "namespace": "orders",
+    "name": "clean",
+    "x-job": "preserved"
+  },
+  "inputs": [
+    {
+      "namespace": "s3",
+      "name": "raw/orders"
+    }
+  ],
+  "outputs": [
+    {
+      "namespace": "s3",
+      "name": "curated/orders"
+    }
+  ]
+}

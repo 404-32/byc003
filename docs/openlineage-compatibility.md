@@ -16,9 +16,11 @@ The compatibility fixtures are copied from OpenLineage commit
 
 ## Supported behavior
 
-MoonLineage currently supports the OpenLineage RunEvent family:
+MoonLineage currently supports the three OpenLineage core event families:
 
 - `START`, `RUNNING`, `COMPLETE`, `ABORT`, `FAIL`, and `OTHER` event types.
+- DatasetEvent static dataset metadata and facets.
+- JobEvent static job metadata, inputs, outputs, and facets.
 - Required `eventTime`, `producer`, `schemaURL`, `run.runId`, `job.namespace`,
   and `job.name` fields.
 - RFC 3339 event timestamps and UUID run identifiers.
@@ -39,7 +41,6 @@ automatically receive `_producer`, `_schemaURL`, and field metadata.
 
 ## Out of scope
 
-- Producing or ingesting DatasetEvent and JobEvent variants.
 - Semantic validation of every registered custom facet schema.
 - Scheduler-specific lifecycle rules beyond RunEvent field validation.
 - Non-JSON transports. MoonLineage operates on JSON values and NDJSON files.

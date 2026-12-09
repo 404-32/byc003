@@ -47,7 +47,10 @@ def load_json(path: Path) -> dict[str, Any]:
         return json.load(file)
 
 
-def validate_with_official_schema(document: dict[str, Any]) -> None:
+def validate_with_official_schema(
+    document: dict[str, Any],
+    event_definition: str = "RunEvent",
+) -> None:
     openlineage = load_json(SPEC_ROOT / "OpenLineage.json")
     schema_facet = load_json(SPEC_ROOT / "SchemaDatasetFacet.json")
     registry = Registry().with_resources(
@@ -57,7 +60,7 @@ def validate_with_official_schema(document: dict[str, Any]) -> None:
         ]
     )
     validator = Draft202012Validator(
-        {"$ref": f"{OL_SCHEMA_ID}#/$defs/RunEvent"},
+        {"$ref": f"{OL_SCHEMA_ID}#/$defs/{event_definition}"},
         registry=registry,
         format_checker=FormatChecker(),
     )
