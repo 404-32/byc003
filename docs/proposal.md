@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.4.1`
+- 本次申报版本：`0.5.0`
 
 ## 项目定位
 
@@ -59,7 +59,8 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 ## 当前成果与一个月计划
 
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
-任务分析、UTC 时间线、多 run 当前状态、三类核心事件、Schema Diff、23 个
+任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
+Schema Diff、25 个
 MoonBit 测试，以及官方 Schema 与消费者 CI。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
@@ -71,8 +72,8 @@ MoonBit DataFrame/SQL/Parquet 示例并完成基准和验收材料。
 ## 行为范围与验收
 
 本期保证 RunEvent、DatasetEvent、JobEvent 及标准 Facet 容器互操作；暂不承诺
-全部自定义 Facet 的语义校验或非 JSON 传输。当前血缘图驻留内存，持久化、
-时间戳重排和大规模索引列入后续计划；上述边界已写入 README 与兼容性文档。
+全部自定义 Facet 的语义校验或非 JSON 传输。当前运行图驻留内存，版本化快照可
+持久化和重放；增量数据库存储和大规模索引列入后续计划。
 
 验收产物包括：可发布至 Mooncakes 的库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及

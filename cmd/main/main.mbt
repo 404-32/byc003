@@ -68,6 +68,8 @@ fn usage() -> Unit {
   println("  moon run cmd/main -- roundtrip <input.ndjson> <output.ndjson>")
   println("  moon run cmd/main -- impact <events.ndjson> <namespace> <dataset>")
   println("  moon run cmd/main -- status <events.ndjson> <namespace> <job>")
+  println("  moon run cmd/main -- snapshot <events.ndjson> <snapshot.json>")
+  println("  moon run cmd/main -- replay <snapshot.json>")
   println("")
   println("Input is one OpenLineage RunEvent JSON object per line.")
 }
@@ -113,6 +115,22 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
   }
   @fs.write_text(output_path, output)
   println("roundtrip: \{events.length()} OpenLineage events")
+}
+
+///|
+async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
+  let text = @fs.read_text(path)
+  match @moonlineage.replay_snapshot_json_text(text) {
+    Ok(graph) => graph
+    Err(message) => raise Failure::Failure(message)
+  }
+}
+
+///|
+async fn snapshot_file(input_path : String, output_path : String) -> Unit {
+  let graph = load_graph(input_path)
+  @fs.write_text(output_path, graph.snapshot_json_text())
+  println("snapshot: \{graph.loaded_event_count()} OpenLineage events")
 }
 
 ///|
@@ -200,6 +218,33 @@ async fn main {
             }
           }
         }
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "snapshot" =>
+      if args.length() == 4 {
+        snapshot_file(args[2], args[3]) catch {
+          error => {
+            eprintln("snapshot failed: \{error}")
+            @env.exit(2)
+          }
+        }
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "replay" =>
+      if args.length() == 3 {
+        let graph = load_snapshot(args[2]) catch {
+          error => {
+            eprintln("snapshot replay failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        println(
+          "replayed: \{graph.loaded_event_count()} events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
+        )
       } else {
         usage()
         @env.exit(2)

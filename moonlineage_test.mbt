@@ -502,3 +502,62 @@ test "ambiguous runs with dataset payload are rejected" {
     Err(message) => assert_true(message.contains("both run and dataset"))
   }
 }
+
+///|
+fn sample_job_event() -> Result[@moonlineage.OpenLineageEvent, String] {
+  let source =
+    #|{"eventTime":"2026-12-09T10:05:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"orders","name":"clean"},"inputs":[{"namespace":"s3","name":"raw/orders"}],"outputs":[{"namespace":"s3","name":"curated/orders"}]}
+  @moonlineage.decode_openlineage_event_text(source)
+}
+
+///|
+test "snapshot replay is deterministic and lossless" {
+  let original = @moonlineage.LineageGraph::new()
+  ignore(original.apply(sample_event()))
+  let job_event = match sample_job_event() {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  original.apply_openlineage_event(job_event)
+  let snapshot = original.snapshot_json_text()
+  let first = match @moonlineage.replay_snapshot_json_text(snapshot) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  let canonical = first.snapshot_json_text()
+  let second = match @moonlineage.replay_snapshot_json_text(canonical) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(@json.parse(snapshot), @json.parse(canonical))
+  assert_eq(second, first)
+  assert_eq(
+    first.downstream_datasets(@moonlineage.DatasetId::new("s3", "raw/orders")),
+    second.downstream_datasets(@moonlineage.DatasetId::new("s3", "raw/orders")),
+  )
+}
+
+///|
+test "snapshot version and nested event errors are rejected" {
+  let wrong_version =
+    #|{"schema":"moonlineage.snapshot.v999","openlineageSpecVersion":"2.0.2","events":[]}
+  match @moonlineage.replay_snapshot_json_text(wrong_version) {
+    Ok(_) => fail("expected unsupported snapshot version to fail")
+    Err(message) => assert_true(message.contains("unsupported"))
+  }
+  let invalid_event =
+    #|{"schema":"moonlineage.snapshot.v1","openlineageSpecVersion":"2.0.2","events":[{"eventType":"COMPLETE","eventTime":"2026-12-09T10:00:00Z","producer":"https://example.com/producer","run":{"runId":"99999999-9999-4999-8999-999999999999"},"job":{"namespace":"orders","name":"clean"}}]}
+  match @moonlineage.replay_snapshot_json_text(invalid_event) {
+    Ok(_) => fail("expected invalid nested event to fail")
+    Err(message) => assert_true(message.contains("events[0]"))
+  }
+}
