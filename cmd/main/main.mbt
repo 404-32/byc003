@@ -73,9 +73,9 @@ fn usage() -> Unit {
 }
 
 ///|
-async fn load_events(path : String) -> Array[@moonlineage.LineageEvent] {
+async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
   let text = @fs.read_text(path)
-  match @moonlineage.decode_run_event_text(text) {
+  match @moonlineage.decode_openlineage_event_text(text) {
     Ok(event) => return [event]
     Err(_) => ()
   }
@@ -85,7 +85,7 @@ async fn load_events(path : String) -> Array[@moonlineage.LineageEvent] {
     line_number += 1
     let line = part.trim()
     if !line.is_empty() {
-      match @moonlineage.decode_run_event_text(line) {
+      match @moonlineage.decode_openlineage_event_text(line) {
         Ok(event) => events.push(event)
         Err(message) =>
           raise Failure::Failure("line \{line_number}: \{message}")
@@ -98,7 +98,9 @@ async fn load_events(path : String) -> Array[@moonlineage.LineageEvent] {
 ///|
 async fn load_graph(path : String) -> @moonlineage.LineageGraph {
   let graph = @moonlineage.LineageGraph::new()
-  ignore(graph.ingest(load_events(path)))
+  for event in load_events(path) {
+    graph.apply_openlineage_event(event)
+  }
   graph
 }
 
@@ -107,10 +109,10 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
   let events = load_events(input_path)
   let mut output = ""
   for event in events {
-    output = output + @moonlineage.encode_run_event_text(event) + "\n"
+    output = output + @moonlineage.encode_openlineage_event_text(event) + "\n"
   }
   @fs.write_text(output_path, output)
-  println("roundtrip: \{events.length()} OpenLineage RunEvents")
+  println("roundtrip: \{events.length()} OpenLineage events")
 }
 
 ///|
@@ -132,7 +134,7 @@ async fn main {
           }
         }
         println(
-          "valid: \{graph.event_count()} events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
+          "valid: \{graph.loaded_event_count()} events, \{graph.event_count()} run events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
         )
       } else {
         usage()

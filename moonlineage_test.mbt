@@ -451,3 +451,54 @@ test "abort and fail map to distinct terminal states" {
     @moonlineage.Failed,
   )
 }
+
+///|
+test "DatasetEvent round trips without losing extensions" {
+  let source =
+    #|{"eventTime":"2026-12-09T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"raw/orders","x-dataset":"kept"},"x-extension":{"owner":"data-team"}}
+  let event = match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_true(event is @moonlineage.Dataset(_))
+  assert_eq(
+    @json.parse(@moonlineage.encode_openlineage_event_text(event)),
+    @json.parse(source),
+  )
+}
+
+///|
+test "JobEvent round trips and contributes static lineage" {
+  let source =
+    #|{"eventTime":"2026-12-09T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"orders","name":"clean","x-job":"kept"},"inputs":[{"namespace":"s3","name":"raw/orders"}],"outputs":[{"namespace":"s3","name":"curated/orders"}]}
+  let event = match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(
+    @json.parse(@moonlineage.encode_openlineage_event_text(event)),
+    @json.parse(source),
+  )
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(event)
+  assert_eq(
+    graph.downstream_datasets(@moonlineage.DatasetId::new("s3", "raw/orders")),
+    [@moonlineage.DatasetId::new("s3", "curated/orders")],
+  )
+}
+
+///|
+test "ambiguous runs with dataset payload are rejected" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-09T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"88888888-8888-4888-8888-888888888888"},"job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"bad"}}
+  match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(_) => fail("expected ambiguous event to fail")
+    Err(message) => assert_true(message.contains("both run and dataset"))
+  }
+}

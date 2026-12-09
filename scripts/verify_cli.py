@@ -47,7 +47,7 @@ def main() -> int:
         f"example validation failed:\n{validate.stdout}\n{validate.stderr}",
     )
     expect(
-        "valid: 4 events, 3 jobs, 4 datasets" in validate.stdout,
+        "valid: 4 events, 4 run events, 3 jobs, 4 datasets" in validate.stdout,
         "wrong validation summary",
     )
 

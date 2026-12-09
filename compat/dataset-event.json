@@ -1,0 +1,13 @@
+{
+  "eventTime": "2026-12-09T10:00:00Z",
+  "producer": "https://github.com/404-32/byc003",
+  "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent",
+  "dataset": {
+    "namespace": "s3",
+    "name": "raw/orders",
+    "x-dataset": "preserved"
+  },
+  "x-extension": {
+    "owner": "data-platform"
+  }
+}

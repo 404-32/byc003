@@ -43,7 +43,7 @@ state across metadata-only OTHER events, and exposes the active-run count.
 
 ### P0.2 DatasetEvent and JobEvent
 
-**Status:** planned
+**Status:** complete
 
 Parse, validate, preserve, and round-trip OpenLineage DatasetEvent and JobEvent
 variants under the pinned schema version. Add official-schema fixtures and
@@ -169,6 +169,7 @@ python scripts/verify_cli.py
 python scripts/verify_openlineage.py \
   compat/run-event.json \
   _build/compat/run-event.roundtrip.json
+python scripts/verify_openlineage_variants.py compat _build/compat
 ```
 
 Any new workflow also needs a runnable example and failure-path tests.

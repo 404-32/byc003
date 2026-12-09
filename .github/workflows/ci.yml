@@ -80,3 +80,6 @@ jobs:
           mkdir -p _build/compat
           moon run cmd/main -- roundtrip compat/run-event.json _build/compat/run-event.roundtrip.json
           python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-event.roundtrip.json
+          moon run cmd/main -- roundtrip compat/dataset-event.json _build/compat/dataset-event.json
+          moon run cmd/main -- roundtrip compat/job-event.json _build/compat/job-event.json
+          python scripts/verify_openlineage_variants.py compat _build/compat

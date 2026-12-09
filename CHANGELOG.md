@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Add lossless parsing and serialization for DatasetEvent and JobEvent.
+- Enforce event-family-specific schema URLs and reject ambiguous payloads.
+- Preserve event, job, and dataset extensions for all core event families.
+- Apply static JobEvent inputs/outputs and DatasetEvent metadata to the graph.
+- Add official-schema and `openlineage-python 1.55.0` verification for
+  DatasetEvent and JobEvent.
+
 ## 0.3.0
 
 - Add UTC-normalized event chronology with deterministic ingestion-order ties.

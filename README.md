@@ -27,7 +27,7 @@ Interoperability baseline:
 
 The current foundation includes:
 
-- Normalized OpenLineage `RunEvent` model.
+- Normalized OpenLineage RunEvent, DatasetEvent, and JobEvent models.
 - Required `schemaURL` and facet metadata validation.
 - Run, Job, Dataset, Input Dataset, and Output Dataset facet preservation.
 - Dataset schema facet support, including nested field metadata.
@@ -50,7 +50,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.3.0
+moon add 404-32/moonlineage@0.4.0
 ```
 
 Build from source:
@@ -76,6 +76,8 @@ moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
 moon run cmd/main -- status examples/orders.ndjson orders clean
 moon run cmd/main -- roundtrip compat/run-event.json _build/run-event.roundtrip.json
+moon run cmd/main -- roundtrip compat/dataset-event.json _build/dataset-event.json
+moon run cmd/main -- roundtrip compat/job-event.json _build/job-event.json
 ```
 
 Expected impact from the included example:
@@ -111,7 +113,7 @@ let downstream = graph.downstream_datasets(
 
 ## Input format
 
-The CLI accepts one OpenLineage RunEvent JSON object per line:
+The CLI accepts one RunEvent, DatasetEvent, or JobEvent JSON object per line:
 
 ```json
 {
@@ -162,7 +164,6 @@ work focuses on:
   Large-scale indexing and benchmarks are planned.
 - The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
   MoonBit async filesystem APIs and targets wasm/native.
-- DatasetEvent and JobEvent ingestion is not implemented yet.
 
 ## Project documents
 

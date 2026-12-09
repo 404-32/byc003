@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub const DATASET_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent"
+
+pub const JOB_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent"
+
 pub const OPENLINEAGE_SPEC_VERSION : String = "2.0.2"
 
 pub const RUN_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
@@ -15,6 +19,14 @@ pub const SCHEMA_DATASET_FACET_SCHEMA_URL : String = "https://openlineage.io/spe
 
 pub fn decode_dataset(@json.Json, String) -> Result[DatasetRef, String]
 
+pub fn decode_dataset_event(@json.Json) -> Result[DatasetEvent, String]
+
+pub fn decode_job_event(@json.Json) -> Result[JobEvent, String]
+
+pub fn decode_openlineage_event(@json.Json) -> Result[OpenLineageEvent, String]
+
+pub fn decode_openlineage_event_text(StringView) -> Result[OpenLineageEvent, String]
+
 pub fn decode_run_event(@json.Json) -> Result[LineageEvent, String]
 
 pub fn decode_run_event_text(StringView) -> Result[LineageEvent, String]
@@ -22,6 +34,14 @@ pub fn decode_run_event_text(StringView) -> Result[LineageEvent, String]
 pub fn diff_schema(Array[SchemaField], Array[SchemaField]) -> Array[SchemaChange]
 
 pub fn encode_dataset(DatasetRef, String) -> @json.Json
+
+pub fn encode_dataset_event(DatasetEvent) -> @json.Json
+
+pub fn encode_job_event(JobEvent) -> @json.Json
+
+pub fn encode_openlineage_event(OpenLineageEvent) -> @json.Json
+
+pub fn encode_openlineage_event_text(OpenLineageEvent) -> String
 
 pub fn encode_run_event(LineageEvent) -> @json.Json
 
@@ -32,6 +52,15 @@ pub fn parse_event_time(StringView) -> EventTimeKey
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct DatasetEvent {
+  event_time : String
+  producer : String
+  schema_url : String
+  dataset : DatasetRef
+  extensions : Map[String, @json.Json]
+}
+
 #derive(Eq, @debug.Debug)
 pub struct DatasetId {
   namespace_id : String
@@ -60,6 +89,22 @@ pub fn DatasetRef::with_schema(DatasetId, Array[SchemaField]) -> Self
 pub(all) enum EventTimeKey {
   Invalid
   Instant(Int64, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct JobEvent {
+  event_time : String
+  producer : String
+  schema_url : String
+  job : JobId
+  job_facets : Map[String, @json.Json]
+  inputs : Array[DatasetRef]
+  outputs : Array[DatasetRef]
+  extensions : Map[String, @json.Json]
+  job_extensions : Map[String, @json.Json]
+  has_job_facets : Bool
+  has_inputs : Bool
+  has_outputs : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -129,8 +174,12 @@ pub struct LineageGraph {
   datasets : Array[DatasetId]
   runs : Array[RunRecord]
   mut next_event_order : Int32
+  mut loaded_event_count : Int32
 }
 pub fn LineageGraph::apply(Self, LineageEvent) -> Bool
+pub fn LineageGraph::apply_dataset_event(Self, DatasetEvent) -> Unit
+pub fn LineageGraph::apply_job_event(Self, JobEvent) -> Unit
+pub fn LineageGraph::apply_openlineage_event(Self, OpenLineageEvent) -> Unit
 pub fn LineageGraph::dataset_count(Self) -> Int32
 pub fn LineageGraph::direct_downstream_datasets(Self, DatasetId) -> Array[DatasetId]
 pub fn LineageGraph::direct_upstream_datasets(Self, DatasetId) -> Array[DatasetId]
@@ -140,10 +189,19 @@ pub fn LineageGraph::impacted_jobs(Self, DatasetId) -> Array[JobId]
 pub fn LineageGraph::ingest(Self, Array[LineageEvent]) -> Int32
 pub fn LineageGraph::job_count(Self) -> Int32
 pub fn LineageGraph::job_status(Self, JobId) -> JobStatus?
+pub fn LineageGraph::loaded_event_count(Self) -> Int32
 pub fn LineageGraph::new() -> Self
 pub fn LineageGraph::run_status(Self, String, JobId) -> RunStatus?
 pub fn LineageGraph::upstream_datasets(Self, DatasetId) -> Array[DatasetId]
 pub fn LineageGraph::upstream_jobs(Self, DatasetId) -> Array[JobId]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OpenLineageEvent {
+  Run(LineageEvent)
+  Dataset(DatasetEvent)
+  Job(JobEvent)
+}
+pub fn OpenLineageEvent::event_time(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct RunRecord {

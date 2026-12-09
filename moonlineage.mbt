@@ -373,11 +373,19 @@ pub struct LineageGraph {
   datasets : Array[DatasetId]
   runs : Array[RunRecord]
   mut next_event_order : Int32
+  mut loaded_event_count : Int32
 }
 
 ///|
 pub fn LineageGraph::new() -> LineageGraph {
-  { events: [], jobs: [], datasets: [], runs: [], next_event_order: 0, }
+  {
+    events: [],
+    jobs: [],
+    datasets: [],
+    runs: [],
+    next_event_order: 0,
+    loaded_event_count: 0,
+  }
 }
 
 ///|
@@ -492,6 +500,7 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
   let ingestion_order = self.next_event_order
   self.next_event_order += 1
   self.events.push(event)
+  self.loaded_event_count += 1
   update_run_state(self, event, ingestion_order)
   let job_index = find_job(self, event.job)
   if job_index >= 0 {
@@ -527,6 +536,65 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
     })
   }
   true
+}
+
+///|
+pub fn LineageGraph::apply_job_event(
+  self : LineageGraph,
+  event : JobEvent,
+) -> Unit {
+  self.loaded_event_count += 1
+  let job_index = find_job(self, event.job)
+  if job_index >= 0 {
+    let record = self.jobs[job_index]
+    for input in event.inputs {
+      add_unique_dataset_id(record.inputs, input.id)
+      add_unique_dataset(self.datasets, input.id)
+    }
+    for output in event.outputs {
+      add_unique_dataset_id(record.outputs, output.id)
+      add_unique_dataset(self.datasets, output.id)
+    }
+  } else {
+    let inputs = []
+    for input in event.inputs {
+      add_unique_dataset_id(inputs, input.id)
+      add_unique_dataset(self.datasets, input.id)
+    }
+    let outputs = []
+    for output in event.outputs {
+      add_unique_dataset_id(outputs, output.id)
+      add_unique_dataset(self.datasets, output.id)
+    }
+    self.jobs.push({
+      id: event.job,
+      inputs,
+      outputs,
+      run_ids: [],
+      last_ingested_state: Other,
+    })
+  }
+}
+
+///|
+pub fn LineageGraph::apply_dataset_event(
+  self : LineageGraph,
+  event : DatasetEvent,
+) -> Unit {
+  self.loaded_event_count += 1
+  add_unique_dataset(self.datasets, event.dataset.id)
+}
+
+///|
+pub fn LineageGraph::apply_openlineage_event(
+  self : LineageGraph,
+  event : OpenLineageEvent,
+) -> Unit {
+  match event {
+    Run(event) => ignore(self.apply(event))
+    Job(event) => self.apply_job_event(event)
+    Dataset(event) => self.apply_dataset_event(event)
+  }
 }
 
 ///|
@@ -599,6 +667,11 @@ pub fn LineageGraph::ingest(
 ///|
 pub fn LineageGraph::event_count(self : LineageGraph) -> Int32 {
   self.events.length()
+}
+
+///|
+pub fn LineageGraph::loaded_event_count(self : LineageGraph) -> Int32 {
+  self.loaded_event_count
 }
 
 ///|
