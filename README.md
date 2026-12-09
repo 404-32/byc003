@@ -50,7 +50,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.4.0
+moon add 404-32/moonlineage@0.4.1
 ```
 
 Build from source:
@@ -96,8 +96,9 @@ Affected jobs: 3
 ## Library example
 
 ```moonbit
-let event = @moonlineage.decode_run_event_text(json_text) catch {
-  error => fail(error.to_string())
+let event = match @moonlineage.decode_run_event_text(json_text) {
+  Ok(value) => value
+  Err(error) => fail(error)
 }
 ```
 

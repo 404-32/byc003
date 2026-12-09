@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Correct the library example to handle `Result` explicitly.
+- Verify the published package from a fresh external MoonBit consumer.
+
 ## 0.4.0
 
 - Add lossless parsing and serialization for DatasetEvent and JobEvent.
