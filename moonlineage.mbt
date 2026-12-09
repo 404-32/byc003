@@ -374,6 +374,7 @@ pub struct LineageGraph {
   runs : Array[RunRecord]
   mut next_event_order : Int32
   mut loaded_event_count : Int32
+  source_events : Array[OpenLineageEvent]
 }
 
 ///|
@@ -385,6 +386,7 @@ pub fn LineageGraph::new() -> LineageGraph {
     runs: [],
     next_event_order: 0,
     loaded_event_count: 0,
+    source_events: [],
   }
 }
 
@@ -500,6 +502,7 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
   let ingestion_order = self.next_event_order
   self.next_event_order += 1
   self.events.push(event)
+  self.source_events.push(Run(event))
   self.loaded_event_count += 1
   update_run_state(self, event, ingestion_order)
   let job_index = find_job(self, event.job)
@@ -543,6 +546,7 @@ pub fn LineageGraph::apply_job_event(
   self : LineageGraph,
   event : JobEvent,
 ) -> Unit {
+  self.source_events.push(Job(event))
   self.loaded_event_count += 1
   let job_index = find_job(self, event.job)
   if job_index >= 0 {
@@ -581,6 +585,7 @@ pub fn LineageGraph::apply_dataset_event(
   self : LineageGraph,
   event : DatasetEvent,
 ) -> Unit {
+  self.source_events.push(Dataset(event))
   self.loaded_event_count += 1
   add_unique_dataset(self.datasets, event.dataset.id)
 }
@@ -672,6 +677,13 @@ pub fn LineageGraph::event_count(self : LineageGraph) -> Int32 {
 ///|
 pub fn LineageGraph::loaded_event_count(self : LineageGraph) -> Int32 {
   self.loaded_event_count
+}
+
+///|
+pub fn LineageGraph::source_events(
+  self : LineageGraph,
+) -> Array[OpenLineageEvent] {
+  self.source_events
 }
 
 ///|

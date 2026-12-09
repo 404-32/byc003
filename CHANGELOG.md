@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Add versioned graph snapshots containing accepted source events in order.
+- Add deterministic replay across RunEvent, DatasetEvent, and JobEvent.
+- Reject incompatible snapshot versions and invalid nested events with paths.
+- Add CLI `snapshot` and `replay` workflows.
+- Add replay equality, corruption, and process-level CLI regression tests.
+
 ## 0.4.1
 
 - Correct the library example to handle `Result` explicitly.

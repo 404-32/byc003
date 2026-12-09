@@ -40,6 +40,7 @@ The current foundation includes:
 - Direct and transitive upstream/downstream queries.
 - Affected-job analysis.
 - UTC-normalized event chronology and deterministic multi-run job status.
+- Versioned graph snapshots with deterministic replay and corruption rejection.
 - Deterministic schema diff.
 - A CLI that validates NDJSON event files and reports impact.
 
@@ -50,7 +51,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.4.1
+moon add 404-32/moonlineage@0.5.0
 ```
 
 Build from source:
@@ -78,6 +79,8 @@ moon run cmd/main -- status examples/orders.ndjson orders clean
 moon run cmd/main -- roundtrip compat/run-event.json _build/run-event.roundtrip.json
 moon run cmd/main -- roundtrip compat/dataset-event.json _build/dataset-event.json
 moon run cmd/main -- roundtrip compat/job-event.json _build/job-event.json
+moon run cmd/main -- snapshot examples/orders.ndjson _build/orders.snapshot.json
+moon run cmd/main -- replay _build/orders.snapshot.json
 ```
 
 Expected impact from the included example:
@@ -160,7 +163,8 @@ work focuses on:
 
 ## Known limitations
 
-- The graph is in memory. Persistence and snapshot loading are planned.
+- Runtime graph state is in memory; versioned snapshot persistence and replay
+  are available, but there is no incremental database store yet.
 - Graph query complexity grows with the number of known jobs and datasets.
   Large-scale indexing and benchmarks are planned.
 - The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
@@ -172,6 +176,7 @@ work focuses on:
 - [Architecture](docs/architecture.md)
 - [OpenLineage compatibility](docs/openlineage-compatibility.md)
 - [Event chronology semantics](docs/event-semantics.md)
+- [Snapshot and replay](docs/snapshots.md)
 - [Acceptance matrix](docs/ACCEPTANCE.md)
 
 ## Interoperability verification

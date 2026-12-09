@@ -17,6 +17,8 @@ pub const RUN_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/Ope
 
 pub const SCHEMA_DATASET_FACET_SCHEMA_URL : String = "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet"
 
+pub const SNAPSHOT_SCHEMA : String = "moonlineage.snapshot.v1"
+
 pub fn decode_dataset(@json.Json, String) -> Result[DatasetRef, String]
 
 pub fn decode_dataset_event(@json.Json) -> Result[DatasetEvent, String]
@@ -48,6 +50,10 @@ pub fn encode_run_event(LineageEvent) -> @json.Json
 pub fn encode_run_event_text(LineageEvent) -> String
 
 pub fn parse_event_time(StringView) -> EventTimeKey
+
+pub fn replay_snapshot_json(@json.Json) -> Result[LineageGraph, String]
+
+pub fn replay_snapshot_json_text(StringView) -> Result[LineageGraph, String]
 
 // Errors
 
@@ -175,6 +181,7 @@ pub struct LineageGraph {
   runs : Array[RunRecord]
   mut next_event_order : Int32
   mut loaded_event_count : Int32
+  source_events : Array[OpenLineageEvent]
 }
 pub fn LineageGraph::apply(Self, LineageEvent) -> Bool
 pub fn LineageGraph::apply_dataset_event(Self, DatasetEvent) -> Unit
@@ -192,6 +199,9 @@ pub fn LineageGraph::job_status(Self, JobId) -> JobStatus?
 pub fn LineageGraph::loaded_event_count(Self) -> Int32
 pub fn LineageGraph::new() -> Self
 pub fn LineageGraph::run_status(Self, String, JobId) -> RunStatus?
+pub fn LineageGraph::snapshot_json(Self) -> @json.Json
+pub fn LineageGraph::snapshot_json_text(Self) -> String
+pub fn LineageGraph::source_events(Self) -> Array[OpenLineageEvent]
 pub fn LineageGraph::upstream_datasets(Self, DatasetId) -> Array[DatasetId]
 pub fn LineageGraph::upstream_jobs(Self, DatasetId) -> Array[JobId]
 

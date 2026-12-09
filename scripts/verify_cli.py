@@ -133,6 +133,31 @@ def main() -> int:
         returned = json.loads(output.read_text(encoding="utf-8"))
         expect(original == returned, "CLI roundtrip changed JSON data")
 
+        snapshot = temp_root / "graph.snapshot.json"
+        snapshot_result = run_cli(
+            args.moon,
+            ["snapshot", str(ROOT / "examples" / "orders.ndjson"), str(snapshot)],
+        )
+        expect(
+            snapshot_result.returncode == 0,
+            f"snapshot failed:\n{snapshot_result.stdout}\n{snapshot_result.stderr}",
+        )
+        replay = run_cli(args.moon, ["replay", str(snapshot)])
+        expect(replay.returncode == 0, f"replay failed:\n{replay.stdout}\n{replay.stderr}")
+        expect(
+            "replayed: 4 events, 3 jobs, 4 datasets" in replay.stdout,
+            "wrong replay summary",
+        )
+
+        corrupt = temp_root / "corrupt.snapshot.json"
+        corrupt.write_text(
+            '{"schema":"moonlineage.snapshot.v999","openlineageSpecVersion":"2.0.2","events":[]}',
+            encoding="utf-8",
+        )
+        corrupt_result = run_cli(args.moon, ["replay", str(corrupt)])
+        expect(corrupt_result.returncode == 2, "corrupt snapshot must fail")
+        expect("unsupported" in corrupt_result.stderr, "missing corruption diagnostic")
+
     print("MoonLineage CLI end-to-end checks: passed")
     return 0
 

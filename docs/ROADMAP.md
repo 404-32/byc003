@@ -51,7 +51,7 @@ variants under the pinned schema version. Add official-schema fixtures and
 
 ### P0.3 Persistent graph snapshot and deterministic replay
 
-**Status:** planned
+**Status:** complete
 
 Provide an explicitly versioned snapshot containing events and graph indexes.
 Loading a snapshot then replaying the same events must produce deterministic
