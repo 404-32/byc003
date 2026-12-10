@@ -88,11 +88,87 @@ def main() -> int:
     expect(help_result.returncode == 0, "help must exit successfully")
     expect("MoonLineage" in help_result.stdout, "help output is missing")
 
+    compatible = run_cli(
+        args.moon,
+        [
+            "schema-check",
+            str(ROOT / "compat" / "schema-before.json"),
+            str(ROOT / "compat" / "schema-compatible-after.json"),
+        ],
+    )
+    expect(
+        compatible.returncode == 0,
+        f"compatible schema policy failed:\n{compatible.stdout}\n{compatible.stderr}",
+    )
+    compatible_report = json.loads(compatible.stdout)
+    expect(
+        compatible_report["schema"] == "moonlineage.schema-compatibility.v1",
+        "wrong schema policy report version",
+    )
+    expect(compatible_report["compatible"] is True, "warning must remain compatible")
+    expect(compatible_report["severity"] == "warning", "wrong compatible severity")
+    compatible_kinds = {change["kind"] for change in compatible_report["changes"]}
+    expect(
+        compatible_kinds == {"added", "nullability_changed"},
+        "compatible schema changes are incomplete",
+    )
+
+    breaking = run_cli(
+        args.moon,
+        [
+            "schema-check",
+            str(ROOT / "compat" / "schema-before.json"),
+            str(ROOT / "compat" / "schema-breaking-after.json"),
+        ],
+    )
+    expect(
+        breaking.returncode == 3,
+        f"breaking schema policy must exit with status 3:\n"
+        f"{breaking.stdout}\n{breaking.stderr}",
+    )
+    breaking_report = json.loads(breaking.stdout)
+    expect(breaking_report["compatible"] is False, "breaking report marked compatible")
+    expect(breaking_report["severity"] == "breaking", "wrong breaking severity")
+    breaking_kinds = {change["kind"] for change in breaking_report["changes"]}
+    expect(
+        breaking_kinds == {"removed", "type_changed"},
+        "breaking schema changes are incomplete",
+    )
+
     unknown = run_cli(args.moon, ["unknown-command"])
     expect(unknown.returncode == 2, "unknown command must exit with status 2")
 
     with tempfile.TemporaryDirectory(prefix="moonlineage-cli-") as temp:
         temp_root = Path(temp)
+        duplicate_schema = temp_root / "duplicate-schema.json"
+        duplicate_schema.write_text(
+            json.dumps(
+                {
+                    "fields": [
+                        {"name": "id", "type": "LONG"},
+                        {"name": "id", "type": "STRING"},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        duplicate_result = run_cli(
+            args.moon,
+            [
+                "schema-check",
+                str(duplicate_schema),
+                str(ROOT / "compat" / "schema-before.json"),
+            ],
+        )
+        expect(
+            duplicate_result.returncode == 2,
+            "duplicate schema fields must exit with status 2",
+        )
+        expect(
+            "duplicate" in duplicate_result.stderr,
+            "duplicate schema diagnostic is missing",
+        )
+
         invalid = temp_root / "invalid.ndjson"
         invalid.write_text(
             json.dumps(

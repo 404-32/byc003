@@ -15,9 +15,13 @@ pub const OPENLINEAGE_SPEC_VERSION : String = "2.0.2"
 
 pub const RUN_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
 
+pub const SCHEMA_COMPATIBILITY_REPORT_SCHEMA : String = "moonlineage.schema-compatibility.v1"
+
 pub const SCHEMA_DATASET_FACET_SCHEMA_URL : String = "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet"
 
 pub const SNAPSHOT_SCHEMA : String = "moonlineage.snapshot.v1"
+
+pub fn classify_schema_change(SchemaChange) -> ChangeSeverity
 
 pub fn decode_dataset(@json.Json, String) -> Result[DatasetRef, String]
 
@@ -32,6 +36,8 @@ pub fn decode_openlineage_event_text(StringView) -> Result[OpenLineageEvent, Str
 pub fn decode_run_event(@json.Json) -> Result[LineageEvent, String]
 
 pub fn decode_run_event_text(StringView) -> Result[LineageEvent, String]
+
+pub fn decode_schema_text(StringView) -> Result[Array[SchemaField], String]
 
 pub fn diff_schema(Array[SchemaField], Array[SchemaField]) -> Array[SchemaChange]
 
@@ -55,9 +61,19 @@ pub fn replay_snapshot_json(@json.Json) -> Result[LineageGraph, String]
 
 pub fn replay_snapshot_json_text(StringView) -> Result[LineageGraph, String]
 
+pub fn schema_compatibility_report(Array[SchemaField], Array[SchemaField]) -> SchemaCompatibilityReport
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeSeverity {
+  Compatible
+  Warning
+  Breaking
+}
+pub fn ChangeSeverity::label(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub struct DatasetEvent {
   event_time : String
@@ -253,6 +269,14 @@ pub(all) enum SchemaChange {
   NullabilityChanged(String, Bool, Bool)
 }
 pub fn SchemaChange::describe(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct SchemaCompatibilityReport {
+  severity : ChangeSeverity
+  changes : Array[SchemaChange]
+}
+pub fn SchemaCompatibilityReport::compatible(Self) -> Bool
+pub fn SchemaCompatibilityReport::to_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub struct SchemaField {

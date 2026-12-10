@@ -70,6 +70,7 @@ fn usage() -> Unit {
   println("  moon run cmd/main -- status <events.ndjson> <namespace> <job>")
   println("  moon run cmd/main -- snapshot <events.ndjson> <snapshot.json>")
   println("  moon run cmd/main -- replay <snapshot.json>")
+  println("  moon run cmd/main -- schema-check <before.json> <after.json>")
   println("")
   println("Input is one OpenLineage RunEvent JSON object per line.")
 }
@@ -122,6 +123,15 @@ async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
   let text = @fs.read_text(path)
   match @moonlineage.replay_snapshot_json_text(text) {
     Ok(graph) => graph
+    Err(message) => raise Failure::Failure(message)
+  }
+}
+
+///|
+async fn load_schema(path : String) -> Array[@moonlineage.SchemaField] {
+  let text = @fs.read_text(path)
+  match @moonlineage.decode_schema_text(text) {
+    Ok(fields) => fields
     Err(message) => raise Failure::Failure(message)
   }
 }
@@ -245,6 +255,29 @@ async fn main {
         println(
           "replayed: \{graph.loaded_event_count()} events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
         )
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "schema-check" =>
+      if args.length() == 4 {
+        let before = load_schema(args[2]) catch {
+          error => {
+            eprintln("before schema failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let after = load_schema(args[3]) catch {
+          error => {
+            eprintln("after schema failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let report = @moonlineage.schema_compatibility_report(before, after)
+        println(report.to_json().stringify(indent=2))
+        if !report.compatible() {
+          @env.exit(3)
+        }
       } else {
         usage()
         @env.exit(2)

@@ -1,0 +1,17 @@
+{
+  "namespace": "s3",
+  "name": "curated/orders",
+  "facets": {
+    "schema": {
+      "_producer": "https://github.com/404-32/byc003",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet",
+      "fields": [
+        {
+          "name": "order_id",
+          "type": "STRING",
+          "nullable": false
+        }
+      ]
+    }
+  }
+}

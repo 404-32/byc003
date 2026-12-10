@@ -15,6 +15,7 @@ idempotent incremental graph
       +--> upstream / downstream traversal
       +--> affected jobs
       +--> schema changes
+      +--> compatibility policy
       |
       v
 CLI validation and impact reports
@@ -41,14 +42,16 @@ queries are breadth-first and use an explicit visited set, so cycles terminate.
 ### Change analysis
 
 `diff_schema` compares bounded field snapshots and reports additions, removals,
-type changes, and nullability changes. Future compatibility policies build on
-this deterministic representation rather than parsing presentation strings.
+type changes, and nullability changes. `schema_compatibility_report` adds a
+stable severity policy and machine-readable JSON representation without parsing
+presentation strings or inferring SQL semantics.
 
 ### CLI layer
 
-The CLI accepts newline-delimited RunEvents, validates each event, and exposes
-demo and impact commands. It has no dashboard or database dependency, making it
-useful in CI and local development.
+The CLI accepts newline-delimited OpenLineage events and exposes validation,
+round-trip, impact, status, snapshot, replay, and schema-check workflows. It has
+no dashboard or database dependency, making it useful in CI and local
+development.
 
 ## Design boundaries
 
@@ -56,15 +59,14 @@ useful in CI and local development.
 - No direct database or object-store I/O.
 - No hidden global state.
 - Only the six RunEvent states defined by the OpenLineage schema are accepted.
-- DatasetEvent and JobEvent production is not implemented in this version.
 - Unknown Facet payloads are preserved, but only SchemaDatasetFacet fields are
   projected into typed query structures.
+- Schema compatibility covers additions, removals, type changes, and explicit
+  nullability changes; it does not infer source-language or SQL semantics.
 
 ## Planned extensions
 
-- Persistent append-only snapshots.
-- Broader OpenLineage event and custom-facet conformance suites.
-- DatasetEvent and JobEvent support.
+- Broader custom-facet conformance suites.
 - Column-level provenance.
-- Compatibility policy and SARIF/JSON output for CI.
+- SARIF presentation for CI platforms.
 - Adapters for MoonBit DataFrame, SQL, and Parquet packages.

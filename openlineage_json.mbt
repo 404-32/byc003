@@ -168,7 +168,7 @@ fn decode_schema_fields(
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  let fields = []
+  let fields : Array[SchemaField] = []
   let mut index = 0
   while index < fields_json.length() {
     let field_path = "\{path}.fields[\{index}]"
@@ -179,6 +179,11 @@ fn decode_schema_fields(
     let field_name = match required_string(field, "name", field_path) {
       Ok(value) => value
       Err(message) => return Err(message)
+    }
+    for existing in fields {
+      if existing.name == field_name {
+        return Err("\{field_path}.name: duplicate field '\{field_name}'")
+      }
     }
     let data_type = match field.get("type") {
       None => ""
