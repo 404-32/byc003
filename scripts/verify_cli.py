@@ -140,6 +140,32 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="moonlineage-cli-") as temp:
         temp_root = Path(temp)
+        mismatched_dataset = temp_root / "mismatched-dataset.json"
+        dataset_payload = json.loads(
+            (ROOT / "compat" / "schema-before.json").read_text(encoding="utf-8")
+        )
+        dataset_payload["name"] = "curated/other_orders"
+        mismatched_dataset.write_text(
+            json.dumps(dataset_payload),
+            encoding="utf-8",
+        )
+        mismatch_result = run_cli(
+            args.moon,
+            [
+                "schema-check",
+                str(ROOT / "compat" / "schema-before.json"),
+                str(mismatched_dataset),
+            ],
+        )
+        expect(
+            mismatch_result.returncode == 2,
+            "different dataset identities must exit with status 2",
+        )
+        expect(
+            "schema datasets differ" in mismatch_result.stderr,
+            "mismatched dataset diagnostic is missing",
+        )
+
         duplicate_schema = temp_root / "duplicate-schema.json"
         duplicate_schema.write_text(
             json.dumps(

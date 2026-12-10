@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Reject schema comparisons between different complete dataset identities
+  instead of producing a misleading compatibility result.
+
 ## 0.6.0
 
 - Add `moonlineage.schema-compatibility.v1` machine-readable reports.

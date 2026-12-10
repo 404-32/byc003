@@ -21,6 +21,8 @@ Each input may be:
 
 For a complete dataset, the schema facet must exist. Missing schema metadata is
 reported as an error; it is never interpreted as an empty schema.
+When both inputs are complete datasets, their `namespace` and `name` must match;
+schemas for unrelated datasets are rejected rather than compared.
 
 The included reproducible example is:
 
@@ -69,7 +71,7 @@ The command writes the report to stdout and uses these exit codes:
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Compatible, including warnings |
-| `2` | Invalid JSON, duplicate field, missing schema facet, or bad arguments |
+| `2` | Invalid JSON, duplicate field, missing schema facet, mismatched dataset identity, or bad arguments |
 | `3` | At least one breaking change |
 
 Duplicate field names and malformed JSON are rejected before comparison because

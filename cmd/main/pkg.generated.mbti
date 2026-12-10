@@ -6,6 +6,7 @@ package "404-32/moonlineage/cmd/main"
 // Errors
 
 // Types and methods
+type SchemaInput
 
 // Type aliases
 

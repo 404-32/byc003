@@ -2,6 +2,7 @@ import {
   "404-32/moonlineage",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
 }
 
 pkgtype(kind: "executable")

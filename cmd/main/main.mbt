@@ -128,12 +128,35 @@ async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
 }
 
 ///|
-async fn load_schema(path : String) -> Array[@moonlineage.SchemaField] {
+struct SchemaInput {
+  fields : Array[@moonlineage.SchemaField]
+  dataset : @moonlineage.DatasetId?
+}
+
+///|
+async fn load_schema(path : String) -> SchemaInput {
   let text = @fs.read_text(path)
-  match @moonlineage.decode_schema_text(text) {
+  let value = @json.parse(text, reject_duplicate_keys=true) catch {
+    error => raise Failure::Failure("invalid schema JSON: \{error.to_string()}")
+  }
+  let fields = match @moonlineage.decode_schema_text(text) {
     Ok(fields) => fields
     Err(message) => raise Failure::Failure(message)
   }
+  let dataset = match value {
+    Object(object) =>
+      if object.contains("namespace") && object.contains("name") {
+        let decoded = match @moonlineage.decode_dataset(value, "$") {
+          Ok(value) => value
+          Err(message) => raise Failure::Failure(message)
+        }
+        Some(decoded.id)
+      } else {
+        None
+      }
+    _ => None
+  }
+  { fields, dataset, }
 }
 
 ///|
@@ -273,7 +296,20 @@ async fn main {
             @env.exit(2)
           }
         }
-        let report = @moonlineage.schema_compatibility_report(before, after)
+        match (before.dataset, after.dataset) {
+          (Some(before_dataset), Some(after_dataset)) =>
+            if before_dataset != after_dataset {
+              eprintln(
+                "schema datasets differ: \{before_dataset.qualified_name()} != \{after_dataset.qualified_name()}",
+              )
+              @env.exit(2)
+            }
+          _ => ()
+        }
+        let report = @moonlineage.schema_compatibility_report(
+          before.fields,
+          after.fields,
+        )
         println(report.to_json().stringify(indent=2))
         if !report.compatible() {
           @env.exit(3)
