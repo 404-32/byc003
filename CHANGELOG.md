@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- Add `moonlineage.schema-compatibility.v1` machine-readable reports.
+- Classify additions, removals, type changes, and explicit nullability changes.
+- Add the `schema-check` CLI command with exit code `3` for breaking changes.
+- Reject duplicate schema fields and datasets without schema facets instead of
+  treating unknown schema state as an empty schema.
+- Add compatible, warning, breaking, malformed-input, and duplicate-field
+  process-level regression tests.
+
 ## 0.5.0
 
 - Add versioned graph snapshots containing accepted source events in order.

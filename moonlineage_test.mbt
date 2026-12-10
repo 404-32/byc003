@@ -561,3 +561,79 @@ test "snapshot version and nested event errors are rejected" {
     Err(message) => assert_true(message.contains("events[0]"))
   }
 }
+
+///|
+test "schema compatibility classifies additive and breaking changes" {
+  let additive = @moonlineage.schema_compatibility_report(
+    [@moonlineage.SchemaField::new("id", "LONG", false)],
+    [
+      @moonlineage.SchemaField::new("id", "LONG", false),
+      @moonlineage.SchemaField::new("note", "STRING", true),
+    ],
+  )
+  assert_eq(additive.severity, @moonlineage.Compatible)
+  assert_eq(additive.compatible(), true)
+  let breaking = @moonlineage.schema_compatibility_report(
+    [
+      @moonlineage.SchemaField::new("id", "LONG", false),
+      @moonlineage.SchemaField::new("amount", "DECIMAL", false),
+    ],
+    [@moonlineage.SchemaField::new("id", "STRING", false)],
+  )
+  assert_eq(breaking.severity, @moonlineage.Breaking)
+  assert_eq(breaking.compatible(), false)
+  assert_eq(breaking.changes.length(), 2)
+}
+
+///|
+test "schema compatibility distinguishes loosening and tightening nullability" {
+  let loosened = @moonlineage.schema_compatibility_report(
+    [@moonlineage.SchemaField::new("note", "STRING", false)],
+    [@moonlineage.SchemaField::new("note", "STRING", true)],
+  )
+  assert_eq(loosened.severity, @moonlineage.Warning)
+  assert_eq(loosened.compatible(), true)
+  let tightened = @moonlineage.schema_compatibility_report(
+    [@moonlineage.SchemaField::new("note", "STRING", true)],
+    [@moonlineage.SchemaField::new("note", "STRING", false)],
+  )
+  assert_eq(tightened.severity, @moonlineage.Breaking)
+  assert_eq(tightened.compatible(), false)
+}
+
+///|
+test "schema document accepts OpenLineage facet shape and rejects duplicates" {
+  let source =
+    #|{"facets":{"schema":{"fields":[{"name":"id","type":"LONG","nullable":false}]}}}
+  let fields = match @moonlineage.decode_schema_text(source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(fields.length(), 1)
+  assert_eq(fields[0].name, "id")
+  let duplicate =
+    #|{"fields":[{"name":"id","type":"LONG"},{"name":"id","type":"STRING"}]}
+  match @moonlineage.decode_schema_text(duplicate) {
+    Ok(_) => fail("expected duplicate field to fail")
+    Err(message) => assert_true(message.contains("duplicate"))
+  }
+  let named_schema =
+    #|{"name":"orders_schema","fields":[{"name":"id","type":"LONG"}]}
+  let named = match @moonlineage.decode_schema_text(named_schema) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(named.length(), 1)
+  let dataset_without_schema =
+    #|{"namespace":"s3","name":"curated/orders","facets":{}}
+  match @moonlineage.decode_schema_text(dataset_without_schema) {
+    Ok(_) => fail("expected a dataset without a schema facet to fail")
+    Err(message) => assert_true(message.contains("$.facets.schema"))
+  }
+}

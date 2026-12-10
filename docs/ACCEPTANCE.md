@@ -12,8 +12,8 @@ README claim alone.
 | 4. Reproducible README | README documents the compiler minimum, package installation, source build, CLI commands, event format, examples, compatibility baseline, and known limitations. |
 | 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, and OpenLineage interoperability. |
 | 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, the impact query, and the compatibility round trip are runnable without private services. |
-| 7. Complete tests for core paths | 25 MoonBit tests cover all three event families, invalid input, schema facets, round trips, chronology, multi-run status, snapshot replay/corruption, graph traversal, cycles, and schema diffs. Python verifiers add process-level and official-consumer checks. |
-| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.5.0`; exact publication is verified after release. |
+| 7. Complete tests for core paths | 28 MoonBit tests cover all three event families, invalid input, schema facets, round trips, chronology, multi-run status, snapshot replay/corruption, graph traversal, cycles, schema diffs, and compatibility policy. Python verifiers add CLI exit-code, malformed-input, duplicate-field, and official-consumer checks. |
+| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.6.0`; exact publication is verified after release. |
 | 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
 
 ## Mandatory release gate
@@ -29,6 +29,7 @@ moon test -p 404-32/moonlineage --target js
 moon run cmd/main -- demo
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- schema-check compat/schema-before.json compat/schema-compatible-after.json
 python scripts/verify_cli.py
 python scripts/verify_openlineage.py \
   compat/run-event.json \

@@ -42,7 +42,10 @@ The current foundation includes:
 - UTC-normalized event chronology and deterministic multi-run job status.
 - Versioned graph snapshots with deterministic replay and corruption rejection.
 - Deterministic schema diff.
-- A CLI that validates NDJSON event files and reports impact.
+- Machine-readable schema compatibility reports for field additions, removals,
+  type changes, and nullability changes.
+- A CLI that validates NDJSON event files, reports impact, checks job status,
+  snapshots and replays graphs, and gates schema changes.
 
 ## Installation
 
@@ -51,7 +54,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.5.0
+moon add 404-32/moonlineage@0.6.0
 ```
 
 Build from source:
@@ -81,6 +84,7 @@ moon run cmd/main -- roundtrip compat/dataset-event.json _build/dataset-event.js
 moon run cmd/main -- roundtrip compat/job-event.json _build/job-event.json
 moon run cmd/main -- snapshot examples/orders.ndjson _build/orders.snapshot.json
 moon run cmd/main -- replay _build/orders.snapshot.json
+moon run cmd/main -- schema-check compat/schema-before.json compat/schema-compatible-after.json
 ```
 
 Expected impact from the included example:
@@ -154,12 +158,9 @@ Optional output schema facets use the OpenLineage schema shape:
 The initial-review milestone is intentionally bounded. The remaining contest
 work focuses on:
 
-1. All official OpenLineage event variants and fixture conformance.
-2. Persistent graph snapshots and deterministic replay.
-3. Column-level lineage for a documented SQL subset.
-4. Schema compatibility rules and CI policy output.
-5. Adapters for MoonBit DataFrame and Parquet/SQL processing packages.
-6. Dependency-graph and external OpenLineage event benchmarks.
+1. Column-level lineage for a documented SQL subset.
+2. Adapters for MoonBit DataFrame and Parquet/SQL processing packages.
+3. Independent graph oracles and reproducible dependency-graph benchmarks.
 
 ## Known limitations
 
@@ -167,6 +168,8 @@ work focuses on:
   are available, but there is no incremental database store yet.
 - Graph query complexity grows with the number of known jobs and datasets.
   Large-scale indexing and benchmarks are planned.
+- Schema compatibility operates on OpenLineage field metadata. It does not infer
+  SQL semantics, default values, or downstream consumer-specific behavior.
 - The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
   MoonBit async filesystem APIs and targets wasm/native.
 
@@ -177,6 +180,7 @@ work focuses on:
 - [OpenLineage compatibility](docs/openlineage-compatibility.md)
 - [Event chronology semantics](docs/event-semantics.md)
 - [Snapshot and replay](docs/snapshots.md)
+- [Schema compatibility policy](docs/schema-compatibility.md)
 - [Acceptance matrix](docs/ACCEPTANCE.md)
 
 ## Interoperability verification

@@ -1,0 +1,95 @@
+# Schema compatibility policy
+
+## Purpose
+
+`schema-check` compares two OpenLineage dataset schema snapshots and produces a
+machine-readable report suitable for data-pipeline CI. It answers a narrow,
+repeatable question: did the observed field contract change in a way that can
+invalidate downstream consumers?
+
+The policy does not parse SQL, infer source-language types, inspect row data, or
+guess whether a consuming application tolerates a field removal.
+
+## Inputs
+
+Each input may be:
+
+- a complete OpenLineage dataset object with `facets.schema.fields`;
+- an object containing `facets.schema`;
+- a bare schema facet object containing `fields`;
+- a bare fields array.
+
+For a complete dataset, the schema facet must exist. Missing schema metadata is
+reported as an error; it is never interpreted as an empty schema.
+
+The included reproducible example is:
+
+```bash
+moon run cmd/main -- schema-check \
+  compat/schema-before.json \
+  compat/schema-compatible-after.json
+```
+
+## Classification
+
+| Change | Severity | Compatible |
+| --- | --- | --- |
+| Field added | `compatible` | Yes |
+| Field removed | `breaking` | No |
+| Field type changed | `breaking` | No |
+| Nullable changed from `false` to `true` | `warning` | Yes |
+| Nullable changed from `true` to `false` | `breaking` | No |
+
+Nullability is compared only when both snapshots explicitly provide it. The
+policy does not invent a default when OpenLineage omits the optional value.
+
+## Output and exit codes
+
+The report schema is `moonlineage.schema-compatibility.v1`:
+
+```json
+{
+  "schema": "moonlineage.schema-compatibility.v1",
+  "compatible": false,
+  "severity": "breaking",
+  "changes": [
+    {
+      "kind": "type_changed",
+      "severity": "breaking",
+      "field": "order_id",
+      "before_type": "LONG",
+      "after_type": "STRING"
+    }
+  ]
+}
+```
+
+The command writes the report to stdout and uses these exit codes:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Compatible, including warnings |
+| `2` | Invalid JSON, duplicate field, missing schema facet, or bad arguments |
+| `3` | At least one breaking change |
+
+Duplicate field names and malformed JSON are rejected before comparison because
+their meaning is ambiguous.
+
+## CI example
+
+```bash
+moon run cmd/main -- schema-check old.json new.json > compatibility.json
+```
+
+A nonzero exit blocks the job. Teams can archive `compatibility.json` as review
+evidence or transform the stable schema into their own reporting format.
+
+## Limitations
+
+- Field additions are treated as compatible at the schema-contract level.
+  Consumer-specific required-write behavior remains the caller's responsibility.
+- Nested field compatibility is not yet recursive.
+- Ordinal position and field description changes are preserved by event
+  round-trips but do not change compatibility severity.
+- This policy is not a replacement for data-contract tests that inspect actual
+  values and downstream query behavior.

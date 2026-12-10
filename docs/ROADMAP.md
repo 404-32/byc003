@@ -61,11 +61,16 @@ queries and must reject incompatible or corrupted snapshots.
 
 ### P1.1 Schema compatibility policy
 
-**Status:** planned
+**Status:** complete in nightly/2026-12-10
 
 Produce machine-readable compatibility results for field additions, removals,
 type changes, and nullability changes. A CLI example must demonstrate a CI gate
 without claiming source-language or semantic SQL understanding.
+
+The policy is exposed through `moonlineage.schema-compatibility.v1`, the
+`schema-check` CLI command, OpenLineage dataset fixtures, and process-level
+tests. Exit code `3` denotes a breaking change; malformed input uses exit code
+`2`.
 
 ### P1.2 Bounded column-level lineage
 
