@@ -55,7 +55,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.7.2
+moon add 404-32/moonlineage@0.7.3
 ```
 
 Build from source:
@@ -137,6 +137,9 @@ The CLI accepts one RunEvent, DatasetEvent, or JobEvent JSON object per line:
   "outputs": [{ "namespace": "s3", "name": "curated/orders" }]
 }
 ```
+
+Empty files and files containing only whitespace are rejected so a
+misconfigured producer cannot appear to succeed with zero events.
 
 Optional output schema facets use the OpenLineage schema shape:
 

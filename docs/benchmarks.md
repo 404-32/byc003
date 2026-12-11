@@ -43,7 +43,9 @@ Model 97 Stepping 2, 32 logical processors, Python 3.12.14.
 | 100 | 101 | 100 | 0.219 s |
 | 500 | 501 | 500 | 0.258 s |
 | 1000 | 1001 | 1000 | 0.342 s |
+| 5000 | 5001 | 5000 | 2.525 s |
 
 These numbers are observations from one machine, not a service-level guarantee.
-They should be regenerated on the target deployment hardware when capacity
-decisions matter.
+The first three rows use three repetitions and report their median; the
+5000-job row is one extended run. They should be regenerated on the target
+deployment hardware when capacity decisions matter.

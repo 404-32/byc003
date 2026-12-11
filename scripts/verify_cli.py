@@ -163,6 +163,18 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="moonlineage-cli-") as temp:
         temp_root = Path(temp)
+        empty_input = temp_root / "empty.ndjson"
+        empty_input.write_text("\n  \n\n", encoding="utf-8")
+        empty_result = run_cli(args.moon, ["validate", str(empty_input)])
+        expect(
+            empty_result.returncode == 2,
+            "empty event input must exit with status 2",
+        )
+        expect(
+            "no OpenLineage events" in empty_result.stderr,
+            "empty event diagnostic is missing",
+        )
+
         oversized = temp_root / "oversized.ndjson"
         with oversized.open("wb") as stream:
             stream.seek(67_108_865)

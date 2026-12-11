@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.3
+
+- Reject empty and whitespace-only event files instead of reporting a valid
+  zero-event graph.
+- Add a CLI regression test for silent empty-input success.
+
 ## 0.7.2
 
 - Reject CLI input files above 64 MiB before reading them.

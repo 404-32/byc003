@@ -114,6 +114,9 @@ async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
       }
     }
   }
+  if events.is_empty() {
+    raise Failure::Failure("input contains no OpenLineage events")
+  }
   events
 }
 

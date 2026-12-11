@@ -109,11 +109,16 @@ and local hardware differ.
 
 ### P2.2 Exact-version release verification
 
-**Status:** planned
+**Status:** complete in nightly/2026-12-11
 
 After a release, install the exact Mooncakes version in a fresh consumer,
 run the documented example, and verify the public package contents match the
 tagged commit.
+
+`scripts/verify_release_consumer.py` requires a clean checkout, installs the
+exact registry version into a temporary consumer, compares critical source
+hashes, and runs a public graph-query test. Release evidence is emitted as JSON
+and is keyed to the source commit.
 
 ## Nightly selection
 
