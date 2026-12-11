@@ -7,7 +7,7 @@
 1. process startup;
 2. NDJSON file reading and OpenLineage parsing;
 3. incremental graph construction;
-4. transitive downstream dataset traversal;
+4. transitive downstream or upstream dataset traversal;
 5. affected-job analysis;
 6. output formatting.
 
@@ -29,21 +29,21 @@ python scripts/benchmark_graph.py \
 ```
 
 The JSON report contains the platform, processor, CPU count, Python version,
-input sizes, individual wall-clock times, and median wall-clock time. CI runs a
-20-job smoke benchmark to verify the harness; CI does not assert a timing
-threshold because runner hardware is variable.
+input sizes, individual wall-clock times, and separate downstream/upstream
+medians. CI runs a 20-job smoke benchmark to verify the harness; CI does not
+assert a timing threshold because runner hardware is variable.
 
 ## Measured example
 
 Measurement date: 2026-12-11 (UTC), Windows 11 `10.0.26300`, AMD64 Family 25
 Model 97 Stepping 2, 32 logical processors, Python 3.12.14.
 
-| Jobs | Datasets | Downstream results | Median end-to-end time |
-| ---: | ---: | ---: | ---: |
-| 100 | 101 | 100 | 0.219 s |
-| 500 | 501 | 500 | 0.258 s |
-| 1000 | 1001 | 1000 | 0.342 s |
-| 5000 | 5001 | 5000 | 2.525 s |
+| Jobs | Datasets | Downstream results | Downstream median | Upstream median |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 101 | 100 | 0.227 s | 0.216 s |
+| 500 | 501 | 500 | 0.265 s | 0.244 s |
+| 1000 | 1001 | 1000 | 0.341 s | 0.281 s |
+| 5000 | 5001 | 5000 | 2.501 s | 1.073 s |
 
 These numbers are observations from one machine, not a service-level guarantee.
 The first three rows use three repetitions and report their median; the

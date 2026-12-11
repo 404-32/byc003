@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.4
+
+- Make malformed JSON, root-type, duplicate-key, date, UUID, schema-URL, array,
+  event-state, mixed-family, and invalid UTF-8 cases permanent CI regressions.
+- Measure upstream and downstream graph queries separately in the benchmark.
+
 ## 0.7.3
 
 - Reject empty and whitespace-only event files instead of reporting a valid

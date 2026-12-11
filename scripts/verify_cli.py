@@ -163,6 +163,73 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="moonlineage-cli-") as temp:
         temp_root = Path(temp)
+        malformed_events = {
+            "empty-object": "{}",
+            "truncated": '{"eventType":"COMPLETE"',
+            "duplicate-key": '{"eventType":"START","eventType":"COMPLETE"}',
+            "invalid-date": (
+                '{"eventType":"COMPLETE","eventTime":"2026-02-31T10:00:00Z",'
+                '"producer":"https://example.com","schemaURL":'
+                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+                '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+                '"job":{"namespace":"x","name":"y"}}'
+            ),
+            "invalid-uuid": (
+                '{"eventType":"COMPLETE","eventTime":"2026-12-11T10:00:00Z",'
+                '"producer":"https://example.com","schemaURL":'
+                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+                '"run":{"runId":"bad"},"job":{"namespace":"x","name":"y"}}'
+            ),
+            "wrong-schema": (
+                '{"eventType":"COMPLETE","eventTime":"2026-12-11T10:00:00Z",'
+                '"producer":"https://example.com","schemaURL":'
+                '"https://example.com/schema","run":{"runId":'
+                '"11111111-1111-4111-8111-111111111111"},'
+                '"job":{"namespace":"x","name":"y"}}'
+            ),
+            "array-root": "[]",
+            "string-root": '"event"',
+            "null-root": "null",
+            "bad-inputs": (
+                '{"eventType":"COMPLETE","eventTime":"2026-12-11T10:00:00Z",'
+                '"producer":"https://example.com","schemaURL":'
+                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+                '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+                '"job":{"namespace":"x","name":"y"},"inputs":{}}'
+            ),
+            "unknown-event": (
+                '{"eventType":"UNKNOWN","eventTime":"2026-12-11T10:00:00Z",'
+                '"producer":"https://example.com","schemaURL":'
+                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+                '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+                '"job":{"namespace":"x","name":"y"}}'
+            ),
+            "mixed-family": (
+                '{"eventType":"COMPLETE","eventTime":"2026-12-11T10:00:00Z",'
+                '"producer":"https://example.com","schemaURL":'
+                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+                '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+                '"job":{"namespace":"x","name":"y"},'
+                '"dataset":{"namespace":"x","name":"z"}}'
+            ),
+        }
+        for name, payload in malformed_events.items():
+            malformed_path = temp_root / f"{name}.json"
+            malformed_path.write_text(payload, encoding="utf-8")
+            malformed_result = run_cli(args.moon, ["validate", str(malformed_path)])
+            expect(
+                malformed_result.returncode == 2,
+                f"malformed case {name} must exit with status 2",
+            )
+
+        invalid_utf8 = temp_root / "invalid-utf8.ndjson"
+        invalid_utf8.write_bytes(b'{"x":"\xff"}\n')
+        invalid_utf8_result = run_cli(args.moon, ["validate", str(invalid_utf8)])
+        expect(
+            invalid_utf8_result.returncode == 2,
+            "invalid UTF-8 input must exit with status 2",
+        )
+
         empty_input = temp_root / "empty.ndjson"
         empty_input.write_text("\n  \n\n", encoding="utf-8")
         empty_result = run_cli(args.moon, ["validate", str(empty_input)])
