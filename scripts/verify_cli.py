@@ -163,6 +163,20 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="moonlineage-cli-") as temp:
         temp_root = Path(temp)
+        oversized = temp_root / "oversized.ndjson"
+        with oversized.open("wb") as stream:
+            stream.seek(67_108_865)
+            stream.write(b"\n")
+        oversized_result = run_cli(args.moon, ["validate", str(oversized)])
+        expect(
+            oversized_result.returncode == 2,
+            "oversized input must exit with status 2",
+        )
+        expect(
+            "67108864-byte limit" in oversized_result.stderr,
+            "oversized input diagnostic is missing",
+        )
+
         mismatched_dataset = temp_root / "mismatched-dataset.json"
         dataset_payload = json.loads(
             (ROOT / "compat" / "schema-before.json").read_text(encoding="utf-8")
