@@ -55,7 +55,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.7.0
+moon add 404-32/moonlineage@0.7.1
 ```
 
 Build from source:
@@ -185,6 +185,7 @@ CI and `scripts/`.
 - [Event chronology semantics](docs/event-semantics.md)
 - [Graph query semantics](docs/graph-queries.md)
 - [Benchmark methodology](docs/benchmarks.md)
+- [Release verification](docs/releases.md)
 - [Snapshot and replay](docs/snapshots.md)
 - [Schema compatibility policy](docs/schema-compatibility.md)
 - [Acceptance matrix](docs/ACCEPTANCE.md)

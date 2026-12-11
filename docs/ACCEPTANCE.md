@@ -13,7 +13,7 @@ README claim alone.
 | 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, independent graph-oracle checks, and OpenLineage interoperability. |
 | 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, the impact and upstream queries, and the compatibility round trip are runnable without private services. |
 | 7. Complete tests for core paths | 30 MoonBit tests cover all three event families, invalid input, schema facets, round trips, chronology, multi-run status, snapshot replay/corruption, directional graph traversal, false-positive impact cases, cycles, schema diffs, and compatibility policy. Python verifiers add 36 randomized DAG/cyclic oracle scenarios plus CLI exit-code, malformed-input, duplicate-field, and official-consumer checks. A reproducible benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
-| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.7.0`; exact publication is verified after release. |
+| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.7.1`; exact publication is verified with a clean temporary consumer and source-hash comparison. |
 | 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
 
 ## Mandatory release gate
@@ -34,6 +34,7 @@ moon run cmd/main -- schema-check compat/schema-before.json compat/schema-compat
 python scripts/verify_cli.py
 python scripts/verify_graph_oracle.py
 python scripts/benchmark_graph.py --sizes 100,500,1000 --repeat 3
+python scripts/verify_release_consumer.py
 python scripts/verify_openlineage.py \
   compat/run-event.json \
   _build/compat/run-event.roundtrip.json

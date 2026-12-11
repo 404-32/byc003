@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- Add a reproducible release verifier that installs the exact Mooncakes version
+  into a clean consumer and runs a public graph-query test.
+- Compare critical installed source hashes with the clean Git checkout.
+
 ## 0.7.0
 
 - Correct impact analysis so downstream jobs require an affected input; an
