@@ -1,0 +1,38 @@
+# Release verification
+
+## Purpose
+
+Mooncakes publication is complete only when the registry artifact can be
+installed by a project that does not share the source checkout's dependencies or
+cached package state.
+
+`scripts/verify_release_consumer.py` performs this check:
+
+1. Requires a clean Git worktree.
+2. Reads the exact version from `moon.mod`.
+3. Creates a temporary consumer project.
+4. Runs `moon add 404-32/moonlineage@<version>`.
+5. Confirms the installed package reports the requested version.
+6. Compares SHA-256 hashes for critical public source files against the checkout.
+7. Runs strict checking and a public graph-query test in the consumer.
+8. Emits a machine-readable JSON evidence report.
+
+```bash
+python scripts/verify_release_consumer.py \
+  --output _build/release-consumer.json
+```
+
+The script accepts `--moon` for an explicit compiler path and `--source-root`
+for release automation that checks a previously built checkout.
+
+## Failure behavior
+
+The command exits nonzero when:
+
+- the source worktree is dirty;
+- Mooncakes resolves a different version;
+- a critical file is missing;
+- source and published hashes differ;
+- consumer checking or tests fail.
+
+No timing threshold is involved. Network access to Mooncakes is required.
