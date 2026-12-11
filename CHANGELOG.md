@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- Reject CLI input files above 64 MiB before reading them.
+- Add a sparse 64 MiB boundary regression test with an actionable error.
+
 ## 0.7.1
 
 - Add a reproducible release verifier that installs the exact Mooncakes version

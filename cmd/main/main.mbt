@@ -1,4 +1,20 @@
 ///|
+const MAX_INPUT_BYTES : Int64 = 67_108_864
+
+///|
+async fn read_bounded_text(path : String) -> String {
+  let size = @fs.file_size(path) catch {
+    error => raise Failure::Failure("cannot inspect \{path}: \{error}")
+  }
+  if size > MAX_INPUT_BYTES {
+    raise Failure::Failure(
+      "\{path}: input exceeds the 67108864-byte limit (actual: \{size} bytes)",
+    )
+  }
+  @fs.read_text(path)
+}
+
+///|
 fn print_dataset_list(
   title : String,
   values : Array[@moonlineage.DatasetId],
@@ -80,7 +96,7 @@ fn usage() -> Unit {
 
 ///|
 async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
-  let text = @fs.read_text(path)
+  let text = read_bounded_text(path)
   match @moonlineage.decode_openlineage_event_text(text) {
     Ok(event) => return [event]
     Err(_) => ()
@@ -123,7 +139,7 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
 
 ///|
 async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
-  let text = @fs.read_text(path)
+  let text = read_bounded_text(path)
   match @moonlineage.replay_snapshot_json_text(text) {
     Ok(graph) => graph
     Err(message) => raise Failure::Failure(message)
@@ -138,7 +154,7 @@ struct SchemaInput {
 
 ///|
 async fn load_schema(path : String) -> SchemaInput {
-  let text = @fs.read_text(path)
+  let text = read_bounded_text(path)
   let value = @json.parse(text, reject_duplicate_keys=true) catch {
     error => raise Failure::Failure("invalid schema JSON: \{error.to_string()}")
   }

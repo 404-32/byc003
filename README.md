@@ -55,7 +55,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.7.1
+moon add 404-32/moonlineage@0.7.2
 ```
 
 Build from source:
@@ -172,6 +172,8 @@ CI and `scripts/`.
   are available, but there is no incremental database store yet.
 - Graph query complexity grows with the number of known jobs and datasets.
   Large-scale indexing and benchmarks are planned.
+- CLI input files are limited to 64 MiB and rejected before reading above that
+  limit. The entire accepted input currently resides in memory.
 - Schema compatibility operates on OpenLineage field metadata. It does not infer
   SQL semantics, default values, or downstream consumer-specific behavior.
 - The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
