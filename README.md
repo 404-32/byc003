@@ -38,7 +38,8 @@ The current foundation includes:
   duplicate.
 - Incremental job and dataset graph.
 - Direct and transitive upstream/downstream queries.
-- Affected-job analysis.
+- Direction-safe affected-job analysis.
+- Independent randomized oracle checks for DAG and cyclic graph traversal.
 - UTC-normalized event chronology and deterministic multi-run job status.
 - Versioned graph snapshots with deterministic replay and corruption rejection.
 - Deterministic schema diff.
@@ -54,7 +55,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.6.1
+moon add 404-32/moonlineage@0.7.0
 ```
 
 Build from source:
@@ -78,6 +79,7 @@ Run a realistic impact query:
 ```bash
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- upstream examples/orders.ndjson ml fraud-model-v3
 moon run cmd/main -- status examples/orders.ndjson orders clean
 moon run cmd/main -- roundtrip compat/run-event.json _build/run-event.roundtrip.json
 moon run cmd/main -- roundtrip compat/dataset-event.json _build/dataset-event.json
@@ -160,7 +162,9 @@ work focuses on:
 
 1. Column-level lineage for a documented SQL subset.
 2. Adapters for MoonBit DataFrame and Parquet/SQL processing packages.
-3. Independent graph oracles and reproducible dependency-graph benchmarks.
+
+Independent graph oracles and a reproducible end-to-end benchmark now exist in
+CI and `scripts/`.
 
 ## Known limitations
 
@@ -179,6 +183,8 @@ work focuses on:
 - [Architecture](docs/architecture.md)
 - [OpenLineage compatibility](docs/openlineage-compatibility.md)
 - [Event chronology semantics](docs/event-semantics.md)
+- [Graph query semantics](docs/graph-queries.md)
+- [Benchmark methodology](docs/benchmarks.md)
 - [Snapshot and replay](docs/snapshots.md)
 - [Schema compatibility policy](docs/schema-compatibility.md)
 - [Acceptance matrix](docs/ACCEPTANCE.md)

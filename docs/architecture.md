@@ -38,6 +38,9 @@ and nested Schema metadata during round-trip output.
 Applying an event is idempotent only when the complete event is a duplicate;
 distinct RUNNING and OTHER payloads from the same run remain available. Graph
 queries are breadth-first and use an explicit visited set, so cycles terminate.
+Downstream jobs are matched by their inputs and upstream jobs by their outputs;
+the opposite edge direction is never used because it creates false positives
+for sibling branches and unrelated producers of the same dataset.
 
 ### Change analysis
 

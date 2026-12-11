@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- Correct impact analysis so downstream jobs require an affected input; an
+  unrelated job that only produces the same downstream dataset is excluded.
+- Correct upstream analysis so jobs require an affected output; sibling
+  consumers of a shared upstream dataset are excluded.
+- Add the `upstream` CLI query for upstream datasets and producing jobs.
+- Add an independent Python oracle with deterministic DAG and cyclic graphs.
+- Add a reproducible end-to-end graph benchmark with hardware and size reporting.
+- Add regression tests for multi-producer and sibling-branch false positives.
+
 ## 0.6.1
 
 - Reject schema comparisons between different complete dataset identities

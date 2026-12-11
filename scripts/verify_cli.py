@@ -71,6 +71,29 @@ def main() -> int:
     ):
         expect(name in impact.stdout, f"impact output missing {name}")
 
+    upstream = run_cli(
+        args.moon,
+        [
+            "upstream",
+            str(ROOT / "examples" / "orders.ndjson"),
+            "ml",
+            "fraud-model-v3",
+        ],
+    )
+    expect(
+        upstream.returncode == 0,
+        f"upstream query failed:\n{upstream.stdout}\n{upstream.stderr}",
+    )
+    for name in (
+        "warehouse/ml/orders_features",
+        "s3/curated/orders",
+        "s3/raw/orders",
+        "orders/clean",
+        "ml/build_features",
+        "ml/train",
+    ):
+        expect(name in upstream.stdout, f"upstream output missing {name}")
+
     status = run_cli(
         args.moon,
         [

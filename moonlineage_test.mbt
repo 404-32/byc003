@@ -135,6 +135,77 @@ test "traversal terminates on a cycle" {
 }
 
 ///|
+test "impact does not report an unrelated producer of a downstream dataset" {
+  let graph = @moonlineage.LineageGraph::new()
+  let x = @moonlineage.DatasetId::new("test", "x")
+  let y = @moonlineage.DatasetId::new("test", "y")
+  let z = @moonlineage.DatasetId::new("test", "z")
+  let consumes_x = @moonlineage.LineageEvent::new(
+    "2026-12-11T10:00:00Z",
+    "test",
+    @moonlineage.Complete,
+    "61111111-1111-4111-8111-111111111111",
+    @moonlineage.JobId::new("test", "consumes_x"),
+    [@moonlineage.DatasetRef::new(x)],
+    [@moonlineage.DatasetRef::new(y)],
+  )
+  let unrelated_copy = @moonlineage.LineageEvent::new(
+    "2026-12-11T10:01:00Z",
+    "test",
+    @moonlineage.Complete,
+    "62222222-2222-4222-8222-222222222222",
+    @moonlineage.JobId::new("test", "unrelated_copy"),
+    [@moonlineage.DatasetRef::new(z)],
+    [@moonlineage.DatasetRef::new(y)],
+  )
+  ignore(graph.ingest([consumes_x, unrelated_copy]))
+  assert_eq(graph.impacted_jobs(x), [
+    @moonlineage.JobId::new("test", "consumes_x"),
+  ])
+}
+
+///|
+test "upstream jobs exclude a sibling consumer of the same source" {
+  let graph = @moonlineage.LineageGraph::new()
+  let source = @moonlineage.DatasetId::new("test", "source")
+  let middle = @moonlineage.DatasetId::new("test", "middle")
+  let target = @moonlineage.DatasetId::new("test", "target")
+  let sibling = @moonlineage.DatasetId::new("test", "sibling")
+  let build_middle = @moonlineage.LineageEvent::new(
+    "2026-12-11T11:00:00Z",
+    "test",
+    @moonlineage.Complete,
+    "63333333-3333-4333-8333-333333333333",
+    @moonlineage.JobId::new("test", "build_middle"),
+    [@moonlineage.DatasetRef::new(source)],
+    [@moonlineage.DatasetRef::new(middle)],
+  )
+  let build_target = @moonlineage.LineageEvent::new(
+    "2026-12-11T11:01:00Z",
+    "test",
+    @moonlineage.Complete,
+    "64444444-4444-4444-8444-444444444444",
+    @moonlineage.JobId::new("test", "build_target"),
+    [@moonlineage.DatasetRef::new(middle)],
+    [@moonlineage.DatasetRef::new(target)],
+  )
+  let sibling_consumer = @moonlineage.LineageEvent::new(
+    "2026-12-11T11:02:00Z",
+    "test",
+    @moonlineage.Complete,
+    "65555555-5555-4555-8555-555555555555",
+    @moonlineage.JobId::new("test", "sibling_consumer"),
+    [@moonlineage.DatasetRef::new(middle)],
+    [@moonlineage.DatasetRef::new(sibling)],
+  )
+  ignore(graph.ingest([build_middle, build_target, sibling_consumer]))
+  assert_eq(graph.upstream_jobs(target), [
+    @moonlineage.JobId::new("test", "build_middle"),
+    @moonlineage.JobId::new("test", "build_target"),
+  ])
+}
+
+///|
 test "dataset schema facet is decoded and encoded" {
   let source =
     #|{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG","nullable":false},{"name":"note","type":"STRING","nullable":true}]}}}

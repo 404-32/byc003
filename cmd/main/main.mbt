@@ -67,6 +67,9 @@ fn usage() -> Unit {
   println("  moon run cmd/main -- validate <events.ndjson>")
   println("  moon run cmd/main -- roundtrip <input.ndjson> <output.ndjson>")
   println("  moon run cmd/main -- impact <events.ndjson> <namespace> <dataset>")
+  println(
+    "  moon run cmd/main -- upstream <events.ndjson> <namespace> <dataset>",
+  )
   println("  moon run cmd/main -- status <events.ndjson> <namespace> <job>")
   println("  moon run cmd/main -- snapshot <events.ndjson> <snapshot.json>")
   println("  moon run cmd/main -- replay <snapshot.json>")
@@ -217,6 +220,21 @@ async fn main {
           graph.downstream_datasets(target),
         )
         print_job_list("Affected jobs", graph.impacted_jobs(target))
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "upstream" =>
+      if args.length() == 5 {
+        let graph = load_graph(args[2]) catch {
+          error => {
+            eprintln("lineage load failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let target = @moonlineage.DatasetId::new(args[3], args[4])
+        print_dataset_list("Upstream datasets", graph.upstream_datasets(target))
+        print_job_list("Upstream jobs", graph.upstream_jobs(target))
       } else {
         usage()
         @env.exit(2)

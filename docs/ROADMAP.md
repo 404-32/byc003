@@ -92,11 +92,20 @@ OpenLineage conformance path.
 
 ### P2.1 Independent graph oracle and benchmark
 
-**Status:** planned
+**Status:** complete in nightly/2026-12-11
 
 Add an independently implemented graph oracle for small random DAGs and cyclic
 graphs, plus reproducible query benchmarks with clearly stated hardware and
 data sizes. Do not claim production-scale performance before measuring it.
+
+`scripts/verify_graph_oracle.py` now generates deterministic DAG and cyclic
+graphs, derives upstream/downstream queries independently in Python, and
+compares every selected result with the CLI in CI.
+
+`scripts/benchmark_graph.py` measures the complete CLI workflow on reproducible
+linear graphs and records the hardware, input sizes, repeats, and medians. CI
+runs a smoke case; no performance threshold is asserted because GitHub runners
+and local hardware differ.
 
 ### P2.2 Exact-version release verification
 

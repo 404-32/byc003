@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.6.1`
+- 本次申报版本：`0.7.0`
 
 ## 项目定位
 
@@ -60,8 +60,9 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
-Schema Diff、机器可读的 Schema 兼容性策略、28 个 MoonBit 测试，以及官方
-Schema 与消费者 CI。
+Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
+30 个 MoonBit 测试、36 个独立随机 DAG/环图 oracle 场景、可复现端到端基准，
+以及官方 Schema 与消费者 CI。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 
