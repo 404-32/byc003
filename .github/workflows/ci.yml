@@ -71,6 +71,12 @@ jobs:
       - name: Verify CLI behavior and exit codes
         run: python scripts/verify_cli.py
 
+      - name: Verify graph traversal against independent oracle
+        run: python scripts/verify_graph_oracle.py
+
+      - name: Smoke-test reproducible graph benchmark
+        run: python scripts/benchmark_graph.py --sizes 20 --repeat 1
+
       - name: Install OpenLineage conformance dependencies
         run: python -m pip install -r compat/requirements.txt
 

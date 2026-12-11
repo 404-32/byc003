@@ -786,14 +786,17 @@ fn affected_jobs(
   let result = []
   for job in graph.jobs {
     let mut matched = false
-    for input in job.inputs {
-      if affected_datasets.contains(input) {
-        matched = true
+    if downstream {
+      for input in job.inputs {
+        if input == dataset || affected_datasets.contains(input) {
+          matched = true
+        }
       }
-    }
-    for output in job.outputs {
-      if affected_datasets.contains(output) {
-        matched = true
+    } else {
+      for output in job.outputs {
+        if output == dataset || affected_datasets.contains(output) {
+          matched = true
+        }
       }
     }
     if matched && !result.contains(job.id) {
