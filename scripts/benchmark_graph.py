@@ -38,15 +38,21 @@ def write_chain(path: Path, job_count: int) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def run_once(moon: str, event_path: Path, job_count: int) -> float:
+def run_once(
+    moon: str,
+    event_path: Path,
+    job_count: int,
+    downstream: bool,
+) -> float:
     started = time.perf_counter()
+    command = "impact" if downstream else "upstream"
     result = subprocess.run(
         [
             moon,
             "run",
             "cmd/main",
             "--",
-            "impact",
+            command,
             str(event_path),
             NAMESPACE,
             "dataset-0",
@@ -61,7 +67,12 @@ def run_once(moon: str, event_path: Path, job_count: int) -> float:
     elapsed = time.perf_counter() - started
     if result.returncode != 0:
         raise AssertionError(f"benchmark run failed:\n{result.stdout}\n{result.stderr}")
-    expected = f"Downstream impact: {job_count}"
+    expected_count = job_count if downstream else 0
+    expected = (
+        f"Downstream impact: {expected_count}"
+        if downstream
+        else f"Upstream datasets: {expected_count}"
+    )
     if expected not in result.stdout:
         raise AssertionError(f"wrong impact result: expected marker {expected!r}")
     return elapsed
@@ -85,18 +96,31 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="moonlineage-benchmark-") as temp:
         event_path = Path(temp) / "chain.ndjson"
         write_chain(event_path, 1)
-        run_once(args.moon, event_path, 1)
+        run_once(args.moon, event_path, 1, downstream=True)
+        run_once(args.moon, event_path, 1, downstream=False)
         for job_count in sizes:
             write_chain(event_path, job_count)
-            elapsed = [run_once(args.moon, event_path, job_count) for _ in range(args.repeat)]
+            downstream_elapsed = [
+                run_once(args.moon, event_path, job_count, downstream=True)
+                for _ in range(args.repeat)
+            ]
+            upstream_elapsed = [
+                run_once(args.moon, event_path, job_count, downstream=False)
+                for _ in range(args.repeat)
+            ]
             cases.append(
                 {
                     "jobs": job_count,
                     "datasets": job_count + 1,
                     "downstream_datasets": job_count,
+                    "upstream_datasets": 0,
                     "repeats": args.repeat,
-                    "elapsed_seconds": elapsed,
-                    "median_seconds": statistics.median(elapsed),
+                    "downstream_elapsed_seconds": downstream_elapsed,
+                    "downstream_median_seconds": statistics.median(
+                        downstream_elapsed
+                    ),
+                    "upstream_elapsed_seconds": upstream_elapsed,
+                    "upstream_median_seconds": statistics.median(upstream_elapsed),
                 }
             )
 
@@ -112,7 +136,8 @@ def main() -> int:
         },
         "workflow": (
             "CLI process start + NDJSON parse + incremental graph build + "
-            "transitive downstream query + affected-job query"
+            "transitive graph query + affected-job query, measured separately "
+            "for downstream and upstream"
         ),
         "shape": "linear chain with one input and one output per job",
         "cases": cases,
