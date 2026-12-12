@@ -192,13 +192,13 @@ notification is appropriate only when the gate is met or user action is needed.
 
 The nightly preflight starts at 22:55, substantive development must begin by
 23:00, and all work stops no later than 23:40 Beijing time. After 23:25, no new
-implementation may start. Beginning 2026-12-14, each run must spend at least 20
+implementation may start. Beginning 2026-12-13, each run must spend at least 20
 minutes on substantive implementation or defect work and complete at least two
 verifiable increments.
 
 | Dates | Objective |
 | --- | --- |
-| 2026-12-14 to 2026-12-16 | Complete and verify the MoonBit data-stack adapter with two increments per nightly run |
+| 2026-12-13 to 2026-12-16 | Complete and verify the MoonBit data-stack adapter with two increments per nightly run |
 | 2026-12-17 to 2026-12-19 | Raise the core suite to 80 meaningful tests and independent CLI/consumer scenarios to 100 |
 | 2026-12-20 to 2026-12-21 | Independent audit, fault/scale tests, documentation, and release candidate |
 | 2026-12-22 | Internal feature-complete and maturity-gate target |
