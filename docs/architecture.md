@@ -49,6 +49,14 @@ type changes, and nullability changes. `schema_compatibility_report` adds a
 stable severity policy and machine-readable JSON representation without parsing
 presentation strings or inferring SQL semantics.
 
+### Column lineage
+
+The bounded SQL parser tokenizes only documented identifiers and punctuation,
+then compiles direct projections into source-column references. It resolves
+table aliases, supports one equality-based `INNER JOIN`, and combines matching
+`UNION ALL` outputs. Any construct outside that grammar becomes an error; the
+parser never emits a partial lineage map.
+
 ### CLI layer
 
 The CLI accepts newline-delimited OpenLineage events and exposes validation,
