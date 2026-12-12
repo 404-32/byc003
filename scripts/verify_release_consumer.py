@@ -13,17 +13,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "404-32/moonlineage"
-CRITICAL_FILES = [
-    "moon.mod",
-    "moon.pkg",
-    "event_time.mbt",
-    "moonlineage.mbt",
-    "openlineage_json.mbt",
-    "openlineage_variants.mbt",
-    "schema_policy.mbt",
-    "snapshot.mbt",
-    "pkg.generated.mbti",
-]
+
+
+def release_files(source: Path) -> list[str]:
+    files = {
+        "moon.mod",
+        "moon.pkg",
+        "pkg.generated.mbti",
+        "cmd/main/main.mbt",
+        "cmd/main/moon.pkg",
+    }
+    files.update(path.name for path in source.glob("*.mbt"))
+    return sorted(files)
 
 
 def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -89,7 +90,7 @@ def main() -> int:
             raise AssertionError(f"installed version does not match requested {version}")
 
         hashes = {}
-        for relative in CRITICAL_FILES:
+        for relative in release_files(source):
             local_path = source / relative
             installed_path = installed_root / relative
             if not local_path.is_file() or not installed_path.is_file():
