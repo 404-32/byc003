@@ -63,6 +63,8 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
 受限但真实可用的列级 SQL 血缘、39 个 MoonBit 测试、独立随机 DAG/环图 oracle、
 可复现端到端基准、精确版本发布消费验证，以及官方 Schema 与消费者 CI。
+下一阶段将把核心测试提升到至少 80 个，并在 2026-12-22 前完成数据栈适配与
+独立审核准备。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 
