@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- Make exact-release verification discover every root MoonBit source file and
+  the CLI sources automatically instead of relying on a stale fixed list.
+
 ## 0.8.0
 
 - Add a bounded SQL column-lineage parser for direct references, aliases, one

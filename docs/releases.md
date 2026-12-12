@@ -13,7 +13,8 @@ cached package state.
 3. Creates a temporary consumer project.
 4. Runs `moon add 404-32/moonlineage@<version>`.
 5. Confirms the installed package reports the requested version.
-6. Compares SHA-256 hashes for critical public source files against the checkout.
+6. Compares SHA-256 hashes for all root MoonBit files, generated interfaces, and
+   CLI package files against the checkout.
 7. Runs strict checking and a public graph-query test in the consumer.
 8. Emits a machine-readable JSON evidence report.
 
