@@ -128,7 +128,10 @@ and is keyed to the source commit.
 
 ## Nightly selection
 
-Each nightly run selects exactly one incomplete milestone, prioritizing:
+Each nightly run must complete at least two independently verifiable
+increments. A larger workflow may count as one increment when paired with a
+second increment such as an independent oracle, malformed-input suite, exact
+consumer check, or released example. Selection prioritizes:
 
 1. a confirmed correctness defect;
 2. a prerequisite for an already promised workflow;
@@ -167,7 +170,7 @@ maturity is comparable to the accepted SwarmCrate and CairnDom projects. This
 is a capability threshold, not an exact line-count copy:
 
 - every declared core workflow is implemented end to end;
-- at least 60 meaningful MoonBit core test blocks pass on both Wasm GC and JS;
+- at least 80 meaningful MoonBit core test blocks pass on both Wasm GC and JS;
 - at least 100 independent CLI, real-file, malformed-input, fault, and consumer
   scenarios pass on Windows and Linux;
 - graph and chronology logic have independent oracles rather than tests derived
@@ -187,17 +190,20 @@ notification is appropriate only when the gate is met or user action is needed.
 
 ## December delivery schedule
 
-The final work window starts at 23:00 and ends no later than 23:40 Beijing time.
-After 23:25, no new implementation work may start.
+The nightly preflight starts at 22:55, substantive development must begin by
+23:00, and all work stops no later than 23:40 Beijing time. After 23:25, no new
+implementation may start. Beginning 2026-12-13, each run must spend at least 20
+minutes on substantive implementation or defect work and complete at least two
+verifiable increments.
 
 | Dates | Objective |
 | --- | --- |
-| 2026-12-08 to 2026-12-14 | Complete DatasetEvent and JobEvent support, schema fixtures, and consumer checks |
-| 2026-12-15 to 2026-12-17 | Complete persistent snapshots, deterministic replay, and corruption rejection |
-| 2026-12-18 to 2026-12-21 | Complete schema compatibility policy, CLI gate, and independent graph oracle |
-| 2026-12-22 to 2026-12-24 | Complete bounded column lineage and MoonBit data-stack example |
-| 2026-12-25 to 2026-12-27 | Close remaining defects, benchmarks, documentation, and release candidate |
-| 2026-12-28 to 2026-12-30 | Feature freeze: independent audit, regression tests, exact-version install, and fixes only |
+| 2026-12-13 to 2026-12-16 | Complete and verify the MoonBit data-stack adapter with two increments per nightly run |
+| 2026-12-17 to 2026-12-19 | Raise the core suite to 80 meaningful tests and independent CLI/consumer scenarios to 100 |
+| 2026-12-20 to 2026-12-21 | Independent audit, fault/scale tests, documentation, and release candidate |
+| 2026-12-22 | Internal feature-complete and maturity-gate target |
+| 2026-12-23 to 2026-12-27 | Feature freeze: three-or-more audit rounds and defect fixes only |
+| 2026-12-28 to 2026-12-30 | Final independent regression, exact-version install, and submission evidence |
 | 2026-12-31 | Final `main` verification, Mooncakes release, and submission evidence |
 
 If a milestone slips, reduce speculative scope rather than removing an

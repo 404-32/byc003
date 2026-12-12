@@ -19,6 +19,10 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
+The internal maturity target is at least 80 meaningful core tests on both Wasm
+GC and JS by 2026-12-22. Routine progress is reported separately from maturity
+parity.
+
 Interoperability baseline:
 
 - OpenLineage core schema `2.0.2`

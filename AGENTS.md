@@ -37,8 +37,10 @@ python scripts/verify_openlineage_variants.py compat _build/compat
 - If another issue is more valuable or risky than the next roadmap item,
   change priority, add the new task, and record why. Remove or defer work that
   no longer supports the declared product and acceptance goals.
-- Complete one bounded milestone or correctness fix per nightly run.
-- Spend at least ten minutes on substantive implementation or defect work
+- Complete at least two independently verifiable increments per nightly run.
+  Pair a larger workflow with an oracle, malformed-input suite, exact consumer
+  check, or released example instead of counting a documentation edit alone.
+- Spend at least twenty minutes on substantive implementation or defect work
   unless the run is blocked by a user-workspace conflict or unavailable tooling.
 - Never document a feature before its code, tests, and runnable example exist.
 - Separate event time, ingestion order, and latest known state; never present
@@ -66,7 +68,8 @@ python scripts/verify_openlineage_variants.py compat _build/compat
 
 ## December delivery deadline
 
-- Finish new feature development by 2026-12-27.
-- Use 2026-12-28 through 2026-12-30 for independent review, regression tests,
-  documentation audit, and defect fixes only.
-- Complete final release and submission on 2026-12-31.
+- Reach the 80-test maturity threshold and finish feature development by
+  2026-12-22.
+- Use 2026-12-23 through 2026-12-30 for repeated independent review,
+  regression tests, documentation audit, and defect fixes only.
+- Keep 2026-12-31 for final release and submission.
