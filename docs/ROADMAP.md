@@ -74,11 +74,17 @@ tests. Exit code `3` denotes a breaking change; malformed input uses exit code
 
 ### P1.2 Bounded column-level lineage
 
-**Status:** planned
+**Status:** complete in nightly/2026-12-12
 
 Support a documented SQL subset covering direct projections, aliases,
 `UNION ALL`, and simple inner joins. Unsupported constructs must fail
 explicitly instead of returning partial or fabricated lineage.
+
+The parser supports direct column references, output aliases, table aliases via
+`AS`, one equality-based `INNER JOIN`, and `UNION ALL` branches with matching
+output names and positions. CTEs, subqueries, functions, window expressions,
+star projection, outer joins, and additional clauses fail with actionable
+errors. The CLI and library return no partial report on failure.
 
 ### P1.3 MoonBit data-stack adapters
 

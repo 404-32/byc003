@@ -45,6 +45,8 @@ The current foundation includes:
 - Deterministic schema diff.
 - Machine-readable schema compatibility reports for field additions, removals,
   type changes, and nullability changes.
+- Bounded SQL column lineage for direct projections, aliases, `UNION ALL`, and
+  one `INNER JOIN`, with explicit rejection of unsupported constructs.
 - A CLI that validates NDJSON event files, reports impact, checks job status,
   snapshots and replays graphs, and gates schema changes.
 
@@ -55,7 +57,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.7.4
+moon add 404-32/moonlineage@0.8.0
 ```
 
 Build from source:
@@ -87,6 +89,7 @@ moon run cmd/main -- roundtrip compat/job-event.json _build/job-event.json
 moon run cmd/main -- snapshot examples/orders.ndjson _build/orders.snapshot.json
 moon run cmd/main -- replay _build/orders.snapshot.json
 moon run cmd/main -- schema-check compat/schema-before.json compat/schema-compatible-after.json
+moon run cmd/main -- column-lineage examples/column-lineage.sql
 ```
 
 Expected impact from the included example:
@@ -160,11 +163,8 @@ Optional output schema facets use the OpenLineage schema shape:
 
 ## Development roadmap
 
-The initial-review milestone is intentionally bounded. The remaining contest
-work focuses on:
-
-1. Column-level lineage for a documented SQL subset.
-2. Adapters for MoonBit DataFrame and Parquet/SQL processing packages.
+The remaining contest work focuses on adapters for MoonBit DataFrame and
+Parquet/SQL processing packages.
 
 Independent graph oracles and a reproducible end-to-end benchmark now exist in
 CI and `scripts/`.
@@ -179,6 +179,9 @@ CI and `scripts/`.
   limit. The entire accepted input currently resides in memory.
 - Schema compatibility operates on OpenLineage field metadata. It does not infer
   SQL semantics, default values, or downstream consumer-specific behavior.
+- Column lineage accepts only the documented direct-reference subset. CTEs,
+  subqueries, functions, window expressions, `SELECT *`, and non-inner joins
+  fail explicitly instead of returning partial lineage.
 - The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
   MoonBit async filesystem APIs and targets wasm/native.
 
@@ -193,6 +196,7 @@ CI and `scripts/`.
 - [Release verification](docs/releases.md)
 - [Snapshot and replay](docs/snapshots.md)
 - [Schema compatibility policy](docs/schema-compatibility.md)
+- [Bounded column lineage](docs/column-lineage.md)
 - [Acceptance matrix](docs/ACCEPTANCE.md)
 
 ## Interoperability verification

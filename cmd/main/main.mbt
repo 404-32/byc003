@@ -90,6 +90,7 @@ fn usage() -> Unit {
   println("  moon run cmd/main -- snapshot <events.ndjson> <snapshot.json>")
   println("  moon run cmd/main -- replay <snapshot.json>")
   println("  moon run cmd/main -- schema-check <before.json> <after.json>")
+  println("  moon run cmd/main -- column-lineage <query.sql>")
   println("")
   println("Input is one OpenLineage RunEvent JSON object per line.")
 }
@@ -351,6 +352,26 @@ async fn main {
         if !report.compatible() {
           @env.exit(3)
         }
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "column-lineage" =>
+      if args.length() == 3 {
+        let sql = read_bounded_text(args[2]) catch {
+          error => {
+            eprintln("column lineage failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let report = match @moonlineage.parse_column_lineage_sql(sql) {
+          Ok(value) => value
+          Err(message) => {
+            eprintln("column lineage failed: \{message}")
+            @env.exit(2)
+          }
+        }
+        println(report.to_json().stringify(indent=2))
       } else {
         usage()
         @env.exit(2)

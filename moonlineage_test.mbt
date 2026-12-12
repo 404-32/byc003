@@ -708,3 +708,129 @@ test "schema document accepts OpenLineage facet shape and rejects duplicates" {
     Err(message) => assert_true(message.contains("$.facets.schema"))
   }
 }
+
+///|
+fn parse_column_report(source : StringView) -> @moonlineage.ColumnLineageReport {
+  @moonlineage.parse_column_lineage_sql(source).unwrap()
+}
+
+///|
+test "column lineage supports direct projection and alias" {
+  let report = parse_column_report(
+    (
+      #|SELECT customer_id AS customer, amount FROM orders
+    ),
+  )
+  assert_eq(report.source_tables, ["orders"])
+  assert_eq(report.outputs.length(), 2)
+  assert_eq(report.outputs[0].output, "customer")
+  assert_eq(report.outputs[0].inputs, [
+    @moonlineage.ColumnSource::new("orders", "customer_id"),
+  ])
+  assert_eq(report.outputs[1].inputs, [
+    @moonlineage.ColumnSource::new("orders", "amount"),
+  ])
+}
+
+///|
+test "column lineage resolves one inner join" {
+  let report = parse_column_report(
+    (
+      #|SELECT o.id AS order_id, c.name AS customer_name FROM orders AS o INNER JOIN customers AS c ON o.customer_id = c.id
+    ),
+  )
+  assert_eq(report.source_tables, ["orders", "customers"])
+  assert_eq(report.outputs[0].inputs, [
+    @moonlineage.ColumnSource::new("orders", "id"),
+  ])
+  assert_eq(report.outputs[1].inputs, [
+    @moonlineage.ColumnSource::new("customers", "name"),
+  ])
+}
+
+///|
+test "column lineage combines UNION ALL inputs by output position" {
+  let report = parse_column_report(
+    (
+      #|SELECT id AS order_id FROM current_orders UNION ALL SELECT legacy_id AS order_id FROM legacy_orders
+    ),
+  )
+  assert_eq(report.source_tables, ["current_orders", "legacy_orders"])
+  assert_eq(report.outputs.length(), 1)
+  assert_eq(report.outputs[0].inputs, [
+    @moonlineage.ColumnSource::new("current_orders", "id"),
+    @moonlineage.ColumnSource::new("legacy_orders", "legacy_id"),
+  ])
+}
+
+///|
+test "column lineage rejects CTE and star projection" {
+  let cte =
+    #|WITH recent AS (SELECT id FROM orders) SELECT id FROM recent
+  match @moonlineage.parse_column_lineage_sql(cte) {
+    Ok(_) => fail("expected CTE to be rejected")
+    Err(message) => assert_true(message.contains("WITH/CTE"))
+  }
+  let star =
+    #|SELECT * FROM orders
+  match @moonlineage.parse_column_lineage_sql(star) {
+    Ok(_) => fail("expected star projection to be rejected")
+    Err(message) => assert_true(message.contains("SELECT *"))
+  }
+}
+
+///|
+test "column lineage rejects outer joins explicitly" {
+  let sql =
+    #|SELECT o.id FROM orders AS o LEFT JOIN customers AS c ON o.customer_id = c.id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected LEFT JOIN to be rejected")
+    Err(message) => assert_true(message.contains("'left'"))
+  }
+}
+
+///|
+test "column lineage rejects ambiguous join projections" {
+  let sql =
+    #|SELECT id FROM orders AS o INNER JOIN customers AS c ON o.customer_id = c.id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected ambiguous projection to be rejected")
+    Err(message) => assert_true(message.contains("ambiguous"))
+  }
+}
+
+///|
+test "column lineage rejects duplicate output aliases" {
+  let sql =
+    #|SELECT id AS value, amount AS value FROM orders
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected duplicate output alias to be rejected")
+    Err(message) => assert_true(message.contains("duplicate output"))
+  }
+}
+
+///|
+test "column lineage rejects expressions not in the subset" {
+  let sql =
+    #|SELECT SUM(amount) AS total FROM orders
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected function expression to be rejected")
+    Err(message) => assert_true(message.contains("function/expression"))
+  }
+}
+
+///|
+test "column lineage rejects truncated join conditions and duplicate aliases" {
+  let truncated =
+    #|SELECT o.id FROM orders AS o INNER JOIN customers AS c ON o.customer_id = c.
+  match @moonlineage.parse_column_lineage_sql(truncated) {
+    Ok(_) => fail("expected truncated join condition to be rejected")
+    Err(message) => assert_true(message.contains("right join column name"))
+  }
+  let duplicate_alias =
+    #|SELECT x.id FROM orders AS x INNER JOIN customers AS x ON x.id = x.id
+  match @moonlineage.parse_column_lineage_sql(duplicate_alias) {
+    Ok(_) => fail("expected duplicate source alias to be rejected")
+    Err(message) => assert_true(message.contains("duplicate source alias"))
+  }
+}

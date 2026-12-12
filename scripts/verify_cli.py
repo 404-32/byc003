@@ -158,6 +158,32 @@ def main() -> int:
         "breaking schema changes are incomplete",
     )
 
+    column_lineage = run_cli(
+        args.moon,
+        [
+            "column-lineage",
+            str(ROOT / "examples" / "column-lineage.sql"),
+        ],
+    )
+    expect(
+        column_lineage.returncode == 0,
+        f"column lineage failed:\n{column_lineage.stdout}\n{column_lineage.stderr}",
+    )
+    column_report = json.loads(column_lineage.stdout)
+    expect(
+        column_report["schema"] == "moonlineage.column-lineage.v1",
+        "wrong column lineage report version",
+    )
+    expect(
+        column_report["source_tables"] == ["raw_orders", "customers"],
+        "wrong column lineage source tables",
+    )
+    expect(
+        [output["output"] for output in column_report["outputs"]]
+        == ["order_id", "amount", "customer_segment"],
+        "wrong column lineage outputs",
+    )
+
     unknown = run_cli(args.moon, ["unknown-command"])
     expect(unknown.returncode == 2, "unknown command must exit with status 2")
 
@@ -254,6 +280,24 @@ def main() -> int:
         expect(
             "67108864-byte limit" in oversized_result.stderr,
             "oversized input diagnostic is missing",
+        )
+
+        unsupported_sql = temp_root / "unsupported.sql"
+        unsupported_sql.write_text(
+            "WITH recent AS (SELECT id FROM orders) SELECT id FROM recent",
+            encoding="utf-8",
+        )
+        unsupported_result = run_cli(
+            args.moon,
+            ["column-lineage", str(unsupported_sql)],
+        )
+        expect(
+            unsupported_result.returncode == 2,
+            "unsupported SQL must exit with status 2",
+        )
+        expect(
+            "WITH/CTE" in unsupported_result.stderr,
+            "unsupported SQL diagnostic is missing",
         )
 
         mismatched_dataset = temp_root / "mismatched-dataset.json"

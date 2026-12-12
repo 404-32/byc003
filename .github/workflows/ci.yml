@@ -74,6 +74,9 @@ jobs:
       - name: Verify graph traversal against independent oracle
         run: python scripts/verify_graph_oracle.py
 
+      - name: Verify bounded column-lineage CLI
+        run: python scripts/verify_column_lineage.py
+
       - name: Smoke-test reproducible graph benchmark
         run: python scripts/benchmark_graph.py --sizes 20 --repeat 1
 

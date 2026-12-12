@@ -1,0 +1,70 @@
+# Bounded column lineage
+
+## Purpose
+
+The column-lineage parser maps explicitly selected output columns back to source
+table columns. Its grammar is deliberately smaller than full SQL so a CI gate
+never receives plausible but incomplete lineage.
+
+```bash
+moon run cmd/main -- column-lineage examples/column-lineage.sql
+```
+
+The output schema is `moonlineage.column-lineage.v1`:
+
+```json
+{
+  "schema": "moonlineage.column-lineage.v1",
+  "source_tables": ["raw_orders", "customers"],
+  "outputs": [
+    {
+      "output": "order_id",
+      "inputs": [{"table": "raw_orders", "column": "order_id"}]
+    }
+  ]
+}
+```
+
+## Supported grammar
+
+- `SELECT` with one or more direct column references.
+- Output aliases written with `AS`.
+- One source table with optional `AS` table alias.
+- Exactly one equality-based `INNER JOIN`.
+- Qualified and unqualified columns when they resolve without ambiguity.
+- `UNION ALL` branches with the same output names in the same order.
+- One optional trailing semicolon.
+
+Identifiers are unquoted ASCII letters, digits, and underscores.
+
+```sql
+SELECT o.order_id AS order_id, c.segment AS segment
+FROM raw_orders AS o
+INNER JOIN customers AS c ON o.customer_id = c.customer_id;
+```
+
+## Explicit failures
+
+The parser returns an error and the CLI exits with status `2` for:
+
+- CTEs (`WITH`);
+- subqueries and parenthesized expressions;
+- functions, arithmetic, literals, and window expressions;
+- `SELECT *`;
+- `LEFT`, `RIGHT`, or `FULL` joins;
+- `WHERE`, `GROUP BY`, `ORDER BY`, `HAVING`, and `LIMIT`;
+- multiple joins;
+- unknown or ambiguous source aliases;
+- duplicate output names;
+- `UNION` without `ALL`;
+- mismatched `UNION ALL` output names, positions, or column counts.
+
+Errors include the unsupported construct or the unresolved output column.
+Failure never produces a partial lineage report.
+
+## Boundaries
+
+- Join keys validate table aliases but do not become inputs of every projected
+  column.
+- Nested fields and computed expressions are not represented.
+- Identifier quoting and dialect-specific syntax are not supported.

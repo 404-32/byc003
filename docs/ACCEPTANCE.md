@@ -11,9 +11,9 @@ README claim alone.
 | 3. Clear source structure and working core features | Root package contains the model/graph and OpenLineage codec; `cmd/main` is the file CLI; `compat/` and `scripts/` contain conformance fixtures and external verification. |
 | 4. Reproducible README | README documents the compiler minimum, package installation, source build, CLI commands, event format, examples, compatibility baseline, and known limitations. |
 | 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, independent graph-oracle checks, and OpenLineage interoperability. |
-| 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, the impact and upstream queries, and the compatibility round trip are runnable without private services. |
-| 7. Complete tests for core paths | 30 MoonBit tests cover all three event families, invalid input, schema facets, round trips, chronology, multi-run status, snapshot replay/corruption, directional graph traversal, false-positive impact cases, cycles, schema diffs, and compatibility policy. Python verifiers add 36 randomized DAG/cyclic oracle scenarios in CI (120 in extended validation) plus CLI exit-code, malformed-input, duplicate-field, and official-consumer checks. A reproducible benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
-| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.7.4`; exact publication is verified with a clean temporary consumer and source-hash comparison. |
+| 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, `examples/column-lineage.sql`, impact/upstream queries, and compatibility round trips run without private services. |
+| 7. Complete tests for core paths | 39 MoonBit tests cover all three event families, invalid input, schema facets, round trips, chronology, multi-run status, snapshot replay/corruption, directional graph traversal, false-positive impact cases, cycles, schema diffs, compatibility policy, and bounded column lineage. Python verifiers add 36 randomized DAG/cyclic oracle scenarios in CI (180 in extended validation) plus CLI exit-code, malformed-input, duplicate-field, unsupported-SQL, and official-consumer checks. A reproducible benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
+| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.8.0`; exact publication is verified with a clean temporary consumer and source-hash comparison. |
 | 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
 
 ## Mandatory release gate
@@ -31,8 +31,10 @@ moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
 moon run cmd/main -- upstream examples/orders.ndjson ml fraud-model-v3
 moon run cmd/main -- schema-check compat/schema-before.json compat/schema-compatible-after.json
+moon run cmd/main -- column-lineage examples/column-lineage.sql
 python scripts/verify_cli.py
 python scripts/verify_graph_oracle.py
+python scripts/verify_column_lineage.py
 python scripts/benchmark_graph.py --sizes 100,500,1000 --repeat 3
 python scripts/verify_release_consumer.py
 python scripts/verify_openlineage.py \

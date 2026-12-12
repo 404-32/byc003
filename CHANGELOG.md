@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- Add a bounded SQL column-lineage parser for direct references, aliases, one
+  equality-based `INNER JOIN`, and matching `UNION ALL` branches.
+- Reject CTEs, subqueries, functions, window expressions, star projection,
+  ambiguous columns, duplicate outputs, and outer joins explicitly.
+- Add `column-lineage`, a runnable SQL example, and CLI success/failure tests.
+
 ## 0.7.4
 
 - Make malformed JSON, root-type, duplicate-key, date, UUID, schema-URL, array,

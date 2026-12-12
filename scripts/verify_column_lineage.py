@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Independent file-level checks for the documented column-lineage subset."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+CASES = [
+    (
+        "direct",
+        "SELECT customer_id AS customer, amount FROM orders",
+        {
+            "source_tables": ["orders"],
+            "outputs": [
+                {
+                    "output": "customer",
+                    "inputs": [{"table": "orders", "column": "customer_id"}],
+                },
+                {
+                    "output": "amount",
+                    "inputs": [{"table": "orders", "column": "amount"}],
+                },
+            ],
+        },
+    ),
+    (
+        "join",
+        (
+            "SELECT o.id AS order_id, c.name AS customer_name "
+            "FROM orders AS o "
+            "INNER JOIN customers AS c ON o.customer_id = c.id"
+        ),
+        {
+            "source_tables": ["orders", "customers"],
+            "outputs": [
+                {
+                    "output": "order_id",
+                    "inputs": [{"table": "orders", "column": "id"}],
+                },
+                {
+                    "output": "customer_name",
+                    "inputs": [{"table": "customers", "column": "name"}],
+                },
+            ],
+        },
+    ),
+    (
+        "union-all",
+        (
+            "SELECT id AS entity_id FROM current_entities "
+            "UNION ALL "
+            "SELECT legacy_id AS entity_id FROM legacy_entities"
+        ),
+        {
+            "source_tables": ["current_entities", "legacy_entities"],
+            "outputs": [
+                {
+                    "output": "entity_id",
+                    "inputs": [
+                        {"table": "current_entities", "column": "id"},
+                        {"table": "legacy_entities", "column": "legacy_id"},
+                    ],
+                }
+            ],
+        },
+    ),
+]
+
+REJECTED = [
+    (
+        "cte",
+        "WITH recent AS (SELECT id FROM orders) SELECT id FROM recent",
+        "WITH/CTE",
+    ),
+    ("star", "SELECT * FROM orders", "SELECT *"),
+    (
+        "left-join",
+        (
+            "SELECT o.id FROM orders AS o "
+            "LEFT JOIN customers AS c ON o.customer_id = c.id"
+        ),
+        "'left'",
+    ),
+    (
+        "ambiguous",
+        (
+            "SELECT id FROM orders AS o "
+            "INNER JOIN customers AS c ON o.customer_id = c.id"
+        ),
+        "ambiguous",
+    ),
+    ("function", "SELECT SUM(amount) AS total FROM orders", "function/expression"),
+    (
+        "truncated-join",
+        (
+            "SELECT o.id FROM orders AS o "
+            "INNER JOIN customers AS c ON o.customer_id = c."
+        ),
+        "right join column name",
+    ),
+    (
+        "duplicate-alias",
+        (
+            "SELECT x.id FROM orders AS x "
+            "INNER JOIN customers AS x ON x.id = x.id"
+        ),
+        "duplicate source alias",
+    ),
+]
+
+
+def run_cli(moon: str, path: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [moon, "run", "cmd/main", "--", "column-lineage", str(path)],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--moon", default="moon")
+    args = parser.parse_args()
+
+    with tempfile.TemporaryDirectory(prefix="moonlineage-column-") as temp:
+        root = Path(temp)
+        for name, sql, expected in CASES:
+            path = root / f"{name}.sql"
+            path.write_text(sql + "\n", encoding="utf-8")
+            result = run_cli(args.moon, path)
+            if result.returncode != 0:
+                raise AssertionError(
+                    f"{name} failed:\n{result.stdout}\n{result.stderr}"
+                )
+            report = json.loads(result.stdout)
+            if report["schema"] != "moonlineage.column-lineage.v1":
+                raise AssertionError(f"{name}: wrong report schema")
+            if report["source_tables"] != expected["source_tables"]:
+                raise AssertionError(
+                    f"{name}: source tables {report['source_tables']!r}"
+                )
+            if report["outputs"] != expected["outputs"]:
+                raise AssertionError(f"{name}: outputs {report['outputs']!r}")
+
+        for name, sql, diagnostic in REJECTED:
+            path = root / f"{name}.sql"
+            path.write_text(sql + "\n", encoding="utf-8")
+            result = run_cli(args.moon, path)
+            if result.returncode != 2:
+                raise AssertionError(f"{name}: expected exit code 2")
+            if diagnostic not in result.stderr:
+                raise AssertionError(
+                    f"{name}: missing diagnostic {diagnostic!r}: {result.stderr}"
+                )
+
+    print(
+        "MoonLineage column-lineage checks: "
+        f"{len(CASES)} supported and {len(REJECTED)} rejected cases passed"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

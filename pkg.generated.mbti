@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const COLUMN_LINEAGE_SCHEMA : String = "moonlineage.column-lineage.v1"
+
 pub const DATASET_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent"
 
 pub const JOB_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent"
@@ -55,6 +57,8 @@ pub fn encode_run_event(LineageEvent) -> @json.Json
 
 pub fn encode_run_event_text(LineageEvent) -> String
 
+pub fn parse_column_lineage_sql(StringView) -> Result[ColumnLineageReport, String]
+
 pub fn parse_event_time(StringView) -> EventTimeKey
 
 pub fn replay_snapshot_json(@json.Json) -> Result[LineageGraph, String]
@@ -73,6 +77,26 @@ pub(all) enum ChangeSeverity {
   Breaking
 }
 pub fn ChangeSeverity::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ColumnLineageReport {
+  source_tables : Array[String]
+  outputs : Array[ColumnMapping]
+}
+pub fn ColumnLineageReport::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub struct ColumnMapping {
+  output : String
+  inputs : Array[ColumnSource]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ColumnSource {
+  table : String
+  column : String
+}
+pub fn ColumnSource::new(String, String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct DatasetEvent {
@@ -286,6 +310,9 @@ pub struct SchemaField {
 }
 pub fn SchemaField::from_openlineage(String, String, Bool?) -> Self
 pub fn SchemaField::new(String, String, Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+type SqlToken
 
 // Type aliases
 
