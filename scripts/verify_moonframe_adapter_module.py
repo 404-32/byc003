@@ -39,16 +39,15 @@ def checked(moon: str, args: list[str]) -> None:
     if result.stderr:
         print(result.stderr, end="" if result.stderr.endswith("\n") else "\n")
     if result.returncode != 0:
-        raise AssertionError(f"moon {' '.join(args)} failed: {result.returncode}")
+        details = f"{result.stdout}\n{result.stderr}".strip()
+        raise AssertionError(
+            f"moon {' '.join(args)} failed: {result.returncode}\n{details}"
+        )
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--moon", default="moon")
-    args = parser.parse_args()
-
+def verify(moon: str) -> None:
     for attempt in range(1, 4):
-        result = run(args.moon, ["update"])
+        result = run(moon, ["update"])
         if result.returncode == 0:
             break
         print(f"moon update attempt {attempt} failed:")
@@ -58,9 +57,27 @@ def main() -> int:
             raise AssertionError("Mooncakes dependency refresh failed after 3 attempts")
         time.sleep(5)
 
-    checked(args.moon, ["tree"])
-    checked(args.moon, ["check", "--deny-warn"])
-    checked(args.moon, ["test"])
+    checked(moon, ["tree"])
+    checked(moon, ["check", "--deny-warn"])
+    checked(moon, ["test"])
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--moon", default="moon")
+    args = parser.parse_args()
+
+    try:
+        verify(args.moon)
+    except Exception as error:
+        message = str(error)
+        escaped = (
+            message.replace("%", "%25")
+            .replace("\r", "%0D")
+            .replace("\n", "%0A")
+        )
+        print(f"::error title=MoonFrame adapter verification failed::{escaped}")
+        return 1
     print("MoonFrame adapter module: dependency resolution, check, and tests passed")
     return 0
 
