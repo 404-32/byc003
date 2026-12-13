@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -13,6 +14,11 @@ ADAPTER = ROOT / "examples" / "moonframe-adapter"
 
 
 def run(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+    environment = os.environ.copy()
+    if os.name == "nt":
+        environment["GIT_CONFIG_COUNT"] = "1"
+        environment["GIT_CONFIG_KEY_0"] = "http.sslBackend"
+        environment["GIT_CONFIG_VALUE_0"] = "openssl"
     return subprocess.run(
         [moon, *args],
         cwd=ADAPTER,
@@ -21,6 +27,7 @@ def run(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=environment,
     )
 
 
