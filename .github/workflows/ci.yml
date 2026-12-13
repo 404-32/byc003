@@ -105,11 +105,8 @@ jobs:
       - name: Verify bounded column-lineage CLI
         run: python scripts/verify_column_lineage.py
 
-      - name: Verify MoonFrame adapter tests
-        working-directory: examples/moonframe-adapter
-        run: |
-          moon check --deny-warn
-          moon test
+      - name: Verify MoonFrame adapter module
+        run: python scripts/verify_moonframe_adapter_module.py
 
       - name: Smoke-test reproducible graph benchmark
         run: python scripts/benchmark_graph.py --sizes 20 --repeat 1

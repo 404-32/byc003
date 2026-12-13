@@ -35,6 +35,7 @@ moon run cmd/main -- column-lineage examples/column-lineage.sql
 python scripts/verify_cli.py
 python scripts/verify_graph_oracle.py
 python scripts/verify_column_lineage.py
+python scripts/verify_moonframe_adapter_module.py
 python scripts/benchmark_graph.py --sizes 100,500,1000 --repeat 3
 python scripts/verify_release_consumer.py
 python scripts/verify_openlineage.py \

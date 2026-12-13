@@ -21,6 +21,7 @@ python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-eve
 python scripts/verify_openlineage_variants.py compat _build/compat
 python scripts/verify_column_lineage.py
 python scripts/verify_moonframe_adapter.py
+python scripts/verify_moonframe_adapter_module.py
 ```
 
 ## Design constraints
