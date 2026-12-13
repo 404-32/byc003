@@ -193,6 +193,26 @@ pub fn decode_openlineage_event(
   if object.contains("run") && object.contains("dataset") {
     return Err("$: event cannot contain both run and dataset")
   }
+  match object.get("schemaURL") {
+    Some(String(url)) =>
+      if url == RUN_EVENT_SCHEMA_URL {
+        return match decode_run_event(value) {
+          Ok(event) => Ok(Run(event))
+          Err(message) => Err(message)
+        }
+      } else if url == JOB_EVENT_SCHEMA_URL {
+        return match decode_job_event(value) {
+          Ok(event) => Ok(Job(event))
+          Err(message) => Err(message)
+        }
+      } else if url == DATASET_EVENT_SCHEMA_URL {
+        return match decode_dataset_event(value) {
+          Ok(event) => Ok(Dataset(event))
+          Err(message) => Err(message)
+        }
+      }
+    _ => ()
+  }
   if object.contains("run") {
     match decode_run_event(value) {
       Ok(event) => Ok(Run(event))

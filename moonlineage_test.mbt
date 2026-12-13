@@ -575,6 +575,16 @@ test "ambiguous runs with dataset payload are rejected" {
 }
 
 ///|
+test "declared RunEvent does not fall back to JobEvent decoding" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-13T23:30:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","job":{"namespace":"orders","name":"clean"}}
+  match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(_) => fail("expected declared RunEvent without run to fail")
+    Err(message) => assert_true(message.contains("$.run"))
+  }
+}
+
+///|
 fn sample_job_event() -> Result[@moonlineage.OpenLineageEvent, String] {
   let source =
     #|{"eventTime":"2026-12-09T10:05:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"orders","name":"clean"},"inputs":[{"namespace":"s3","name":"raw/orders"}],"outputs":[{"namespace":"s3","name":"curated/orders"}]}
