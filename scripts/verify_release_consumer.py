@@ -16,14 +16,16 @@ PACKAGE = "404-32/moonlineage"
 
 
 def release_files(source: Path) -> list[str]:
-    files = {
-        "moon.mod",
-        "moon.pkg",
-        "pkg.generated.mbti",
-        "cmd/main/main.mbt",
-        "cmd/main/moon.pkg",
-    }
-    files.update(path.name for path in source.glob("*.mbt"))
+    files = set()
+    for pattern in ("*.mbt", "*.mbti", "moon.pkg", "moon.mod"):
+        for path in source.rglob(pattern):
+            relative = path.relative_to(source)
+            if any(
+                part == "_build" or part == ".mooncakes" or part.startswith(".git")
+                for part in relative.parts
+            ):
+                continue
+            files.add(relative.as_posix())
     return sorted(files)
 
 
