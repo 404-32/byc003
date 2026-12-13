@@ -106,6 +106,10 @@ jobs:
         run: python scripts/verify_column_lineage.py
 
       - name: Verify MoonFrame adapter module
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: "http.sslBackend"
+          GIT_CONFIG_VALUE_0: "openssl"
         run: python scripts/verify_moonframe_adapter_module.py
 
       - name: Smoke-test reproducible graph benchmark
