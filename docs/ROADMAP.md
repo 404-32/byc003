@@ -135,10 +135,11 @@ and is keyed to the source commit.
 
 ## Nightly selection
 
-Each nightly run must complete at least two independently verifiable
+Each nightly run must complete at least four independently verifiable
 increments. A larger workflow may count as one increment when paired with a
 second increment such as an independent oracle, malformed-input suite, exact
-consumer check, or released example. Selection prioritizes:
+consumer check, or released example; the remaining increments must add distinct
+code, tests, or release evidence. Selection prioritizes:
 
 1. a confirmed correctness defect;
 2. a prerequisite for an already promised workflow;
@@ -198,16 +199,16 @@ notification is appropriate only when the gate is met or user action is needed.
 ## December delivery schedule
 
 The nightly preflight starts at 22:55, substantive development must begin by
-23:00, and all work stops no later than 23:40 Beijing time. After 23:25, no new
-implementation may start. Beginning 2026-12-13, each run must spend at least 20
-minutes on substantive implementation or defect work and complete at least two
+23:00, and all work stops no later than 24:00 Beijing time. After 23:45, no new
+implementation may start. Beginning 2026-12-13, each run must spend at least 40
+minutes on substantive implementation or defect work and complete at least four
 verifiable increments.
 
 | Dates | Objective |
 | --- | --- |
-| 2026-12-13 to 2026-12-16 | Complete and verify the MoonBit data-stack adapter with two increments per nightly run |
-| 2026-12-17 to 2026-12-19 | Raise the core suite to 80 meaningful tests and independent CLI/consumer scenarios to 100 |
-| 2026-12-20 to 2026-12-21 | Independent audit, fault/scale tests, documentation, and release candidate |
+| 2026-12-13 to 2026-12-16 | Raise the suite to 80 meaningful tests and independent CLI/consumer scenarios to 100 with four increments per nightly run |
+| 2026-12-17 to 2026-12-19 | Independent audit, fault/scale tests, documentation, and release candidate |
+| 2026-12-20 to 2026-12-21 | Close audit findings and prepare the feature-free candidate |
 | 2026-12-22 | Internal feature-complete and maturity-gate target |
 | 2026-12-23 to 2026-12-27 | Feature freeze: three-or-more audit rounds and defect fixes only |
 | 2026-12-28 to 2026-12-30 | Final independent regression, exact-version install, and submission evidence |

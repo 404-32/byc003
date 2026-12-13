@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0
+
+- Add a schemaURL-first OpenLineage event-family dispatcher so malformed
+  RunEvents do not fall back to JobEvent decoding and report misleading errors.
+- Add an independent matrix of 34 malformed RunEvent cases plus one valid
+  baseline, with field-specific exit-code and diagnostic checks.
+- Write round-trip and snapshot outputs through a synced temporary file and
+  atomic replacement, cleaning temporary files on failure.
+
 ## 0.9.1
 
 - Retry the Windows MoonBit installer with explicit diagnostics and verify

@@ -394,6 +394,10 @@ def main() -> int:
         )
         returned = json.loads(output.read_text(encoding="utf-8"))
         expect(original == returned, "CLI roundtrip changed JSON data")
+        expect(
+            not output.with_name(output.name + ".tmp").exists(),
+            "roundtrip left a temporary output file",
+        )
 
         snapshot = temp_root / "graph.snapshot.json"
         snapshot_result = run_cli(
@@ -409,6 +413,29 @@ def main() -> int:
         expect(
             "replayed: 4 events, 3 jobs, 4 datasets" in replay.stdout,
             "wrong replay summary",
+        )
+        expect(
+            not snapshot.with_name(snapshot.name + ".tmp").exists(),
+            "snapshot left a temporary output file",
+        )
+
+        blocked_snapshot = temp_root / "snapshot-target"
+        blocked_snapshot.mkdir()
+        blocked_result = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(ROOT / "examples" / "orders.ndjson"),
+                str(blocked_snapshot),
+            ],
+        )
+        expect(
+            blocked_result.returncode == 2,
+            "snapshot rename failure must exit with status 2",
+        )
+        expect(
+            not blocked_snapshot.with_name(blocked_snapshot.name + ".tmp").exists(),
+            "failed snapshot left a temporary output file",
         )
 
         corrupt = temp_root / "corrupt.snapshot.json"

@@ -46,6 +46,9 @@ The current foundation includes:
 - Independent randomized oracle checks for DAG and cyclic graph traversal.
 - UTC-normalized event chronology and deterministic multi-run job status.
 - Versioned graph snapshots with deterministic replay and corruption rejection.
+- CLI round-trip and snapshot outputs are written with a synced temporary file
+  and atomic replacement, preventing interrupted writes from truncating the
+  previously valid output.
 - Deterministic schema diff.
 - Machine-readable schema compatibility reports for field additions, removals,
   type changes, and nullability changes.
@@ -63,7 +66,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.9.1
+moon add 404-32/moonlineage@0.10.0
 ```
 
 Build from source:

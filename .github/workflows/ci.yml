@@ -99,6 +99,9 @@ jobs:
       - name: Verify CLI behavior and exit codes
         run: python scripts/verify_cli.py
 
+      - name: Verify malformed input matrix
+        run: python scripts/verify_input_matrix.py
+
       - name: Verify graph traversal against independent oracle
         run: python scripts/verify_graph_oracle.py
 

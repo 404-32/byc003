@@ -12,8 +12,8 @@ README claim alone.
 | 4. Reproducible README | README documents the compiler minimum, package installation, source build, CLI commands, event format, examples, compatibility baseline, and known limitations. |
 | 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, independent graph-oracle checks, the MoonFrame adapter, and OpenLineage interoperability. |
 | 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, `examples/column-lineage.sql`, the MoonFrame CSV-to-Parquet program, impact/upstream queries, and compatibility round trips run without private services. |
-| 7. Complete tests for core paths | The maturity target is at least 80 meaningful tests. The current 39 core tests cover all three event families, invalid input, schema facets, round trips, chronology, multi-run status, snapshot replay/corruption, directional graph traversal, false-positive impact cases, cycles, schema diffs, compatibility policy, and bounded column lineage; 2 additional adapter tests run in the pinned MoonFrame module. Python verifiers add 36 randomized DAG/cyclic oracle scenarios in CI (180 in extended validation), column-lineage success/rejection cases, adapter CSV/Parquet/OpenLineage/failure checks, and official-consumer checks. A reproducible benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
-| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.9.1`; exact publication is verified with a clean temporary consumer and source-hash comparison covering all root, CLI, and MoonFrame adapter sources. |
+| 7. Complete tests for core paths | The maturity target is at least 80 meaningful tests. The current 40 core tests cover all three event families, invalid input, schema facets, round trips, chronology, multi-run status, snapshot replay/corruption, event-family dispatch, directional graph traversal, false-positive impact cases, cycles, schema diffs, compatibility policy, and bounded column lineage; 2 additional adapter tests run in the pinned MoonFrame module. Python verifiers add a 34-case independent malformed-input matrix plus one valid baseline, 36 randomized DAG/cyclic oracle scenarios in CI (180 in extended validation), column-lineage success/rejection cases, adapter CSV/Parquet/OpenLineage/failure checks, and official-consumer checks. A reproducible benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
+| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.10.0`; exact publication is verified with a clean temporary consumer and source-hash comparison covering all root, CLI, and MoonFrame adapter sources. |
 | 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
 
 ## Mandatory release gate
@@ -33,6 +33,7 @@ moon run cmd/main -- upstream examples/orders.ndjson ml fraud-model-v3
 moon run cmd/main -- schema-check compat/schema-before.json compat/schema-compatible-after.json
 moon run cmd/main -- column-lineage examples/column-lineage.sql
 python scripts/verify_cli.py
+python scripts/verify_input_matrix.py
 python scripts/verify_graph_oracle.py
 python scripts/verify_column_lineage.py
 python scripts/verify_moonframe_adapter_module.py
@@ -52,6 +53,8 @@ commands succeed.
 
 - Runtime graph state is in memory; snapshots persist and replay accepted source
   events, but there is no incremental database store.
+- CLI round-trip and snapshot files use synced temporary files plus same-directory
+  atomic replacement; failed writes leave no partial destination.
 - CLI inputs above 64 MiB are rejected before reading; accepted input still fits
   in memory and should be split by the producer for larger histories.
 - Custom facet payloads are preserved but not semantically validated against

@@ -15,6 +15,14 @@ async fn read_bounded_text(path : String) -> String {
 }
 
 ///|
+async fn write_text_atomic(path : String, text : String) -> Unit {
+  let temporary = "\{path}.tmp"
+  errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
+  @fs.write_text(temporary, text, sync=@fs.Full)
+  @fs.rename(temporary, path, replace=true)
+}
+
+///|
 fn print_dataset_list(
   title : String,
   values : Array[@moonlineage.DatasetId],
@@ -137,7 +145,7 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
   for event in events {
     output = output + @moonlineage.encode_openlineage_event_text(event) + "\n"
   }
-  @fs.write_text(output_path, output)
+  write_text_atomic(output_path, output)
   println("roundtrip: \{events.length()} OpenLineage events")
 }
 
@@ -185,7 +193,7 @@ async fn load_schema(path : String) -> SchemaInput {
 ///|
 async fn snapshot_file(input_path : String, output_path : String) -> Unit {
   let graph = load_graph(input_path)
-  @fs.write_text(output_path, graph.snapshot_json_text())
+  write_text_atomic(output_path, graph.snapshot_json_text())
   println("snapshot: \{graph.loaded_event_count()} OpenLineage events")
 }
 

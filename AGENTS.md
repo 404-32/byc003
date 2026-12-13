@@ -17,6 +17,7 @@ moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- roundtrip compat/run-event.json _build/compat/run-event.roundtrip.json
 python scripts/check_toolchain.py
 python scripts/verify_cli.py
+python scripts/verify_input_matrix.py
 python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-event.roundtrip.json
 python scripts/verify_openlineage_variants.py compat _build/compat
 python scripts/verify_column_lineage.py
@@ -40,10 +41,10 @@ python scripts/verify_moonframe_adapter_module.py
 - If another issue is more valuable or risky than the next roadmap item,
   change priority, add the new task, and record why. Remove or defer work that
   no longer supports the declared product and acceptance goals.
-- Complete at least two independently verifiable increments per nightly run.
-  Pair a larger workflow with an oracle, malformed-input suite, exact consumer
-  check, or released example instead of counting a documentation edit alone.
-- Spend at least twenty minutes on substantive implementation or defect work
+- Complete at least four independently verifiable increments per nightly run.
+  Pair larger workflows with oracles, malformed-input suites, exact consumer
+  checks, or released examples instead of counting documentation edits alone.
+- Spend at least forty minutes on substantive implementation or defect work
   unless the run is blocked by a user-workspace conflict or unavailable tooling.
 - Never document a feature before its code, tests, and runnable example exist.
 - Separate event time, ingestion order, and latest known state; never present
@@ -59,8 +60,8 @@ python scripts/verify_moonframe_adapter_module.py
 - Work directly in the current checkout on `main`; do not create nightly
   branches or managed worktrees.
 - If the working tree contains user changes, stop without overwriting them.
-- Finish implementation work by 23:25, run gates, then stop no later than
-  23:40 Beijing time.
+- Finish implementation work by 23:45, run gates, then stop no later than
+  24:00 Beijing time.
 - After all gates pass, commit and push `main`, publish the exact Mooncakes
   version, and verify the registry release.
 - Send a concise daily progress report after each successful nightly run,
