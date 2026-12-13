@@ -200,7 +200,7 @@ notification is appropriate only when the gate is met or user action is needed.
 
 The nightly preflight starts at 22:55, substantive development must begin by
 23:00, and all work stops no later than 24:00 Beijing time. After 23:45, no new
-implementation may start. Beginning 2026-12-13, each run must spend at least 40
+implementation may start. Beginning 2026-12-14, each run must spend at least 40
 minutes on substantive implementation or defect work and complete at least four
 verifiable increments.
 

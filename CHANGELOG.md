@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- Align the accelerated four-increment, forty-minute, midnight schedule with
+  its correct effective date of 2026-12-14.
+
 ## 0.10.0
 
 - Add a schemaURL-first OpenLineage event-family dispatcher so malformed
