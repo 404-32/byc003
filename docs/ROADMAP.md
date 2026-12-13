@@ -88,11 +88,18 @@ errors. The CLI and library return no partial report on failure.
 
 ### P1.3 MoonBit data-stack adapters
 
-**Status:** planned
+**Status:** complete in nightly/2026-12-13
 
 Add runnable examples using a MoonBit DataFrame/Parquet/SQL project where a
 stable API exists. Tests must verify emitted events through the same official
 OpenLineage conformance path.
+
+`examples/moonframe-adapter` pins MoonFrame `0.10.0`, reads CSV, performs a real
+column selection and null cleanup, writes and reopens Parquet, and emits
+schema-aware START/COMPLETE RunEvents. The nested module has success and
+missing-column tests, while `scripts/verify_moonframe_adapter.py` validates both
+events against the official OpenLineage schema and reconstructs the COMPLETE
+event through `openlineage-python 1.55.0`.
 
 ## P2: Scale and release engineering
 

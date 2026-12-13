@@ -27,9 +27,37 @@ jobs:
         env:
           MOONBIT_INSTALL_VERSION: latest
         run: |
+          $ErrorActionPreference = "Stop"
           Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
-          irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
-          "C:\Users\runneradmin\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          $installer = Join-Path $env:RUNNER_TEMP "install-moonbit.ps1"
+          $moonBin = Join-Path $HOME ".moon\bin"
+          $installed = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+              Invoke-WebRequest `
+                -Uri "https://cli.moonbitlang.com/install/powershell.ps1" `
+                -OutFile $installer
+              & $installer
+              if ($LASTEXITCODE -ne 0) {
+                throw "MoonBit installer exited with code $LASTEXITCODE"
+              }
+              if (-not (Test-Path -LiteralPath (Join-Path $moonBin "moon.exe"))) {
+                throw "MoonBit installer did not create moon.exe"
+              }
+              $installed = $true
+              break
+            } catch {
+              Write-Warning "MoonBit install attempt $attempt failed: $_"
+              if ($attempt -eq 3) {
+                throw
+              }
+              Start-Sleep -Seconds 5
+            }
+          }
+          if (-not $installed) {
+            throw "MoonBit installation failed after three attempts"
+          }
+          $moonBin | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -77,11 +105,20 @@ jobs:
       - name: Verify bounded column-lineage CLI
         run: python scripts/verify_column_lineage.py
 
+      - name: Verify MoonFrame adapter tests
+        working-directory: examples/moonframe-adapter
+        run: |
+          moon check --deny-warn
+          moon test
+
       - name: Smoke-test reproducible graph benchmark
         run: python scripts/benchmark_graph.py --sizes 20 --repeat 1
 
       - name: Install OpenLineage conformance dependencies
         run: python -m pip install -r compat/requirements.txt
+
+      - name: Verify MoonFrame adapter interoperability
+        run: python scripts/verify_moonframe_adapter.py
 
       - name: Verify OpenLineage 2.0.2 interoperability
         shell: bash

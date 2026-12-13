@@ -1,0 +1,14 @@
+import {
+  "ihb2032/MoonFrame" @moonframe,
+  "ihb2032/MoonFrame/types",
+  "404-32/moonlineage",
+}
+
+import {
+  "404-32/moonlineage_moonframe_adapter" @adapter,
+  "moonbitlang/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/json",
+} for "test"
+
+supported_targets = "js + native + wasm + wasm-gc"

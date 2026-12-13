@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- Add a runnable MoonFrame `0.10.0` adapter for CSV input, column cleanup,
+  Parquet output/reopen, and schema-aware START/COMPLETE lineage.
+- Add MoonFrame success and missing-column failure tests.
+- Validate adapter events against OpenLineage `2.0.2` and reconstruct the
+  COMPLETE event through `openlineage-python 1.55.0`.
+- Make the Windows MoonBit installer retry with explicit diagnostics before
+  failing the CI job.
+
 ## 0.8.1
 
 - Make exact-release verification discover every root MoonBit source file and

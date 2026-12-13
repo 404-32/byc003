@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "404-32/moonlineage_moonframe_adapter"
+
+import {
+  "404-32/moonlineage",
+}
+
+// Values
+pub const ADAPTER_SCHEMA : String = "moonlineage.moonframe-adapter.v1"
+
+pub fn run_dataframe_adapter(String, String, String, String, String) -> Result[AdapterResult, String]
+
+// Errors
+
+// Types and methods
+pub struct AdapterResult {
+  events : Array[@moonlineage.LineageEvent]
+  input_rows : Int32
+  output_rows : Int32
+  output_columns : Array[String]
+}
+
+// Type aliases
+
+// Traits

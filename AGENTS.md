@@ -19,6 +19,8 @@ python scripts/check_toolchain.py
 python scripts/verify_cli.py
 python scripts/verify_openlineage.py compat/run-event.json _build/compat/run-event.roundtrip.json
 python scripts/verify_openlineage_variants.py compat _build/compat
+python scripts/verify_column_lineage.py
+python scripts/verify_moonframe_adapter.py
 ```
 
 ## Design constraints

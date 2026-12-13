@@ -1,0 +1,10 @@
+import {
+  "404-32/moonlineage_moonframe_adapter" @adapter,
+  "404-32/moonlineage",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "js + native + wasm + wasm-gc"

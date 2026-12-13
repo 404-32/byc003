@@ -1,0 +1,5 @@
+order_id,customer_id,amount,status
+A-100,c-1,25,paid
+A-101,c-2,40,paid
+A-102,c-1,15,pending
+A-103,c-3,60,paid
