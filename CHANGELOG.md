@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2
+
+- Apply the Windows Git OpenSSL backend to exact release verification so fresh
+  consumer installation does not depend on local registry cache.
+
 ## 0.10.1
 
 - Align the accelerated four-increment, forty-minute, midnight schedule with

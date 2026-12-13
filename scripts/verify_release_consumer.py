@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -30,6 +31,11 @@ def release_files(source: Path) -> list[str]:
 
 
 def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    environment = os.environ.copy()
+    if os.name == "nt":
+        environment["GIT_CONFIG_COUNT"] = "1"
+        environment["GIT_CONFIG_KEY_0"] = "http.sslBackend"
+        environment["GIT_CONFIG_VALUE_0"] = "openssl"
     result = subprocess.run(
         command,
         cwd=cwd,
@@ -37,6 +43,8 @@ def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
+        env=environment,
     )
     if result.returncode != 0:
         raise AssertionError(
