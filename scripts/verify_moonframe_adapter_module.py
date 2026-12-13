@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Resolve, check, and test the external-dependency MoonFrame adapter module."""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ADAPTER = ROOT / "examples" / "moonframe-adapter"
+
+
+def run(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [moon, *args],
+        cwd=ADAPTER,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def checked(moon: str, args: list[str]) -> None:
+    result = run(moon, args)
+    print(f"$ moon {' '.join(args)}")
+    if result.stdout:
+        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+    if result.stderr:
+        print(result.stderr, end="" if result.stderr.endswith("\n") else "\n")
+    if result.returncode != 0:
+        raise AssertionError(f"moon {' '.join(args)} failed: {result.returncode}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--moon", default="moon")
+    args = parser.parse_args()
+
+    for attempt in range(1, 4):
+        result = run(args.moon, ["update"])
+        if result.returncode == 0:
+            break
+        print(f"moon update attempt {attempt} failed:")
+        print(result.stdout)
+        print(result.stderr)
+        if attempt == 3:
+            raise AssertionError("Mooncakes dependency refresh failed after 3 attempts")
+        time.sleep(5)
+
+    checked(args.moon, ["tree"])
+    checked(args.moon, ["check", "--deny-warn"])
+    checked(args.moon, ["test"])
+    print("MoonFrame adapter module: dependency resolution, check, and tests passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
