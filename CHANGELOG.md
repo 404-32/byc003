@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1
+
+- Retry the Windows MoonBit installer with explicit diagnostics and verify
+  `moon.exe` before continuing CI.
+- Resolve external MoonFrame dependencies through a retry-aware CI driver.
+- Use Git OpenSSL only on Windows for the Mooncakes index and force UTF-8 CI
+  output so ambiguous platform failures produce actionable annotations.
+
 ## 0.9.0
 
 - Add a runnable MoonFrame `0.10.0` adapter for CSV input, column cleanup,
