@@ -158,6 +158,35 @@ def main() -> int:
         "breaking schema changes are incomplete",
     )
 
+    nested_schema = run_cli(
+        args.moon,
+        [
+            "schema-check",
+            str(ROOT / "compat" / "schema-nested-before.json"),
+            str(ROOT / "compat" / "schema-nested-after.json"),
+        ],
+    )
+    expect(
+        nested_schema.returncode == 3,
+        f"nested breaking schema policy must exit with status 3:\n"
+        f"{nested_schema.stdout}\n{nested_schema.stderr}",
+    )
+    nested_report = json.loads(nested_schema.stdout)
+    nested_changes = {
+        (change["kind"], change["field"]): change
+        for change in nested_report["changes"]
+    }
+    expect(
+        nested_changes[("type_changed", "address.zip")]["before_type"] == "STRING"
+        and nested_changes[("type_changed", "address.zip")]["after_type"] == "LONG",
+        "nested type change was not reported with its dotted path",
+    )
+    expect(
+        ("added", "address.geo.lng") in nested_changes
+        and ("added", "address.country") in nested_changes,
+        "nested additions are missing from CLI report",
+    )
+
     column_lineage = run_cli(
         args.moon,
         [

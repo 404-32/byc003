@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Add full OpenLineage dataset fixtures and CLI exit-code checks for recursive
+  nested schema type changes and additions.
+
 ## 0.13.0
 
 - Extend bounded SQL lineage to multiple `INNER JOIN`s and `AND`-joined
