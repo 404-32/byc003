@@ -1,0 +1,46 @@
+{
+  "namespace": "warehouse",
+  "name": "customers",
+  "facets": {
+    "schema": {
+      "_producer": "https://github.com/404-32/byc003",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet",
+      "fields": [
+        {
+          "name": "address",
+          "type": "STRUCT",
+          "nullable": false,
+          "fields": [
+            {
+              "name": "zip",
+              "type": "LONG",
+              "nullable": false
+            },
+            {
+              "name": "geo",
+              "type": "STRUCT",
+              "nullable": false,
+              "fields": [
+                {
+                  "name": "lat",
+                  "type": "DECIMAL",
+                  "nullable": false
+                },
+                {
+                  "name": "lng",
+                  "type": "DECIMAL",
+                  "nullable": false
+                }
+              ]
+            },
+            {
+              "name": "country",
+              "type": "STRING",
+              "nullable": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
