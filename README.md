@@ -66,7 +66,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.10.2
+moon add 404-32/moonlineage@0.11.0
 ```
 
 Build from source:
@@ -198,6 +198,8 @@ CI and `scripts/`.
   Large-scale indexing and benchmarks are planned.
 - CLI input files are limited to 64 MiB and rejected before reading above that
   limit. The entire accepted input currently resides in memory.
+- Individual event lines are limited to 1 MiB and NDJSON input is limited to
+  10,000 events; both limits are enforced before parsing the offending event.
 - Schema compatibility operates on OpenLineage field metadata. It does not infer
   SQL semantics, default values, or downstream consumer-specific behavior.
 - Column lineage accepts only the documented direct-reference subset. CTEs,

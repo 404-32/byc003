@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0
+
+- Add ten core regression tests covering absent nullability, static event
+  graph updates, source/sink jobs without edges, unknown queries, duplicate
+  snapshot keys, SQL semicolon bounds, and unsupported identifiers.
+- Enforce a 1 MiB event/line limit and a 10,000-event CLI limit before parsing.
+- Use timestamp-plus-random temporary names for atomic CLI and adapter output,
+  with a concurrent multi-process snapshot regression.
+- Upgrade GitHub Actions to checkout v5 and setup-python v6, restrict token
+  permissions, cancel superseded runs, and enforce a 30-minute job timeout.
+
 ## 0.10.2
 
 - Apply the Windows Git OpenSSL backend to exact release verification so fresh

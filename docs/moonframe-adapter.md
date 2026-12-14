@@ -47,7 +47,9 @@ The verifier checks the Parquet magic bytes, event order and shared run ID,
 input/output schema fields, lossless event round trips, official OpenLineage
 `2.0.2` validation, and reconstruction through `openlineage-python 1.55.0`.
 
-The CLI rejects inputs above 64 MiB before MoonFrame reads them.
+The CLI rejects inputs above 64 MiB before MoonFrame reads them. Lineage event
+files are written through a synced, uniquely named temporary file and replaced
+atomically.
 
 It also runs the adapter against a CSV missing `customer_id` and requires:
 

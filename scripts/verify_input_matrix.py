@@ -151,8 +151,25 @@ def main() -> int:
                     f"{name}: missing diagnostic {diagnostic!r}: {result.stderr}"
                 )
 
+        long_line = root / "long-line.ndjson"
+        long_line.write_bytes(b"{" + b" " * 1_048_576 + b"}\n")
+        result = run_cli(args.moon, long_line)
+        if result.returncode != 2 or "1048576-byte line limit" not in result.stderr:
+            raise AssertionError(
+                f"long event line was not rejected correctly: {result.stderr}"
+            )
+
+        too_many = root / "too-many.ndjson"
+        compact = json.dumps(BASE, separators=(",", ":"))
+        too_many.write_text("\n".join([compact] * 10_001) + "\n", encoding="utf-8")
+        result = run_cli(args.moon, too_many)
+        if result.returncode != 2 or "10000-event limit" not in result.stderr:
+            raise AssertionError(
+                f"event count limit was not enforced correctly: {result.stderr}"
+            )
+
     print(
-        f"MoonLineage input matrix: 1 valid and {len(matrix)} malformed scenarios passed"
+        f"MoonLineage input matrix: 1 valid, {len(matrix)} malformed, and 2 resource scenarios passed"
     )
     return 0
 
