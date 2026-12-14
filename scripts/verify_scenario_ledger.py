@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Build and validate the formal maturity scenario inventory."""
+
+from __future__ import annotations
+
+import argparse
+import json
+
+import verify_column_lineage
+import verify_graph_oracle
+import verify_input_matrix
+
+CLI_SCENARIOS = [
+    "cli/demo",
+    "cli/validate-example",
+    "cli/impact-downstream",
+    "cli/upstream-ancestry",
+    "cli/status-complete",
+    "cli/help",
+    "cli/schema-compatible-warning",
+    "cli/schema-breaking",
+    "cli/schema-nested-breaking",
+    "cli/column-lineage-example",
+    "cli/unknown-command",
+    "cli/schema-dataset-mismatch",
+    "cli/schema-duplicate-field",
+    "cli/event-missing-schema-url",
+    "cli/roundtrip-atomic",
+    "cli/snapshot-replay",
+    "cli/snapshot-concurrent-three-writers",
+    "cli/snapshot-blocked-target-cleanup",
+    "cli/snapshot-corrupt",
+    "cli/invalid-utf8",
+    "cli/empty-input",
+    "cli/oversized-input",
+    "cli/unsupported-cte",
+]
+
+ADAPTER_SCENARIOS = [
+    "adapter/csv-to-parquet-success",
+    "adapter/start-schema-valid",
+    "adapter/complete-schema-valid",
+    "adapter/python-consumer-reconstruction",
+    "adapter/missing-column-clean-failure",
+    "adapter/oversized-input-clean-failure",
+]
+
+
+def entries() -> list[tuple[str, str]]:
+    result: list[tuple[str, str]] = []
+
+    result.append(("cli", "matrix/valid-baseline"))
+    for name, _, _ in verify_input_matrix.cases():
+        result.append(("input-matrix", name))
+    result.extend(
+        [
+            ("input-matrix", "long-line-limit"),
+            ("input-matrix", "event-count-limit"),
+        ]
+    )
+
+    for index in range(6):
+        mode = "dag" if index % 2 == 0 else "cyclic"
+        seed = 20261211 + index
+        jobs = verify_graph_oracle.make_jobs(mode, seed)
+        datasets = sorted(
+            {value for job in jobs for value in job["inputs"] + job["outputs"]}
+        )
+        queries = list(dict.fromkeys([datasets[0], datasets[len(datasets) // 2], datasets[-1]]))
+        for query in queries:
+            result.append(
+                ("graph-oracle", f"{mode}/{seed}/dataset-{query}/downstream")
+            )
+            result.append(
+                ("graph-oracle", f"{mode}/{seed}/dataset-{query}/upstream")
+            )
+
+    for name, _, _ in verify_column_lineage.CASES:
+        result.append(("column-lineage", f"supported/{name}"))
+    for name, _, _ in verify_column_lineage.REJECTED:
+        result.append(("column-lineage", f"rejected/{name}"))
+
+    result.extend(("cli", name) for name in CLI_SCENARIOS)
+    result.extend(("adapter", name) for name in ADAPTER_SCENARIOS)
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+
+    scenario_entries = entries()
+    ids = [name for _, name in scenario_entries]
+    duplicates = sorted({name for name in ids if ids.count(name) > 1})
+    if duplicates:
+        raise AssertionError(f"duplicate scenario IDs: {duplicates}")
+    if len(scenario_entries) < 100:
+        raise AssertionError(
+            f"scenario inventory has {len(scenario_entries)} entries; expected at least 100"
+        )
+
+    counts: dict[str, int] = {}
+    for category, _ in scenario_entries:
+        counts[category] = counts.get(category, 0) + 1
+    report = {
+        "schema": "moonlineage.scenario-ledger.v1",
+        "total": len(scenario_entries),
+        "categories": counts,
+        "scenarios": [
+            {"category": category, "id": name}
+            for category, name in scenario_entries
+        ],
+    }
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"MoonLineage scenario ledger: {report['total']} unique scenarios "
+            f"({', '.join(f'{key}={value}' for key, value in sorted(counts.items()))})"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

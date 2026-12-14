@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1
+
+- Add a formal scenario ledger derived from the actual verifier suites.
+  De-duplicated inventory: 113 scenarios across CLI, malformed inputs,
+  graph oracles, column lineage, and the MoonFrame adapter.
+
 ## 0.14.0
 
 - Add sixteen core regressions covering every documented SQL rejection class
