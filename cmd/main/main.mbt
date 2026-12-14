@@ -2,6 +2,12 @@
 const MAX_INPUT_BYTES : Int64 = 67_108_864
 
 ///|
+const MAX_EVENT_LINE_BYTES : Int32 = 1_048_576
+
+///|
+const MAX_INPUT_EVENTS : Int32 = 10_000
+
+///|
 async fn read_bounded_text(path : String) -> String {
   let size = @fs.file_size(path) catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
@@ -15,8 +21,21 @@ async fn read_bounded_text(path : String) -> String {
 }
 
 ///|
+fn atomic_temp_path(path : String) -> String {
+  let mut suffix = @env.now().to_string()
+  match @env.rand(8) {
+    Some(bytes) =>
+      for byte in bytes {
+        suffix = suffix + byte.to_hex()
+      }
+    None => ()
+  }
+  "\{path}.tmp.\{suffix}"
+}
+
+///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
-  let temporary = "\{path}.tmp"
+  let temporary = atomic_temp_path(path)
   errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
   @fs.write_text(temporary, text, sync=@fs.Full)
   @fs.rename(temporary, path, replace=true)
@@ -107,15 +126,34 @@ fn usage() -> Unit {
 async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
   let text = read_bounded_text(path)
   match @moonlineage.decode_openlineage_event_text(text) {
-    Ok(event) => return [event]
+    Ok(event) => {
+      if text.length() > MAX_EVENT_LINE_BYTES {
+        raise Failure::Failure(
+          "\{path}: OpenLineage event exceeds the 1048576-byte line limit",
+        )
+      }
+      return [event]
+    }
     Err(_) => ()
   }
   let events = []
   let mut line_number = 0
+  let mut event_count = 0
   for part in text.split("\n") {
     line_number += 1
     let line = part.trim()
     if !line.is_empty() {
+      if line.length() > MAX_EVENT_LINE_BYTES {
+        raise Failure::Failure(
+          "line \{line_number}: exceeds the 1048576-byte line limit",
+        )
+      }
+      event_count += 1
+      if event_count > MAX_INPUT_EVENTS {
+        raise Failure::Failure(
+          "input exceeds the 10000-event limit at line \{line_number}",
+        )
+      }
       match @moonlineage.decode_openlineage_event_text(line) {
         Ok(event) => events.push(event)
         Err(message) =>

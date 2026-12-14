@@ -844,3 +844,166 @@ test "column lineage rejects truncated join conditions and duplicate aliases" {
     Err(message) => assert_true(message.contains("duplicate source alias"))
   }
 }
+
+///|
+test "schema diff does not invent nullability when both values are absent" {
+  let changes = @moonlineage.diff_schema(
+    [@moonlineage.SchemaField::from_openlineage("id", "LONG", None)],
+    [@moonlineage.SchemaField::from_openlineage("id", "LONG", None)],
+  )
+  assert_eq(changes.length(), 0)
+}
+
+///|
+test "schema compatibility treats two absent nullability values as compatible" {
+  let report = @moonlineage.schema_compatibility_report(
+    [@moonlineage.SchemaField::from_openlineage("id", "LONG", None)],
+    [@moonlineage.SchemaField::from_openlineage("id", "LONG", None)],
+  )
+  assert_eq(report.severity, @moonlineage.Compatible)
+  assert_eq(report.changes.length(), 0)
+}
+
+///|
+test "DatasetEvent adds a dataset without inventing a job" {
+  let event = match
+    @moonlineage.decode_openlineage_event_text(
+      (
+        #|{"eventTime":"2026-12-14T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog/orders"}}
+      ),
+    ) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(event)
+  assert_eq(graph.job_count(), 0)
+  assert_eq(graph.dataset_count(), 1)
+}
+
+///|
+test "JobEvent updates accumulate distinct datasets" {
+  let first = match
+    @moonlineage.decode_openlineage_event_text(
+      (
+        #|{"eventTime":"2026-12-14T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"orders","name":"clean"},"inputs":[{"namespace":"s3","name":"a"}],"outputs":[{"namespace":"s3","name":"b"}]}
+      ),
+    ) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  let second = match
+    @moonlineage.decode_openlineage_event_text(
+      (
+        #|{"eventTime":"2026-12-14T23:01:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"orders","name":"clean"},"inputs":[{"namespace":"s3","name":"c"}],"outputs":[{"namespace":"s3","name":"d"}]}
+      ),
+    ) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(first)
+  graph.apply_openlineage_event(second)
+  assert_eq(graph.downstream_datasets(@moonlineage.DatasetId::new("s3", "a")), [
+    @moonlineage.DatasetId::new("s3", "b"),
+    @moonlineage.DatasetId::new("s3", "d"),
+  ])
+  assert_eq(graph.impacted_jobs(@moonlineage.DatasetId::new("s3", "c")), [
+    @moonlineage.JobId::new("orders", "clean"),
+  ])
+}
+
+///|
+test "a consumer job with no outputs is still impacted" {
+  let graph = @moonlineage.LineageGraph::new()
+  let input = @moonlineage.DatasetId::new("s3", "input")
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-14T23:00:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "81111111-1111-4111-8111-111111111111",
+    @moonlineage.JobId::new("sink", "consume"),
+    [@moonlineage.DatasetRef::new(input)],
+    [],
+  )
+  ignore(graph.ingest([event]))
+  assert_eq(graph.downstream_datasets(input), [])
+  assert_eq(graph.impacted_jobs(input), [
+    @moonlineage.JobId::new("sink", "consume"),
+  ])
+}
+
+///|
+test "a source job with no inputs is still an upstream producer" {
+  let graph = @moonlineage.LineageGraph::new()
+  let output = @moonlineage.DatasetId::new("s3", "produced")
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-14T23:00:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "82222222-2222-4222-8222-222222222222",
+    @moonlineage.JobId::new("source", "produce"),
+    [],
+    [@moonlineage.DatasetRef::new(output)],
+  )
+  ignore(graph.ingest([event]))
+  assert_eq(graph.upstream_datasets(output), [])
+  assert_eq(graph.upstream_jobs(output), [
+    @moonlineage.JobId::new("source", "produce"),
+  ])
+}
+
+///|
+test "queries for an unknown dataset return empty deterministic results" {
+  let graph = @moonlineage.LineageGraph::new()
+  let unknown = @moonlineage.DatasetId::new("missing", "dataset")
+  assert_eq(graph.direct_upstream_datasets(unknown), [])
+  assert_eq(graph.direct_downstream_datasets(unknown), [])
+  assert_eq(graph.upstream_datasets(unknown), [])
+  assert_eq(graph.downstream_datasets(unknown), [])
+  assert_eq(graph.upstream_jobs(unknown), [])
+  assert_eq(graph.impacted_jobs(unknown), [])
+}
+
+///|
+test "snapshot JSON rejects duplicate keys" {
+  let duplicate =
+    #|{"schema":"moonlineage.snapshot.v1","schema":"moonlineage.snapshot.v1","openlineageSpecVersion":"2.0.2","events":[]}
+  match @moonlineage.replay_snapshot_json_text(duplicate) {
+    Ok(_) => fail("expected duplicate snapshot key to fail")
+    Err(message) => assert_true(message.contains("Duplicate key"))
+  }
+}
+
+///|
+test "column lineage accepts one trailing semicolon only" {
+  let valid =
+    #|SELECT id FROM orders;
+  let report = parse_column_report(valid)
+  assert_eq(report.outputs.length(), 1)
+  let invalid =
+    #|SELECT id FROM orders;;
+  match @moonlineage.parse_column_lineage_sql(invalid) {
+    Ok(_) => fail("expected duplicate semicolon to fail")
+    Err(message) => assert_true(message.contains("unexpected token"))
+  }
+}
+
+///|
+test "column lineage rejects unsupported non-ASCII identifiers" {
+  let sql =
+    #|SELECT naïve FROM orders
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected non-ASCII identifier to fail")
+    Err(message) => assert_true(message.contains("unsupported SQL character"))
+  }
+}

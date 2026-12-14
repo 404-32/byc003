@@ -419,6 +419,46 @@ def main() -> int:
             "snapshot left a temporary output file",
         )
 
+        concurrent_snapshot = temp_root / "concurrent.snapshot.json"
+        processes = [
+            subprocess.Popen(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    "snapshot",
+                    str(ROOT / "examples" / "orders.ndjson"),
+                    str(concurrent_snapshot),
+                ],
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+            )
+            for _ in range(3)
+        ]
+        for process in processes:
+            stdout, stderr = process.communicate(timeout=120)
+            expect(
+                process.returncode == 0,
+                f"concurrent snapshot failed:\n{stdout}\n{stderr}",
+            )
+        concurrent_replay = run_cli(
+            args.moon,
+            ["replay", str(concurrent_snapshot)],
+        )
+        expect(
+            concurrent_replay.returncode == 0,
+            f"concurrent snapshot is not replayable:\n"
+            f"{concurrent_replay.stdout}\n{concurrent_replay.stderr}",
+        )
+        expect(
+            list(temp_root.glob(concurrent_snapshot.name + ".tmp.*")) == [],
+            "concurrent snapshot left temporary output files",
+        )
+
         blocked_snapshot = temp_root / "snapshot-target"
         blocked_snapshot.mkdir()
         blocked_result = run_cli(
