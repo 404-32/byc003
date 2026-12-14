@@ -192,6 +192,10 @@ is a capability threshold, not an exact line-count copy:
 - no known P0/P1 correctness defect remains;
 - the final gate is repeated through three consecutive feature-free audit runs.
 
+The 80-test core threshold was reached in nightly/2026-12-14. The remaining
+maturity gate items are the formal 100-scenario inventory and the three
+feature-free audit rounds.
+
 Each nightly run should send a concise progress report with implemented changes,
 verification results, released version, and remaining risks. This report must
 not describe routine progress as parity maturity. Additional urgent

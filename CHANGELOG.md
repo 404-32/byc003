@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- Add sixteen core regressions covering every documented SQL rejection class
+  and nested schema reordering, nullability, parent removal, and duplicate
+  children. The core suite reaches the 80-test maturity threshold.
+
 ## 0.13.1
 
 - Add full OpenLineage dataset fixtures and CLI exit-code checks for recursive

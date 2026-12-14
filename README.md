@@ -19,9 +19,9 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
-The internal maturity target is at least 80 meaningful core tests on both Wasm
-GC and JS by 2026-12-22. Routine progress is reported separately from maturity
-parity.
+The core suite has reached 80 meaningful tests on the default target, Wasm GC,
+and JS. Routine progress is still reported separately from maturity parity
+until scenario inventory and feature-free audits are complete.
 
 Interoperability baseline:
 
@@ -67,7 +67,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.13.1
+moon add 404-32/moonlineage@0.14.0
 ```
 
 Build from source:

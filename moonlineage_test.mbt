@@ -1241,3 +1241,176 @@ test "column lineage rejects duplicate aliases across multiple joins" {
     Err(message) => assert_true(message.contains("duplicate source alias"))
   }
 }
+
+///|
+test "column lineage rejects subqueries in FROM" {
+  let sql =
+    #|SELECT id FROM (SELECT id FROM orders)
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected subquery to fail")
+    Err(message) => assert_true(message.contains("table name"))
+  }
+}
+
+///|
+test "column lineage rejects WHERE explicitly" {
+  let sql =
+    #|SELECT id FROM orders WHERE id = amount
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected WHERE to fail")
+    Err(message) => assert_true(message.contains("'where'"))
+  }
+}
+
+///|
+test "column lineage rejects GROUP BY explicitly" {
+  let sql =
+    #|SELECT id FROM orders GROUP BY id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected GROUP BY to fail")
+    Err(message) => assert_true(message.contains("'group'"))
+  }
+}
+
+///|
+test "column lineage rejects ORDER BY explicitly" {
+  let sql =
+    #|SELECT id FROM orders ORDER BY id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected ORDER BY to fail")
+    Err(message) => assert_true(message.contains("'order'"))
+  }
+}
+
+///|
+test "column lineage rejects LIMIT explicitly" {
+  let sql =
+    #|SELECT id FROM orders LIMIT amount
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected LIMIT to fail")
+    Err(message) => assert_true(message.contains("'limit'"))
+  }
+}
+
+///|
+test "column lineage rejects UNION without ALL" {
+  let sql =
+    #|SELECT id FROM current_orders UNION SELECT id FROM legacy_orders
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected UNION without ALL to fail")
+    Err(message) => assert_true(message.contains("only UNION ALL"))
+  }
+}
+
+///|
+test "column lineage rejects mismatched UNION output names" {
+  let sql =
+    #|SELECT id AS current_id FROM current_orders UNION ALL SELECT id AS legacy_id FROM legacy_orders
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected mismatched UNION names to fail")
+    Err(message) =>
+      assert_true(message.contains("must match in the same order"))
+  }
+}
+
+///|
+test "column lineage rejects mismatched UNION column counts" {
+  let sql =
+    #|SELECT id, amount FROM current_orders UNION ALL SELECT id FROM legacy_orders
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected mismatched UNION count to fail")
+    Err(message) => assert_true(message.contains("same number of columns"))
+  }
+}
+
+///|
+test "column lineage rejects unknown table qualifiers" {
+  let sql =
+    #|SELECT missing.id FROM orders AS o
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected unknown qualifier to fail")
+    Err(message) => assert_true(message.contains("unknown table alias"))
+  }
+}
+
+///|
+test "column lineage rejects a projection without FROM" {
+  let sql =
+    #|SELECT id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected missing FROM to fail")
+    Err(message) => assert_true(message.contains("expected FROM"))
+  }
+}
+
+///|
+test "column lineage rejects plain JOIN without INNER" {
+  let sql =
+    #|SELECT o.id FROM orders AS o JOIN customers AS c ON o.customer_id = c.id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected plain JOIN to fail")
+    Err(message) => assert_true(message.contains("'join'"))
+  }
+}
+
+///|
+test "column lineage rejects non-equality join tokens" {
+  let sql =
+    #|SELECT o.id FROM orders AS o INNER JOIN customers AS c ON o.customer_id < c.id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected non-equality JOIN to fail")
+    Err(message) => assert_true(message.contains("unsupported SQL character"))
+  }
+}
+
+///|
+test "nested schema reordering produces no compatibility changes" {
+  let before =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"a","type":"LONG"},{"name":"b","type":"STRING"}]}]}
+  let after =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"b","type":"STRING"},{"name":"a","type":"LONG"}]}]}
+  let report = @moonlineage.schema_compatibility_report(
+    @moonlineage.decode_schema_text(before).unwrap(),
+    @moonlineage.decode_schema_text(after).unwrap(),
+  )
+  assert_eq(report.changes.length(), 0)
+}
+
+///|
+test "nested nullability loosening reports a dotted warning" {
+  let before =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"note","type":"STRING","nullable":false}]}]}
+  let after =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"note","type":"STRING","nullable":true}]}]}
+  let report = @moonlineage.schema_compatibility_report(
+    @moonlineage.decode_schema_text(before).unwrap(),
+    @moonlineage.decode_schema_text(after).unwrap(),
+  )
+  assert_eq(report.severity, @moonlineage.Warning)
+  assert_eq(report.changes, [
+    @moonlineage.NullabilityChanged("payload.note", false, true),
+  ])
+}
+
+///|
+test "removing a nested struct reports only the parent removal" {
+  let before =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"a","type":"LONG"},{"name":"b","type":"STRING"}]}]}
+  let after =
+    #|{"fields":[]}
+  let report = @moonlineage.schema_compatibility_report(
+    @moonlineage.decode_schema_text(before).unwrap(),
+    @moonlineage.decode_schema_text(after).unwrap(),
+  )
+  assert_eq(report.changes, [@moonlineage.Removed("payload", "STRUCT")])
+}
+
+///|
+test "nested schema rejects duplicate child field names" {
+  let source =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"id","type":"LONG"},{"name":"id","type":"STRING"}]}]}
+  match @moonlineage.decode_schema_text(source) {
+    Ok(_) => fail("expected duplicate nested field to fail")
+    Err(message) => assert_true(message.contains("duplicate field"))
+  }
+}
