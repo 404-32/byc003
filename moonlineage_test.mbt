@@ -1007,3 +1007,164 @@ test "column lineage rejects unsupported non-ASCII identifiers" {
     Err(message) => assert_true(message.contains("unsupported SQL character"))
   }
 }
+
+///|
+test "self-loop traversal terminates and both directions include its job" {
+  let graph = @moonlineage.LineageGraph::new()
+  let dataset = @moonlineage.DatasetId::new("test", "loop")
+  let job = @moonlineage.JobId::new("test", "loop_job")
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-14T23:00:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "83333333-3333-4333-8333-333333333333",
+    job,
+    [@moonlineage.DatasetRef::new(dataset)],
+    [@moonlineage.DatasetRef::new(dataset)],
+  )
+  ignore(graph.ingest([event]))
+  assert_eq(graph.downstream_datasets(dataset), [])
+  assert_eq(graph.upstream_datasets(dataset), [])
+  assert_eq(graph.impacted_jobs(dataset), [job])
+  assert_eq(graph.upstream_jobs(dataset), [job])
+}
+
+///|
+test "direct graph queries deduplicate datasets and retain job insertion order" {
+  let graph = @moonlineage.LineageGraph::new()
+  let input = @moonlineage.DatasetId::new("test", "input")
+  let output = @moonlineage.DatasetId::new("test", "output")
+  let first = @moonlineage.LineageEvent::new(
+    "2026-12-14T23:00:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "84444444-4444-4444-8444-444444444444",
+    @moonlineage.JobId::new("test", "first"),
+    [@moonlineage.DatasetRef::new(input)],
+    [@moonlineage.DatasetRef::new(output)],
+  )
+  let second = @moonlineage.LineageEvent::new(
+    "2026-12-14T23:01:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "85555555-5555-4555-8555-555555555555",
+    @moonlineage.JobId::new("test", "second"),
+    [@moonlineage.DatasetRef::new(input)],
+    [@moonlineage.DatasetRef::new(output)],
+  )
+  ignore(graph.ingest([first, second]))
+  assert_eq(graph.direct_downstream_datasets(input), [output])
+  assert_eq(graph.impacted_jobs(input), [
+    @moonlineage.JobId::new("test", "first"),
+    @moonlineage.JobId::new("test", "second"),
+  ])
+}
+
+///|
+test "schema diff ignores field reordering" {
+  let before = [
+    @moonlineage.SchemaField::new("id", "LONG", false),
+    @moonlineage.SchemaField::new("amount", "DECIMAL", false),
+  ]
+  let after = [
+    @moonlineage.SchemaField::new("amount", "DECIMAL", false),
+    @moonlineage.SchemaField::new("id", "LONG", false),
+  ]
+  assert_eq(@moonlineage.diff_schema(before, after).length(), 0)
+}
+
+///|
+test "schema compatibility classifies an added non-null field as compatible" {
+  let report = @moonlineage.schema_compatibility_report(
+    [@moonlineage.SchemaField::new("id", "LONG", false)],
+    [
+      @moonlineage.SchemaField::new("id", "LONG", false),
+      @moonlineage.SchemaField::new("currency", "STRING", false),
+    ],
+  )
+  assert_eq(report.severity, @moonlineage.Compatible)
+  assert_eq(report.changes, [@moonlineage.Added("currency", "STRING")])
+}
+
+///|
+test "run status for an unknown run identity is absent" {
+  let graph = @moonlineage.LineageGraph::new()
+  assert_eq(
+    graph.run_status(
+      "86666666-6666-4666-8666-666666666666",
+      @moonlineage.JobId::new("test", "missing"),
+    ),
+    None,
+  )
+}
+
+///|
+test "snapshot retains one accepted copy of a duplicate event" {
+  let graph = @moonlineage.LineageGraph::new()
+  let event = sample_event()
+  assert_eq(graph.ingest([event, event]), 1)
+  let snapshot = graph.snapshot_json_text()
+  let replayed = match @moonlineage.replay_snapshot_json_text(snapshot) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(replayed.loaded_event_count(), 1)
+  assert_eq(replayed.event_count(), 1)
+}
+
+///|
+test "DatasetEvent with schema facet round trips losslessly" {
+  let source =
+    #|{"eventTime":"2026-12-14T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG","nullable":false}]}}}}
+  let event = match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(
+    @json.parse(@moonlineage.encode_openlineage_event_text(event)),
+    @json.parse(source),
+  )
+}
+
+///|
+test "JobEvent preserves explicitly empty input and output arrays" {
+  let source =
+    #|{"eventTime":"2026-12-14T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"jobs","name":"empty"},"inputs":[],"outputs":[]}
+  let event = match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(
+    @json.parse(@moonlineage.encode_openlineage_event_text(event)),
+    @json.parse(source),
+  )
+}
+
+///|
+test "declared JobEvent cannot silently decode as DatasetEvent" {
+  let source =
+    #|{"eventTime":"2026-12-14T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","dataset":{"namespace":"s3","name":"bad"}}
+  match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(_) => fail("expected declared JobEvent without job to fail")
+    Err(message) => assert_true(message.contains("$.job"))
+  }
+}
+
+///|
+test "declared DatasetEvent cannot silently decode as JobEvent" {
+  let source =
+    #|{"eventTime":"2026-12-14T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","job":{"namespace":"s3","name":"bad"}}
+  match @moonlineage.decode_openlineage_event_text(source) {
+    Ok(_) => fail("expected declared DatasetEvent without dataset to fail")
+    Err(message) => assert_true(message.contains("$.dataset"))
+  }
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1
+
+- Add ten more core regression tests for self-loops, deterministic
+  deduplication, schema reordering/additive policy, unknown runs, duplicate
+  snapshot events, schema-bearing DatasetEvents, empty JobEvent arrays, and
+  schemaURL family isolation. The core suite now has 60 tests.
+
 ## 0.11.0
 
 - Add ten core regression tests covering absent nullability, static event
