@@ -168,10 +168,18 @@ fn decode_schema_fields(
     Ok(value) => value
     Err(message) => return Err(message)
   }
+  decode_schema_field_values(fields_json, "\{path}.fields")
+}
+
+///|
+fn decode_schema_field_values(
+  fields_json : Array[Json],
+  path : String,
+) -> Result[Array[SchemaField], String] {
   let fields : Array[SchemaField] = []
   let mut index = 0
   while index < fields_json.length() {
-    let field_path = "\{path}.fields[\{index}]"
+    let field_path = "\{path}[\{index}]"
     let field = match expect_object(fields_json[index], field_path) {
       Ok(value) => value
       Err(message) => return Err(message)
@@ -196,7 +204,16 @@ fn decode_schema_fields(
       Some(False) => Some(false)
       Some(_) => return Err("\{field_path}.nullable: expected boolean")
     }
-    fields.push(SchemaField::from_openlineage(field_name, data_type, nullable))
+    let children = match field.get("fields") {
+      None => []
+      Some(Array(values)) =>
+        match decode_schema_field_values(values, "\{field_path}.fields") {
+          Ok(value) => value
+          Err(message) => return Err(message)
+        }
+      Some(_) => return Err("\{field_path}.fields: expected array")
+    }
+    fields.push({ name: field_name, data_type, nullable, children, })
     index += 1
   }
   Ok(fields)

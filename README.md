@@ -66,7 +66,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.11.1
+moon add 404-32/moonlineage@0.12.0
 ```
 
 Build from source:

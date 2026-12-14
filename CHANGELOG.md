@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- Decode nested SchemaDatasetFacet fields into recursive `SchemaField`
+  children while preserving their original metadata on round trips.
+- Compare nested fields recursively with dotted paths such as
+  `address.geo.lng`, reporting nested additions, removals, and type changes.
+- Add nested compatibility regression tests; the core suite now has 62 tests.
+
 ## 0.11.1
 
 - Add ten more core regression tests for self-loops, deterministic
