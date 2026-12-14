@@ -53,7 +53,8 @@ The current foundation includes:
 - Machine-readable schema compatibility reports for field additions, removals,
   type changes, and nullability changes.
 - Bounded SQL column lineage for direct projections, aliases, `UNION ALL`, and
-  one `INNER JOIN`, with explicit rejection of unsupported constructs.
+  multiple equality-based `INNER JOIN`s, with explicit rejection of unsupported
+  constructs.
 - A runnable MoonFrame adapter that reads CSV, writes and reopens Parquet, and
   emits schema-aware START/COMPLETE OpenLineage events.
 - A CLI that validates NDJSON event files, reports impact, checks job status,
@@ -66,7 +67,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.12.0
+moon add 404-32/moonlineage@0.13.0
 ```
 
 Build from source:

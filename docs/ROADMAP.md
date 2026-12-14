@@ -81,8 +81,9 @@ Support a documented SQL subset covering direct projections, aliases,
 explicitly instead of returning partial or fabricated lineage.
 
 The parser supports direct column references, output aliases, table aliases via
-`AS`, one equality-based `INNER JOIN`, and `UNION ALL` branches with matching
-output names and positions. CTEs, subqueries, functions, window expressions,
+`AS`, multiple equality-based `INNER JOIN`s with `AND`-joined conditions, and
+`UNION ALL` branches with matching output names and positions. CTEs, subqueries,
+functions, window expressions,
 star projection, outer joins, and additional clauses fail with actionable
 errors. The CLI and library return no partial report on failure.
 

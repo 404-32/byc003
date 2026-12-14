@@ -1210,3 +1210,34 @@ test "schema compatibility reports nested field removal" {
   assert_eq(report.changes, [@moonlineage.Removed("payload.legacy", "STRING")])
   assert_eq(report.compatible(), false)
 }
+
+///|
+test "column lineage resolves multiple inner joins and AND conditions" {
+  let sql =
+    #|SELECT o.id AS order_id, c.name AS customer, p.sku AS sku FROM orders AS o INNER JOIN customers AS c ON o.customer_id = c.id AND o.region_id = c.region_id INNER JOIN products AS p ON o.product_id = p.id
+  let report = parse_column_report(sql)
+  assert_eq(report.source_tables, ["orders", "customers", "products"])
+  assert_eq(report.outputs.length(), 3)
+  assert_eq(report.outputs[0].output, "order_id")
+  assert_eq(report.outputs[0].inputs, [
+    @moonlineage.ColumnSource::new("orders", "id"),
+  ])
+  assert_eq(report.outputs[1].output, "customer")
+  assert_eq(report.outputs[1].inputs, [
+    @moonlineage.ColumnSource::new("customers", "name"),
+  ])
+  assert_eq(report.outputs[2].output, "sku")
+  assert_eq(report.outputs[2].inputs, [
+    @moonlineage.ColumnSource::new("products", "sku"),
+  ])
+}
+
+///|
+test "column lineage rejects duplicate aliases across multiple joins" {
+  let sql =
+    #|SELECT x.id FROM orders AS x INNER JOIN customers AS c ON x.customer_id = c.id INNER JOIN products AS x ON x.id = c.id
+  match @moonlineage.parse_column_lineage_sql(sql) {
+    Ok(_) => fail("expected duplicate alias on second join to fail")
+    Err(message) => assert_true(message.contains("duplicate source alias"))
+  }
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0
+
+- Extend bounded SQL lineage to multiple `INNER JOIN`s and `AND`-joined
+  equality conditions, while still rejecting unknown aliases and unsupported
+  join syntax.
+- Add core and independent CLI scenarios for three-table joins and duplicate
+  aliases across joins; the core suite now has 64 tests.
+
 ## 0.12.0
 
 - Decode nested SchemaDatasetFacet fields into recursive `SchemaField`
