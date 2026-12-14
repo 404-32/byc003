@@ -307,6 +307,7 @@ pub struct SchemaField {
   name : String
   data_type : String
   nullable : Bool?
+  children : Array[SchemaField]
 }
 pub fn SchemaField::from_openlineage(String, String, Bool?) -> Self
 pub fn SchemaField::new(String, String, Bool) -> Self

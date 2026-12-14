@@ -1168,3 +1168,45 @@ test "declared DatasetEvent cannot silently decode as JobEvent" {
     Err(message) => assert_true(message.contains("$.dataset"))
   }
 }
+
+///|
+test "schema compatibility reports nested additions and type changes" {
+  let before_source =
+    #|{"fields":[{"name":"address","type":"STRUCT","nullable":false,"fields":[{"name":"zip","type":"STRING","nullable":false},{"name":"geo","type":"STRUCT","fields":[{"name":"lat","type":"DECIMAL"}]}]}]}
+  let after_source =
+    #|{"fields":[{"name":"address","type":"STRUCT","nullable":false,"fields":[{"name":"zip","type":"LONG","nullable":false},{"name":"geo","type":"STRUCT","fields":[{"name":"lat","type":"DECIMAL"},{"name":"lng","type":"DECIMAL"}]},{"name":"country","type":"STRING"}]}]}
+  let before = match @moonlineage.decode_schema_text(before_source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  let after = match @moonlineage.decode_schema_text(after_source) {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  let report = @moonlineage.schema_compatibility_report(before, after)
+  assert_eq(report.severity, @moonlineage.Breaking)
+  assert_eq(report.changes, [
+    @moonlineage.TypeChanged("address.zip", "STRING", "LONG"),
+    @moonlineage.Added("address.geo.lng", "DECIMAL"),
+    @moonlineage.Added("address.country", "STRING"),
+  ])
+}
+
+///|
+test "schema compatibility reports nested field removal" {
+  let before_source =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"id","type":"LONG"},{"name":"legacy","type":"STRING"}]}]}
+  let after_source =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"id","type":"LONG"}]}]}
+  let before = @moonlineage.decode_schema_text(before_source).unwrap()
+  let after = @moonlineage.decode_schema_text(after_source).unwrap()
+  let report = @moonlineage.schema_compatibility_report(before, after)
+  assert_eq(report.changes, [@moonlineage.Removed("payload.legacy", "STRING")])
+  assert_eq(report.compatible(), false)
+}

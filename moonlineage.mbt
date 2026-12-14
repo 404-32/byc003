@@ -88,6 +88,7 @@ pub struct SchemaField {
   name : String
   data_type : String
   nullable : Bool?
+  children : Array[SchemaField]
 }
 
 ///|
@@ -96,7 +97,7 @@ pub fn SchemaField::new(
   data_type : String,
   nullable : Bool,
 ) -> SchemaField {
-  { name, data_type, nullable: Some(nullable), }
+  { name, data_type, nullable: Some(nullable), children: [], }
 }
 
 ///|
@@ -105,7 +106,7 @@ pub fn SchemaField::from_openlineage(
   data_type : String,
   nullable : Bool?,
 ) -> SchemaField {
-  { name, data_type, nullable, }
+  { name, data_type, nullable, children: [], }
 }
 
 ///|
@@ -830,34 +831,57 @@ pub fn diff_schema(
   after : Array[SchemaField],
 ) -> Array[SchemaChange] {
   let changes = []
+  diff_schema_fields(before, after, "", changes)
+  changes
+}
+
+///|
+fn diff_schema_fields(
+  before : Array[SchemaField],
+  after : Array[SchemaField],
+  prefix : String,
+  changes : Array[SchemaChange],
+) -> Unit {
   for old_field in before {
+    let path = if prefix.is_empty() {
+      old_field.name
+    } else {
+      "\{prefix}.\{old_field.name}"
+    }
     let mut found = false
     for new_field in after {
       if old_field.name == new_field.name {
         found = true
         if old_field.data_type != new_field.data_type {
           changes.push(
-            TypeChanged(
-              old_field.name,
-              old_field.data_type,
-              new_field.data_type,
-            ),
+            TypeChanged(path, old_field.data_type, new_field.data_type),
           )
         }
         match (old_field.nullable, new_field.nullable) {
           (Some(before), Some(after)) =>
             if before != after {
-              changes.push(NullabilityChanged(old_field.name, before, after))
+              changes.push(NullabilityChanged(path, before, after))
             }
           _ => ()
         }
+        diff_schema_fields(
+          old_field.children,
+          new_field.children,
+          path,
+          changes,
+        )
       }
     }
     if !found {
-      changes.push(Removed(old_field.name, old_field.data_type))
+      changes.push(Removed(path, old_field.data_type))
     }
   }
   for new_field in after {
+    let path = if prefix.is_empty() {
+      new_field.name
+    } else {
+      "\{prefix}.\{new_field.name}"
+    }
     let mut found = false
     for old_field in before {
       if old_field.name == new_field.name {
@@ -865,8 +889,7 @@ pub fn diff_schema(
       }
     }
     if !found {
-      changes.push(Added(new_field.name, new_field.data_type))
+      changes.push(Added(path, new_field.data_type))
     }
   }
-  changes
 }

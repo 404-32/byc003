@@ -44,6 +44,8 @@ moon run cmd/main -- schema-check \
 
 Nullability is compared only when both snapshots explicitly provide it. The
 policy does not invent a default when OpenLineage omits the optional value.
+Nested struct fields are compared recursively and reported with dotted paths
+such as `address.geo.lng`.
 
 ## Output and exit codes
 
@@ -90,7 +92,6 @@ evidence or transform the stable schema into their own reporting format.
 
 - Field additions are treated as compatible at the schema-contract level.
   Consumer-specific required-write behavior remains the caller's responsibility.
-- Nested field compatibility is not yet recursive.
 - Ordinal position and field description changes are preserved by event
   round-trips but do not change compatibility severity.
 - This policy is not a replacement for data-contract tests that inspect actual
