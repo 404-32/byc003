@@ -30,7 +30,8 @@ The output schema is `moonlineage.column-lineage.v1`:
 - `SELECT` with one or more direct column references.
 - Output aliases written with `AS`.
 - One source table with optional `AS` table alias.
-- Exactly one equality-based `INNER JOIN`.
+- One or more equality-based `INNER JOIN`s.
+- Each `ON` may contain multiple equalities joined by `AND`.
 - Qualified and unqualified columns when they resolve without ambiguity.
 - `UNION ALL` branches with the same output names in the same order.
 - One optional trailing semicolon.
@@ -53,7 +54,7 @@ The parser returns an error and the CLI exits with status `2` for:
 - `SELECT *`;
 - `LEFT`, `RIGHT`, or `FULL` joins;
 - `WHERE`, `GROUP BY`, `ORDER BY`, `HAVING`, and `LIMIT`;
-- multiple joins;
+- non-equality or non-`AND` join conditions;
 - unknown or ambiguous source aliases;
 - duplicate output names;
 - `UNION` without `ALL`;

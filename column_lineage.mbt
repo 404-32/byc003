@@ -318,7 +318,7 @@ fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
     Err(message) => return Err(message)
   }
   sources.push(first_source)
-  if self.consume_word("inner") {
+  while self.consume_word("inner") {
     if !self.consume_word("join") {
       return Err("expected JOIN after INNER")
     }
@@ -335,37 +335,55 @@ fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
     if !self.consume_word("on") {
       return Err("expected ON after INNER JOIN source")
     }
-    let left_table = match self.take_word("left join column qualifier") {
-      Ok(value) => value
-      Err(message) => return Err(message)
-    }
-    if !self.consume_token(Dot) {
-      return Err("expected '.' in left join column")
-    }
-    match self.take_word("left join column name") {
+    match self.parse_join_condition(sources) {
       Ok(_) => ()
       Err(message) => return Err(message)
     }
-    if !self.consume_token(Equal) {
-      return Err("unsupported JOIN condition: expected a single equality")
-    }
-    let right_table = match self.take_word("right join column qualifier") {
-      Ok(value) => value
-      Err(message) => return Err(message)
-    }
-    if !self.consume_token(Dot) {
-      return Err("expected '.' in right join column")
-    }
-    match self.take_word("right join column name") {
-      Ok(_) => ()
-      Err(message) => return Err(message)
-    }
-    if !source_alias_exists(sources, left_table) ||
-      !source_alias_exists(sources, right_table) {
-      return Err("JOIN condition references an unknown source alias")
+    while self.consume_word("and") {
+      match self.parse_join_condition(sources) {
+        Ok(_) => ()
+        Err(message) => return Err(message)
+      }
     }
   }
   Ok({ sources, projections, })
+}
+
+///|
+fn SqlParser::parse_join_condition(
+  self : SqlParser,
+  sources : Array[SourceTable],
+) -> Result[Unit, String] {
+  let left_table = match self.take_word("left join column qualifier") {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  if !self.consume_token(Dot) {
+    return Err("expected '.' in left join column")
+  }
+  match self.take_word("left join column name") {
+    Ok(_) => ()
+    Err(message) => return Err(message)
+  }
+  if !self.consume_token(Equal) {
+    return Err("unsupported JOIN condition: expected equality")
+  }
+  let right_table = match self.take_word("right join column qualifier") {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  if !self.consume_token(Dot) {
+    return Err("expected '.' in right join column")
+  }
+  match self.take_word("right join column name") {
+    Ok(_) => ()
+    Err(message) => return Err(message)
+  }
+  if !source_alias_exists(sources, left_table) ||
+    !source_alias_exists(sources, right_table) {
+    return Err("JOIN condition references an unknown source alias")
+  }
+  Ok(())
 }
 
 ///|

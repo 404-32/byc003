@@ -70,6 +70,33 @@ CASES = [
             ],
         },
     ),
+    (
+        "multi-join",
+        (
+            "SELECT o.id AS order_id, c.name AS customer, p.sku AS sku "
+            "FROM orders AS o "
+            "INNER JOIN customers AS c "
+            "  ON o.customer_id = c.id AND o.region_id = c.region_id "
+            "INNER JOIN products AS p ON o.product_id = p.id"
+        ),
+        {
+            "source_tables": ["orders", "customers", "products"],
+            "outputs": [
+                {
+                    "output": "order_id",
+                    "inputs": [{"table": "orders", "column": "id"}],
+                },
+                {
+                    "output": "customer",
+                    "inputs": [{"table": "customers", "column": "name"}],
+                },
+                {
+                    "output": "sku",
+                    "inputs": [{"table": "products", "column": "sku"}],
+                },
+            ],
+        },
+    ),
 ]
 
 REJECTED = [
