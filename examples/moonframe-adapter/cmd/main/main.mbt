@@ -25,10 +25,48 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
 ///|
 async fn main {
   let args = @env.args()
-  if args.length() != 4 {
+  if args.length() != 4 && args.length() != 7 {
     eprintln(
-      "usage: moon run cmd/main -- <input.csv> <output.parquet> <events.ndjson>",
+      "usage: moon run cmd/main -- <input.csv> <output.parquet> <events.ndjson> [run-id start-time complete-time]",
     )
+    @env.exit(2)
+  }
+  if args[1] == args[2] || args[1] == args[3] || args[2] == args[3] {
+    eprintln(
+      "adapter failed: input, Parquet output, and event output paths must be distinct",
+    )
+    @env.exit(2)
+  }
+  let run_id = if args.length() == 7 {
+    args[4]
+  } else {
+    "11111111-2222-4333-8444-555555555555"
+  }
+  let start_time = if args.length() == 7 {
+    args[5]
+  } else {
+    "2026-12-13T22:55:00Z"
+  }
+  let complete_time = if args.length() == 7 {
+    args[6]
+  } else {
+    "2026-12-13T22:56:00Z"
+  }
+  match @adapter.validate_run_metadata(run_id, start_time, complete_time) {
+    Ok(_) => ()
+    Err(message) => {
+      eprintln("adapter failed: \{message}")
+      @env.exit(2)
+    }
+  }
+  let input_kind = @fs.kind(args[1]) catch {
+    error => {
+      eprintln("adapter failed: cannot inspect input: \{error}")
+      @env.exit(2)
+    }
+  }
+  if input_kind != @fs.FileKind::Regular {
+    eprintln("adapter failed: input must be a regular file")
     @env.exit(2)
   }
   let input_size = @fs.file_size(args[1]) catch {
@@ -47,9 +85,9 @@ async fn main {
     @adapter.run_dataframe_adapter(
       args[1],
       args[2],
-      "11111111-2222-4333-8444-555555555555",
-      "2026-12-13T22:55:00Z",
-      "2026-12-13T22:56:00Z",
+      run_id,
+      start_time,
+      complete_time,
     ) {
     Ok(value) => value
     Err(message) => {

@@ -478,7 +478,7 @@ pub fn parse_column_lineage_sql(
     match parser.peek() {
       Some(Word(value)) =>
         return Err(
-          "unsupported SQL construct or clause: '\{value}'; supported grammar is SELECT, FROM, one INNER JOIN, and UNION ALL",
+          "unsupported SQL construct or clause: '\{value}'; supported grammar is SELECT, FROM, INNER JOINs, and UNION ALL",
         )
       _ => return Err("unexpected token after SQL query")
     }

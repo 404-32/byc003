@@ -91,6 +91,12 @@ pub fn decode_schema_text(
           Ok(value) => value
           Err(message) => return Err(message)
         }
+        if dataset.facets.get("schema") is Some(Object(schema_facet)) &&
+          schema_facet.get("_deleted") is Some(True) {
+          return Err(
+            "$.facets.schema: deleted schema facet has no active schema",
+          )
+        }
         return Ok(dataset.schema)
       }
       if object.contains("fields") {
@@ -106,7 +112,12 @@ pub fn decode_schema_text(
         Some(_) => return Err("$.facets.schema: expected object")
         None => return Err("$.facets.schema: missing required field")
       }
-      decode_schema_fields(schema, "$.facets.schema")
+      match schema.get("_deleted") {
+        None | Some(False) => decode_schema_fields(schema, "$.facets.schema")
+        Some(True) =>
+          Err("$.facets.schema: deleted schema facet has no active schema")
+        Some(_) => Err("$.facets.schema._deleted: expected boolean")
+      }
     }
     Array(values) => {
       let container = Map([])

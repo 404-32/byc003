@@ -547,7 +547,11 @@ pub fn LineageGraph::apply_job_event(
   self : LineageGraph,
   event : JobEvent,
 ) -> Unit {
-  self.source_events.push(Job(event))
+  let source_event = Job(event)
+  if self.source_events.contains(source_event) {
+    return
+  }
+  self.source_events.push(source_event)
   self.loaded_event_count += 1
   let job_index = find_job(self, event.job)
   if job_index >= 0 {
@@ -586,7 +590,11 @@ pub fn LineageGraph::apply_dataset_event(
   self : LineageGraph,
   event : DatasetEvent,
 ) -> Unit {
-  self.source_events.push(Dataset(event))
+  let source_event = Dataset(event)
+  if self.source_events.contains(source_event) {
+    return
+  }
+  self.source_events.push(source_event)
   self.loaded_event_count += 1
   add_unique_dataset(self.datasets, event.dataset.id)
 }
@@ -643,7 +651,19 @@ pub fn LineageGraph::job_status(self : LineageGraph, job : JobId) -> JobStatus? 
     }
   }
   match current {
-    None => None
+    None =>
+      if find_job(self, job) >= 0 {
+        Some({
+          job,
+          current_run_id: None,
+          latest_event_time: None,
+          latest_event_type: None,
+          lifecycle_state: Unknown,
+          active_runs: 0,
+        })
+      } else {
+        None
+      }
     Some(run) =>
       Some({
         job,
@@ -684,7 +704,7 @@ pub fn LineageGraph::loaded_event_count(self : LineageGraph) -> Int32 {
 pub fn LineageGraph::source_events(
   self : LineageGraph,
 ) -> Array[OpenLineageEvent] {
-  self.source_events
+  self.source_events.copy()
 }
 
 ///|

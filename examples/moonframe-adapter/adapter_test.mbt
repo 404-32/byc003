@@ -63,3 +63,23 @@ async test "missing projected column fails without emitting lineage" {
     Err(message) => assert_true(message.contains("customer_id"))
   }
 }
+
+///|
+async test "invalid run metadata fails before reading the CSV" {
+  @fs.mkdir("_build/moonframe_adapter", recursive=true, allow_existing=true)
+  let output = "_build/moonframe_adapter/invalid-metadata.parquet"
+  @fs.remove(output, allow_missing=true) catch {
+    _ => ()
+  }
+  let result = @adapter.run_dataframe_adapter(
+    "_build/moonframe_adapter/does-not-exist.csv", output, "not-a-uuid", "2026-12-15T02:00:00Z",
+    "2026-12-15T03:00:00Z",
+  )
+  match result {
+    Ok(_) => fail("expected invalid run metadata to fail")
+    Err(message) => assert_true(message.contains("runId"))
+  }
+  @fs.remove(output, allow_missing=true) catch {
+    _ => ()
+  }
+}

@@ -27,6 +27,51 @@ fn dataframe_schema(
 }
 
 ///|
+/// Validate run identity and timestamps before the adapter reads or writes data.
+pub fn validate_run_metadata(
+  run_id : String,
+  start_time : String,
+  complete_time : String,
+) -> Result[Unit, String] {
+  let job = @moonlineage.JobId::new("moonframe", "csv_to_parquet")
+  let producer = "https://github.com/404-32/byc003"
+  let events = [
+    @moonlineage.LineageEvent::new(
+      start_time,
+      producer,
+      @moonlineage.Start,
+      run_id,
+      job,
+      [],
+      [],
+    ),
+    @moonlineage.LineageEvent::new(
+      complete_time,
+      producer,
+      @moonlineage.Complete,
+      run_id,
+      job,
+      [],
+      [],
+    ),
+  ]
+  for event in events {
+    match
+      @moonlineage.decode_run_event_text(
+        @moonlineage.encode_run_event_text(event),
+      ) {
+      Ok(_) => ()
+      Err(message) => return Err("invalid run metadata: \{message}")
+    }
+  }
+  if @moonlineage.parse_event_time(start_time) >
+    @moonlineage.parse_event_time(complete_time) {
+    return Err("invalid run metadata: complete time precedes start time")
+  }
+  Ok(())
+}
+
+///|
 fn run_inner(
   input_path : String,
   output_path : String,
@@ -92,6 +137,10 @@ pub fn run_dataframe_adapter(
   start_time : String,
   complete_time : String,
 ) -> Result[AdapterResult, String] {
+  match validate_run_metadata(run_id, start_time, complete_time) {
+    Ok(_) => ()
+    Err(message) => return Err(message)
+  }
   Ok(
     run_inner(input_path, output_path, run_id, start_time, complete_time) catch {
       error => return Err(error.to_string())

@@ -33,3 +33,10 @@ The CLI exposes this through:
 ```bash
 moon run cmd/main -- status examples/orders.ndjson orders clean
 ```
+
+## Static job definitions
+
+A `JobEvent` can define a job and its static inputs/outputs without creating a
+run. For such a known job, status reports lifecycle `unknown`, zero active
+runs, and no current run. Status returns `None` only when the job identity is
+absent from the graph; MoonLineage never invents a run from static metadata.
