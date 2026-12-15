@@ -8,7 +8,41 @@ const MAX_EVENT_LINE_BYTES : Int32 = 1_048_576
 const MAX_INPUT_EVENTS : Int32 = 10_000
 
 ///|
+/// Counts UTF-8 bytes without allocating an encoded copy of the input line.
+/// String::length reports UTF-16 code units, which undercounts non-ASCII text.
+fn utf8_byte_length(text : StringView) -> Int64 {
+  let units = text.code_units()
+  let mut bytes = 0L
+  let mut index = 0
+  while index < units.length() {
+    let unit = units[index].to_int()
+    if unit <= 127 {
+      bytes += 1L
+    } else if unit <= 2047 {
+      bytes += 2L
+    } else if unit >= 55296 &&
+      unit <= 56319 &&
+      index + 1 < units.length() &&
+      units[index + 1].to_int() >= 56320 &&
+      units[index + 1].to_int() <= 57343 {
+      bytes += 4L
+      index += 1
+    } else {
+      bytes += 3L
+    }
+    index += 1
+  }
+  bytes
+}
+
+///|
 async fn read_bounded_text(path : String) -> String {
+  let kind = @fs.kind(path) catch {
+    error => raise Failure::Failure("cannot inspect \{path}: \{error}")
+  }
+  if kind != @fs.FileKind::Regular {
+    raise Failure::Failure("\{path}: expected a regular file")
+  }
   let size = @fs.file_size(path) catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
@@ -17,7 +51,9 @@ async fn read_bounded_text(path : String) -> String {
       "\{path}: input exceeds the 67108864-byte limit (actual: \{size} bytes)",
     )
   }
-  @fs.read_text(path)
+  @fs.read_text(path) catch {
+    error => raise Failure::Failure("cannot read \{path}: \{error}")
+  }
 }
 
 ///|
@@ -42,13 +78,48 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
 }
 
 ///|
+/// Escape control characters so untrusted lineage names cannot inject terminal
+/// escapes or forge additional human-readable report lines.
+fn cli_label(value : String) -> String {
+  let mut needs_escape = false
+  for char in value {
+    let code = char.to_int()
+    if code < 32 || code == 127 {
+      needs_escape = true
+      break
+    }
+  }
+  if !needs_escape {
+    return value
+  }
+  let output = StringBuilder()
+  for char in value {
+    let code = char.to_int()
+    if code < 32 || code == 127 {
+      output.write("\\u{")
+      let mut shift = 12
+      while shift >= 0 {
+        let nibble = (code >> shift) & 15
+        let unit = if nibble < 10 { 48 + nibble } else { 87 + nibble }
+        output.write_char(unit.unsafe_to_char())
+        shift -= 4
+      }
+      output.write_char('}')
+    } else {
+      output.write_char(char)
+    }
+  }
+  output.to_string()
+}
+
+///|
 fn print_dataset_list(
   title : String,
   values : Array[@moonlineage.DatasetId],
 ) -> Unit {
   println("\{title}: \{values.length()}")
   for value in values {
-    println("  - \{value.qualified_name()}")
+    println("  - \{cli_label(value.qualified_name())}")
   }
 }
 
@@ -56,7 +127,7 @@ fn print_dataset_list(
 fn print_job_list(title : String, values : Array[@moonlineage.JobId]) -> Unit {
   println("\{title}: \{values.length()}")
   for value in values {
-    println("  - \{value.qualified_name()}")
+    println("  - \{cli_label(value.qualified_name())}")
   }
 }
 
@@ -119,22 +190,20 @@ fn usage() -> Unit {
   println("  moon run cmd/main -- schema-check <before.json> <after.json>")
   println("  moon run cmd/main -- column-lineage <query.sql>")
   println("")
-  println("Input is one OpenLineage RunEvent JSON object per line.")
+  println(
+    "Input is one OpenLineage RunEvent, DatasetEvent, or JobEvent JSON object per line.",
+  )
 }
 
 ///|
 async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
   let text = read_bounded_text(path)
-  match @moonlineage.decode_openlineage_event_text(text) {
-    Ok(event) => {
-      if text.length() > MAX_EVENT_LINE_BYTES {
-        raise Failure::Failure(
-          "\{path}: OpenLineage event exceeds the 1048576-byte line limit",
-        )
-      }
-      return [event]
+  let text_bytes = utf8_byte_length(text)
+  if text_bytes <= MAX_EVENT_LINE_BYTES.to_int64() {
+    match @moonlineage.decode_openlineage_event_text(text) {
+      Ok(event) => return [event]
+      Err(_) => ()
     }
-    Err(_) => ()
   }
   let events = []
   let mut line_number = 0
@@ -143,7 +212,7 @@ async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
     line_number += 1
     let line = part.trim()
     if !line.is_empty() {
-      if line.length() > MAX_EVENT_LINE_BYTES {
+      if utf8_byte_length(line) > MAX_EVENT_LINE_BYTES.to_int64() {
         raise Failure::Failure(
           "line \{line_number}: exceeds the 1048576-byte line limit",
         )
@@ -190,7 +259,24 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
 ///|
 async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
   let text = read_bounded_text(path)
-  match @moonlineage.replay_snapshot_json_text(text) {
+  let value = @json.parse(text, reject_duplicate_keys=true) catch {
+    error =>
+      raise Failure::Failure("invalid snapshot JSON: \{error.to_string()}")
+  }
+  match value {
+    Object(object) =>
+      match object.get("events") {
+        Some(Array(events)) =>
+          if events.length() > MAX_INPUT_EVENTS {
+            raise Failure::Failure(
+              "$.events: snapshot exceeds the 10000-event limit",
+            )
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+  match @moonlineage.replay_snapshot_json(value) {
     Ok(graph) => graph
     Err(message) => raise Failure::Failure(message)
   }
@@ -316,11 +402,11 @@ async fn main {
         let job = @moonlineage.JobId::new(args[3], args[4])
         match graph.job_status(job) {
           None => {
-            eprintln("job not found: \{job.qualified_name()}")
+            eprintln("job not found: \{cli_label(job.qualified_name())}")
             @env.exit(2)
           }
           Some(status) => {
-            println("Job: \{status.job.qualified_name()}")
+            println("Job: \{cli_label(status.job.qualified_name())}")
             println("Lifecycle: \{status.lifecycle_state.label()}")
             println("Active runs: \{status.active_runs}")
             match (status.current_run_id, status.latest_event_type) {
@@ -384,7 +470,7 @@ async fn main {
           (Some(before_dataset), Some(after_dataset)) =>
             if before_dataset != after_dataset {
               eprintln(
-                "schema datasets differ: \{before_dataset.qualified_name()} != \{after_dataset.qualified_name()}",
+                "schema datasets differ: \{cli_label(before_dataset.qualified_name())} != \{cli_label(after_dataset.qualified_name())}",
               )
               @env.exit(2)
             }

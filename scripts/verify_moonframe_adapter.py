@@ -112,6 +112,131 @@ def main() -> int:
 
         build_consumer_event(complete)
 
+        custom_parquet = root / "custom.parquet"
+        custom_events = root / "custom.ndjson"
+        custom_run_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        custom_start = "2026-12-15T10:00:00+08:00"
+        custom_complete = "2026-12-15T03:01:00Z"
+        run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(custom_parquet),
+                str(custom_events),
+                custom_run_id,
+                custom_start,
+                custom_complete,
+            ],
+            ADAPTER,
+        )
+        custom_objects = [
+            json.loads(line)
+            for line in custom_events.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if [event.get("run", {}).get("runId") for event in custom_objects] != [
+            custom_run_id,
+            custom_run_id,
+        ]:
+            raise AssertionError("adapter did not preserve explicit run metadata")
+        if [event.get("eventTime") for event in custom_objects] != [
+            custom_start,
+            custom_complete,
+        ]:
+            raise AssertionError("adapter did not preserve explicit event times")
+        for event in custom_objects:
+            validate_with_official_schema(event)
+
+        collision_path = root / "collision-output"
+        collision = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(collision_path),
+                str(collision_path),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if "must be distinct" not in collision.stderr:
+            raise AssertionError("path collision diagnostic is missing")
+        if collision_path.exists():
+            raise AssertionError("path collision must not overwrite an output")
+
+        invalid_parquet = root / "invalid-metadata.parquet"
+        invalid_events = root / "invalid-metadata.ndjson"
+        invalid_metadata = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(invalid_parquet),
+                str(invalid_events),
+                "not-a-uuid",
+                "2026-12-15T02:00:00Z",
+                "2026-12-15T03:00:00Z",
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if "runId" not in invalid_metadata.stderr:
+            raise AssertionError("invalid run metadata diagnostic is missing")
+        if invalid_parquet.exists() or invalid_events.exists():
+            raise AssertionError("invalid metadata must fail before writing outputs")
+
+        inverted_parquet = root / "inverted-time.parquet"
+        inverted_events = root / "inverted-time.ndjson"
+        inverted = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(inverted_parquet),
+                str(inverted_events),
+                "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                "2026-12-15T03:01:00Z",
+                "2026-12-15T03:00:00Z",
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if "precedes start time" not in inverted.stderr:
+            raise AssertionError("inverted time diagnostic is missing")
+        if inverted_parquet.exists() or inverted_events.exists():
+            raise AssertionError("inverted time range must fail before writing outputs")
+
+        directory_input = root / "directory-input"
+        directory_input.mkdir()
+        directory_parquet = root / "directory-input.parquet"
+        directory_events = root / "directory-input.ndjson"
+        directory = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(directory_input),
+                str(directory_parquet),
+                str(directory_events),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if "regular file" not in directory.stderr:
+            raise AssertionError("directory input diagnostic is missing")
+        if directory_parquet.exists() or directory_events.exists():
+            raise AssertionError("directory input must fail before creating outputs")
+
         bad_csv = root / "bad.csv"
         bad_csv.write_text(
             "order_id,amount\nA-1,10\n",

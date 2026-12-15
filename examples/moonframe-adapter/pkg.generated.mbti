@@ -10,6 +10,8 @@ pub const ADAPTER_SCHEMA : String = "moonlineage.moonframe-adapter.v1"
 
 pub fn run_dataframe_adapter(String, String, String, String, String) -> Result[AdapterResult, String]
 
+pub fn validate_run_metadata(String, String, String) -> Result[Unit, String]
+
 // Errors
 
 // Types and methods

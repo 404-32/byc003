@@ -23,12 +23,16 @@ MoonLineage currently supports the three OpenLineage core event families:
 - JobEvent static job metadata, inputs, outputs, and facets.
 - Required `eventTime`, `producer`, `schemaURL`, `run.runId`, `job.namespace`,
   and `job.name` fields.
-- RFC 3339 event timestamps and UUID run identifiers.
+- RFC 3339 event timestamps and canonical UUID run identifiers.
+- RFC 3986 ASCII URI syntax for `producer`, `_producer`, and `_schemaURL`
+  values, including well-formed percent escapes and scheme validation.
 - Run facets and Job facets.
 - Dataset facets, input facets, and output facets.
 - Required BaseFacet `_producer` and `_schemaURL` metadata.
 - SchemaDatasetFacet `1.2.0`, including optional field descriptions, ordinal
   positions, nested fields, and the MoonLineage nullability extension.
+- Boolean `_deleted` metadata on Job/Dataset facets; deleted schema facets stay
+  lossless in events but are not projected as active schema fields.
 - Unknown facet payloads and extension properties are retained.
 - Missing optional arrays and present-but-empty facet containers are
   distinguished and preserved.
@@ -67,4 +71,6 @@ properties, and a custom top-level extension.
 
 CI executes `scripts/verify_openlineage.py` after the MoonLineage round trip.
 The verifier fails on schema errors, consumer reconstruction errors, missing
-facet metadata, or any semantic JSON difference.
+facet metadata, or any semantic JSON difference. It also registers independent
+URI and RFC 3339 checks and includes negative controls, so missing optional
+`jsonschema` format plugins cannot silently turn validation into a no-op.

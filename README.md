@@ -19,9 +19,10 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
-The core suite has reached 80 meaningful tests on the default target, Wasm GC,
-and JS. Routine progress is still reported separately from maturity parity
-until scenario inventory and feature-free audits are complete.
+The core suite has 92 meaningful tests on the default target, Wasm GC, and JS.
+The formal scenario ledger contains 136 de-duplicated executable scenarios.
+Routine progress is still reported separately from maturity parity until
+feature-free audits and final cross-platform review are complete.
 
 Interoperability baseline:
 
@@ -37,7 +38,7 @@ The current foundation includes:
 - Dataset schema facet support, including nested field metadata.
 - Unknown extension properties are preserved instead of silently dropped.
 - All standard RunEvent states: START, RUNNING, COMPLETE, ABORT, FAIL, OTHER.
-- Idempotent event ingestion.
+- Idempotent ingestion for RunEvent, DatasetEvent, and JobEvent duplicates.
 - Repeated RUNNING/OTHER events are retained unless the complete payload is a
   duplicate.
 - Incremental job and dataset graph.
@@ -56,7 +57,14 @@ The current foundation includes:
   multiple equality-based `INNER JOIN`s, with explicit rejection of unsupported
   constructs.
 - A runnable MoonFrame adapter that reads CSV, writes and reopens Parquet, and
-  emits schema-aware START/COMPLETE OpenLineage events.
+  emits schema-aware START/COMPLETE OpenLineage events with optional explicit
+  run metadata.
+- Strict URI syntax checks for producers and facet metadata, byte-accurate
+  input line limits, and bounded snapshot replay.
+- Lossless `_deleted` facet handling without treating a deleted schema facet as
+  a set of active fields.
+- Accurate status for static JobEvent definitions: a known job with no run is
+  reported as `unknown` with zero active runs instead of "job not found".
 - A CLI that validates NDJSON event files, reports impact, checks job status,
   snapshots and replays graphs, and gates schema changes.
 
@@ -67,7 +75,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.14.1
+moon add 404-32/moonlineage@0.15.0
 ```
 
 Build from source:
@@ -112,6 +120,9 @@ moon run cmd/main -- \
   _build/orders.parquet \
   _build/orders.events.ndjson
 ```
+
+Append `[run-id start-time complete-time]` to record a real scheduler run
+identity and RFC 3339 timestamps instead of the reproducible defaults.
 
 Expected impact from the included example:
 
@@ -184,9 +195,9 @@ Optional output schema facets use the OpenLineage schema shape:
 
 ## Development roadmap
 
-The remaining contest work focuses on raising the core suite to 80 meaningful
-tests, expanding independent failure/consumer scenarios, and completing the
-feature-free audit rounds.
+Both numerical maturity thresholds are already exceeded. The remaining contest
+work is adversarial hardening, three consecutive feature-free audit rounds,
+and final Windows/Linux release evidence review.
 
 Independent graph oracles and a reproducible end-to-end benchmark now exist in
 CI and `scripts/`.
@@ -196,11 +207,15 @@ CI and `scripts/`.
 - Runtime graph state is in memory; versioned snapshot persistence and replay
   are available, but there is no incremental database store yet.
 - Graph query complexity grows with the number of known jobs and datasets.
-  Large-scale indexing and benchmarks are planned.
-- CLI input files are limited to 64 MiB and rejected before reading above that
-  limit. The entire accepted input currently resides in memory.
-- Individual event lines are limited to 1 MiB and NDJSON input is limited to
-  10,000 events; both limits are enforced before parsing the offending event.
+  Large-scale indexing is not implemented; the reproducible benchmark currently
+  covers up to 5,000 jobs on one host and is not a production SLA.
+- CLI inputs must be regular files and are limited to 64 MiB, checked before
+  reading. The entire accepted input currently resides in memory.
+- Individual event lines are limited to 1 MiB of UTF-8 data and NDJSON input is
+  limited to 10,000 events; both limits are enforced before parsing the
+  offending item. CLI snapshot replay enforces the same 10,000-event limit.
+- Producer and facet metadata accept ASCII RFC 3986 URIs, not arbitrary
+  colon-containing text or non-ASCII IRIs.
 - Schema compatibility operates on OpenLineage field metadata. It does not infer
   SQL semantics, default values, or downstream consumer-specific behavior.
 - Column lineage accepts only the documented direct-reference subset. CTEs,
@@ -208,6 +223,9 @@ CI and `scripts/`.
   fail explicitly instead of returning partial lineage.
 - The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
   MoonBit async filesystem APIs and targets wasm/native.
+- MoonFrame's Parquet writer targets the destination directly. The adapter's
+  lineage event file is atomically replaced, but the Parquet artifact is not
+  transactionally committed with the event file.
 
 ## Project documents
 

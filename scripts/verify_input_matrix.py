@@ -66,6 +66,25 @@ def cases() -> list[tuple[str, str, str]]:
         ("missing-producer", ("producer",), None, "producer"),
         ("blank-producer", ("producer",), "", "producer"),
         ("non-uri-producer", ("producer",), "not a uri", "producer"),
+        ("producer-missing-scheme", ("producer",), ":", "producer"),
+        (
+            "producer-leading-digit-scheme",
+            ("producer",),
+            "1https://example.com",
+            "producer",
+        ),
+        (
+            "producer-malformed-percent",
+            ("producer",),
+            "https://example.com/%ZZ",
+            "producer",
+        ),
+        (
+            "producer-newline",
+            ("producer",),
+            "https://example.com/\nnext",
+            "producer",
+        ),
         ("numeric-producer", ("producer",), 1, "producer"),
         ("missing-schema-url", ("schemaURL",), None, "schemaURL"),
         ("wrong-schema-url", ("schemaURL",), "https://example.com/schema", "schemaURL"),
@@ -94,6 +113,92 @@ def cases() -> list[tuple[str, str, str]]:
             {"documentation": {"_producer": "https://example.com/producer"}},
             "_schemaURL",
         ),
+        (
+            "schema-field-description-type",
+            ("outputs",),
+            [
+                {
+                    "namespace": "matrix",
+                    "name": "output",
+                    "facets": {
+                        "schema": {
+                            "_producer": "https://example.com/producer",
+                            "_schemaURL": (
+                                "https://openlineage.io/spec/facets/1-2-0/"
+                                "SchemaDatasetFacet.json#/$defs/"
+                                "SchemaDatasetFacet"
+                            ),
+                            "fields": [
+                                {
+                                    "name": "id",
+                                    "type": "LONG",
+                                    "description": 7,
+                                }
+                            ],
+                        }
+                    },
+                }
+            ],
+            "description",
+        ),
+        (
+            "schema-field-ordinal-type",
+            ("outputs",),
+            [
+                {
+                    "namespace": "matrix",
+                    "name": "output",
+                    "facets": {
+                        "schema": {
+                            "_producer": "https://example.com/producer",
+                            "_schemaURL": (
+                                "https://openlineage.io/spec/facets/1-2-0/"
+                                "SchemaDatasetFacet.json#/$defs/"
+                                "SchemaDatasetFacet"
+                            ),
+                            "fields": [
+                                {
+                                    "name": "id",
+                                    "type": "LONG",
+                                    "ordinal_position": 1.5,
+                                }
+                            ],
+                        }
+                    },
+                }
+            ],
+            "ordinal_position",
+        ),
+        (
+            "job-facet-deleted-type",
+            ("job", "facets"),
+            {
+                "custom": {
+                    "_producer": "https://example.com/producer",
+                    "_schemaURL": "https://example.com/facet",
+                    "_deleted": "yes",
+                }
+            },
+            "_deleted",
+        ),
+        (
+            "dataset-facet-deleted-type",
+            ("outputs",),
+            [
+                {
+                    "namespace": "matrix",
+                    "name": "output",
+                    "facets": {
+                        "custom": {
+                            "_producer": "https://example.com/producer",
+                            "_schemaURL": "https://example.com/facet",
+                            "_deleted": 1,
+                        }
+                    },
+                }
+            ],
+            "_deleted",
+        ),
     ]
     for name, path, value, diagnostic in mutations:
         if value is None:
@@ -110,9 +215,12 @@ def cases() -> list[tuple[str, str, str]]:
     return values
 
 
-def run_cli(moon: str, path: Path) -> subprocess.CompletedProcess[str]:
+def run_cli_args(
+    moon: str,
+    arguments: list[str],
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [moon, "run", "cmd/main", "--", "validate", str(path)],
+        [moon, "run", "cmd/main", "--", *arguments],
         cwd=ROOT,
         check=False,
         capture_output=True,
@@ -120,6 +228,10 @@ def run_cli(moon: str, path: Path) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
         errors="replace",
     )
+
+
+def run_cli(moon: str, path: Path) -> subprocess.CompletedProcess[str]:
+    return run_cli_args(moon, ["validate", str(path)])
 
 
 def main() -> int:
@@ -159,6 +271,52 @@ def main() -> int:
                 f"long event line was not rejected correctly: {result.stderr}"
             )
 
+        exact_event = copy.deepcopy(BASE)
+        exact_event["x-padding"] = ""
+        exact_overhead = len(
+            json.dumps(exact_event, separators=(",", ":")).encode("utf-8")
+        )
+        exact_event["x-padding"] = "a" * (1_048_576 - exact_overhead)
+        exact_payload = json.dumps(exact_event, separators=(",", ":")).encode(
+            "utf-8"
+        )
+        if len(exact_payload) != 1_048_576:
+            raise AssertionError(
+                f"exact boundary fixture has {len(exact_payload)} bytes"
+            )
+        exact_line = root / "exact-line.ndjson"
+        exact_line.write_bytes(exact_payload)
+        result = run_cli(args.moon, exact_line)
+        if result.returncode != 0:
+            raise AssertionError(
+                "a valid event of exactly 1048576 bytes must pass: "
+                f"{result.stderr}"
+            )
+
+        multibyte_event = copy.deepcopy(BASE)
+        multibyte_event["x-padding"] = "中" * 350_000
+        multibyte_payload = json.dumps(
+            multibyte_event,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        if not (
+            len(multibyte_payload) > 1_048_576
+            and len(multibyte_payload.decode("utf-8")) <= 1_048_576
+        ):
+            raise AssertionError(
+                "multibyte fixture must exceed the byte limit but not the "
+                "UTF-16 code-unit count"
+            )
+        multibyte_line = root / "multibyte-line.ndjson"
+        multibyte_line.write_bytes(multibyte_payload)
+        result = run_cli(args.moon, multibyte_line)
+        if result.returncode != 2 or "1048576-byte line limit" not in result.stderr:
+            raise AssertionError(
+                "UTF-8 byte line limit was not enforced for multibyte input: "
+                f"{result.stderr}"
+            )
+
         too_many = root / "too-many.ndjson"
         compact = json.dumps(BASE, separators=(",", ":"))
         too_many.write_text("\n".join([compact] * 10_001) + "\n", encoding="utf-8")
@@ -168,8 +326,63 @@ def main() -> int:
                 f"event count limit was not enforced correctly: {result.stderr}"
             )
 
+        max_many = root / "max-many.ndjson"
+        max_many.write_text("\n".join([compact] * 10_000) + "\n", encoding="utf-8")
+        result = run_cli(args.moon, max_many)
+        if result.returncode != 0:
+            raise AssertionError(
+                f"exactly 10000 NDJSON events must pass: {result.stderr}"
+            )
+
+        snapshot_event = {
+            "eventTime": "2026-12-15T23:00:00Z",
+            "producer": "https://example.com/producer",
+            "schemaURL": (
+                "https://openlineage.io/spec/2-0-2/"
+                "OpenLineage.json#/$defs/DatasetEvent"
+            ),
+            "dataset": {"namespace": "matrix", "name": "catalog"},
+        }
+        too_many_snapshot = root / "too-many.snapshot.json"
+        too_many_snapshot.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.snapshot.v1",
+                    "openlineageSpecVersion": "2.0.2",
+                    "events": [snapshot_event] * 10_001,
+                },
+                separators=(",", ":"),
+            ),
+            encoding="utf-8",
+        )
+        result = run_cli_args(args.moon, ["replay", str(too_many_snapshot)])
+        if result.returncode != 2 or "10000-event limit" not in result.stderr:
+            raise AssertionError(
+                "snapshot replay bypassed the event-count limit: "
+                f"{result.stderr}"
+            )
+
+        max_snapshot = root / "max-many.snapshot.json"
+        max_snapshot.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.snapshot.v1",
+                    "openlineageSpecVersion": "2.0.2",
+                    "events": [snapshot_event] * 10_000,
+                },
+                separators=(",", ":"),
+            ),
+            encoding="utf-8",
+        )
+        result = run_cli_args(args.moon, ["replay", str(max_snapshot)])
+        if result.returncode != 0:
+            raise AssertionError(
+                f"exactly 10000 snapshot events must pass: {result.stderr}"
+            )
+
     print(
-        f"MoonLineage input matrix: 1 valid, {len(matrix)} malformed, and 2 resource scenarios passed"
+        f"MoonLineage input matrix: 1 valid baseline, 3 accepted boundary cases, "
+        f"{len(matrix)} malformed, and 4 resource-limit failures passed"
     )
     return 0
 

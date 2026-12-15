@@ -110,6 +110,10 @@ def main() -> int:
     help_result = run_cli(args.moon, ["help"])
     expect(help_result.returncode == 0, "help must exit successfully")
     expect("MoonLineage" in help_result.stdout, "help output is missing")
+    expect(
+        "RunEvent, DatasetEvent, or JobEvent" in help_result.stdout,
+        "help output must document all three event families",
+    )
 
     compatible = run_cli(
         args.moon,
@@ -515,6 +519,109 @@ def main() -> int:
         corrupt_result = run_cli(args.moon, ["replay", str(corrupt)])
         expect(corrupt_result.returncode == 2, "corrupt snapshot must fail")
         expect("unsupported" in corrupt_result.stderr, "missing corruption diagnostic")
+
+        static_job = temp_root / "static-job.ndjson"
+        static_job.write_text(
+            json.dumps(
+                {
+                    "eventTime": "2026-12-15T23:00:00Z",
+                    "producer": "https://example.com/producer",
+                    "schemaURL": (
+                        "https://openlineage.io/spec/2-0-2/"
+                        "OpenLineage.json#/$defs/JobEvent"
+                    ),
+                    "job": {"namespace": "orders", "name": "static_only"},
+                    "inputs": [{"namespace": "s3", "name": "raw/static"}],
+                    "outputs": [{"namespace": "s3", "name": "curated/static"}],
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        static_status = run_cli(
+            args.moon,
+            ["status", str(static_job), "orders", "static_only"],
+        )
+        expect(
+            static_status.returncode == 0,
+            f"static job status failed:\n{static_status.stdout}\n"
+            f"{static_status.stderr}",
+        )
+        expect(
+            "Lifecycle: unknown" in static_status.stdout
+            and "Active runs: 0" in static_status.stdout
+            and "Current run: none" in static_status.stdout,
+            "static job status invented a run or lost its definition",
+        )
+
+        directory_input = temp_root / "directory-input"
+        directory_input.mkdir()
+        directory_result = run_cli(
+            args.moon,
+            ["validate", str(directory_input)],
+        )
+        expect(
+            directory_result.returncode == 2,
+            "directory input must exit with status 2",
+        )
+        expect(
+            "regular file" in directory_result.stderr,
+            "directory input diagnostic is missing",
+        )
+
+        deleted_schema = temp_root / "deleted-schema.json"
+        deleted_payload = json.loads(
+            (ROOT / "compat" / "schema-before.json").read_text(encoding="utf-8")
+        )
+        deleted_payload["facets"]["schema"]["_deleted"] = True
+        deleted_schema.write_text(
+            json.dumps(deleted_payload),
+            encoding="utf-8",
+        )
+        deleted_result = run_cli(
+            args.moon,
+            [
+                "schema-check",
+                str(ROOT / "compat" / "schema-before.json"),
+                str(deleted_schema),
+            ],
+        )
+        expect(
+            deleted_result.returncode == 2,
+            "deleted schema facet must exit with status 2",
+        )
+        expect(
+            "deleted schema facet" in deleted_result.stderr,
+            "deleted schema facet diagnostic is missing",
+        )
+
+        control_payload = (
+            '{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z",'
+            '"producer":"https://example.com/producer","schemaURL":'
+            '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+            '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+            '"job":{"namespace":"matrix","name":"inject"},'
+            '"inputs":[{"namespace":"matrix","name":"input"}],'
+            '"outputs":[{"namespace":"matrix","name":'
+            '"evil\\n  - s3/forged\\u001b[31m"}]}'
+        )
+        control_input = temp_root / "control-label.ndjson"
+        control_input.write_text(control_payload + "\n", encoding="utf-8")
+        control_result = run_cli(
+            args.moon,
+            ["impact", str(control_input), "matrix", "input"],
+        )
+        expect(
+            control_result.returncode == 0,
+            f"control-character query failed:\n{control_result.stdout}\n"
+            f"{control_result.stderr}",
+        )
+        expect(
+            "\x1b" not in control_result.stdout
+            and "\\u{000a}  - s3/forged\\u{001b}[31m"
+            in control_result.stdout,
+            "CLI output did not escape control characters safely",
+        )
 
     print("MoonLineage CLI end-to-end checks: passed")
     return 0

@@ -23,6 +23,7 @@ Replay rejects:
 - unknown snapshot schema versions;
 - unsupported OpenLineage versions;
 - missing or non-array event collections;
+- CLI snapshots containing more than 10,000 events;
 - invalid nested events, with the failing array index in the diagnostic.
 
 ## CLI
@@ -32,5 +33,7 @@ moon run cmd/main -- snapshot examples/orders.ndjson _build/orders.snapshot.json
 moon run cmd/main -- replay _build/orders.snapshot.json
 ```
 
-Snapshots currently provide whole-file replacement. Atomic publication,
-incremental storage, and snapshot compression remain future work.
+The CLI writes each snapshot through a synced, uniquely named temporary file
+and same-directory atomic replacement. Snapshots provide whole-file replacement;
+incremental storage, concurrent writers merging, and snapshot compression
+remain future work.

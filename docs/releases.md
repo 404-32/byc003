@@ -15,8 +15,14 @@ cached package state.
 5. Confirms the installed package reports the requested version.
 6. Compares SHA-256 hashes for every packaged MoonBit file, generated interface,
    package manifest, and nested adapter source against the checkout.
-7. Runs strict checking and a public graph-query test in the consumer.
-8. Emits a machine-readable JSON evidence report.
+7. Runs strict checking and two public API tests in the consumer, covering
+   graph queries plus static-event idempotency, static-job status, and
+   defensive source-event snapshots.
+8. Executes the installed CLI from the exact downloaded package archive through
+   `demo`, `validate`, `impact`, `upstream`, `status`, `roundtrip`, `snapshot`,
+   `replay`, `schema-check`, and `column-lineage`.
+9. Emits a machine-readable JSON evidence report with all CLI command results
+   and the exact source hashes.
 
 ```bash
 python scripts/verify_release_consumer.py \
@@ -35,5 +41,6 @@ The command exits nonzero when:
 - a critical file is missing;
 - source and published hashes differ;
 - consumer checking or tests fail.
+- an installed CLI command fails or returns unexpected output;
 
 No timing threshold is involved. Network access to Mooncakes is required.

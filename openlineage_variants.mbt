@@ -142,7 +142,7 @@ pub fn decode_job_event(value : Json) -> Result[JobEvent, String] {
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  match validate_facets(job_facets, "$.job.facets") {
+  match validate_facets(job_facets, "$.job.facets", true) {
     Ok(_) => ()
     Err(message) => return Err(message)
   }

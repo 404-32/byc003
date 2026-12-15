@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.15.0
+
+- Make repeated DatasetEvent and JobEvent ingestion idempotent, so exact static
+  event duplicates do not inflate snapshot history or replay counts.
+- Return a defensive copy from `LineageGraph::source_events`; callers can no
+  longer mutate internal snapshot state through the returned array.
+- Report a JobEvent-only static job as known with `unknown` lifecycle, zero
+  active runs, and no invented current run; unknown job IDs still return `None`.
+- Enforce the 1 MiB CLI event-line limit using UTF-8 bytes before JSON parsing,
+  with exact 1 MiB acceptance and multibyte rejection regressions.
+- Apply the 10,000-event CLI limit to snapshot replay as well as NDJSON input,
+  closing the snapshot replay bypass; exact 10,000-event acceptance and
+  10,001-event rejection are both covered.
+- Require regular files before applying the 64 MiB CLI and adapter input limit,
+  with directory-input regressions that fail before reading or creating output.
+- Escape control characters in human-readable CLI dataset/job labels so
+  untrusted lineage names cannot inject terminal escapes or forge report lines.
+- Validate producer and facet URIs against RFC 3986 scheme, character, and
+  percent-escape rules. Strengthen the independent OpenLineage verifier so
+  URI and RFC 3339 format guards cannot be silently disabled by missing
+  optional `jsonschema` plugins.
+- Reject SchemaDatasetFacet field `description` values that are not strings
+  and `ordinal_position` values that are not finite integers.
+- Validate JobFacet/DatasetFacet `_deleted` as boolean, keep deleted schema
+  facets lossless without projecting stale fields as active, and reject deleted
+  schemas in `decode_schema_text`/`schema-check` instead of inferring removals.
+- Add explicit MoonFrame adapter run metadata arguments and fail before writing
+  outputs on duplicate paths, invalid run IDs or timestamps, or inverted time
+  ranges. Move run-metadata validation into the public adapter SDK so direct
+  library callers also fail before reading or writing data. Pin the adapter
+  example to the published MoonLineage `0.14.1`.
+- Expand the core suite to 92 tests, the MoonFrame adapter module to 3 tests,
+  and the de-duplicated executable scenario ledger to 136 scenarios.
+- Strengthen exact-version release verification with a second public API test
+  for static-event idempotency, static job status, and defensive source-event
+  copies, plus execution of every documented installed CLI workflow from the
+  freshly installed package archive.
+
 ## 0.14.1
 
 - Add a formal scenario ledger derived from the actual verifier suites.

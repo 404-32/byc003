@@ -192,10 +192,11 @@ is a capability threshold, not an exact line-count copy:
 - no known P0/P1 correctness defect remains;
 - the final gate is repeated through three consecutive feature-free audit runs.
 
-The 80-test core threshold was reached in nightly/2026-12-14. The formal ledger
-contains 113 de-duplicated executable scenarios, exceeding the 100-scenario
-threshold. The remaining maturity-gate work is the three feature-free audit
-rounds and final cross-platform evidence review.
+The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
+contains 92 tests after the 2026-12-15 hardening run. The formal ledger contains
+136 de-duplicated executable scenarios, exceeding the 100-scenario threshold.
+The remaining maturity-gate work is continued adversarial hardening, the three
+consecutive feature-free audit rounds, and final cross-platform evidence review.
 
 Each nightly run should send a concise progress report with implemented changes,
 verification results, released version, and remaining risks. This report must

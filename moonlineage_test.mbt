@@ -1414,3 +1414,251 @@ test "nested schema rejects duplicate child field names" {
     Err(message) => assert_true(message.contains("duplicate field"))
   }
 }
+
+///|
+test "duplicate DatasetEvent is idempotent" {
+  let source =
+    #|{"eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog/orders"}}
+  let event = @moonlineage.decode_openlineage_event_text(source).unwrap()
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(event)
+  graph.apply_openlineage_event(event)
+  assert_eq(graph.loaded_event_count(), 1)
+  assert_eq(graph.source_events().length(), 1)
+  assert_eq(graph.dataset_count(), 1)
+  assert_eq(graph.job_count(), 0)
+  let replayed = @moonlineage.replay_snapshot_json_text(
+    graph.snapshot_json_text(),
+  ).unwrap()
+  assert_eq(replayed.loaded_event_count(), 1)
+  assert_eq(replayed.dataset_count(), 1)
+}
+
+///|
+test "duplicate JobEvent is idempotent" {
+  let event = sample_job_event().unwrap()
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(event)
+  graph.apply_openlineage_event(event)
+  assert_eq(graph.loaded_event_count(), 1)
+  assert_eq(graph.source_events().length(), 1)
+  assert_eq(graph.job_count(), 1)
+  assert_eq(
+    graph.downstream_datasets(@moonlineage.DatasetId::new("s3", "raw/orders")),
+    [@moonlineage.DatasetId::new("s3", "curated/orders")],
+  )
+}
+
+///|
+test "static JobEvent exposes an unknown lifecycle without inventing a run" {
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(sample_job_event().unwrap())
+  let job = @moonlineage.JobId::new("orders", "clean")
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.lifecycle_state, @moonlineage.Unknown)
+  assert_eq(status.current_run_id, None)
+  assert_eq(status.latest_event_time, None)
+  assert_eq(status.latest_event_type, None)
+  assert_eq(status.active_runs, 0)
+  assert_eq(
+    graph.job_status(@moonlineage.JobId::new("orders", "missing")),
+    None,
+  )
+}
+
+///|
+test "source_events returns a defensive copy" {
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(graph.apply(sample_event()))
+  let exposed = graph.source_events()
+  exposed.clear()
+  assert_eq(exposed.length(), 0)
+  assert_eq(graph.source_events().length(), 1)
+  assert_eq(graph.loaded_event_count(), 1)
+  let replayed = @moonlineage.replay_snapshot_json_text(
+    graph.snapshot_json_text(),
+  ).unwrap()
+  assert_eq(replayed.event_count(), 1)
+}
+
+///|
+test "RunEvent producer requires a valid URI scheme and characters" {
+  let sources = [
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":":","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"1https://example.com","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/%ZZ","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/{x}","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/\nnext","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+  ]
+  for source in sources {
+    match @moonlineage.decode_run_event_text(source) {
+      Ok(_) => fail("expected malformed producer URI to fail")
+      Err(message) => assert_true(message.contains("expected URI"))
+    }
+  }
+}
+
+///|
+test "facet metadata rejects a malformed producer URI" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"92222222-2222-4222-8222-222222222222","facets":{"custom":{"_producer":"1bad:producer","_schemaURL":"https://example.com/facet"}}},"job":{"namespace":"jobs","name":"facet"}}
+  match @moonlineage.decode_run_event_text(source) {
+    Ok(_) => fail("expected malformed facet producer URI to fail")
+    Err(message) => assert_true(message.contains("_producer"))
+  }
+}
+
+///|
+test "valid URN producer round trips unchanged" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"urn:example:producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"93333333-3333-4333-8333-333333333333"},"job":{"namespace":"jobs","name":"urn"}}
+  let event = @moonlineage.decode_openlineage_event_text(source).unwrap()
+  assert_eq(
+    @json.parse(@moonlineage.encode_openlineage_event_text(event)),
+    @json.parse(source),
+  )
+}
+
+///|
+test "schema field metadata validates description and ordinal types" {
+  let invalid = [
+    (
+      #|{"fields":[{"name":"id","type":"LONG","description":7}]}
+    ),
+    (
+      #|{"fields":[{"name":"id","type":"LONG","ordinal_position":"first"}]}
+    ),
+    (
+      #|{"fields":[{"name":"id","type":"LONG","ordinal_position":1.5}]}
+    ),
+  ]
+  for source in invalid {
+    match @moonlineage.decode_schema_text(source) {
+      Ok(_) => fail("expected invalid schema field metadata to fail")
+      Err(message) =>
+        assert_true(
+          message.contains("description") ||
+          message.contains("ordinal_position"),
+        )
+    }
+  }
+  let valid =
+    #|{"fields":[{"name":"id","type":"LONG","description":"primary key","ordinal_position":1}]}
+  assert_eq(@moonlineage.decode_schema_text(valid).unwrap().length(), 1)
+}
+
+///|
+test "deleted schema facet preserves payload without projecting active fields" {
+  let source =
+    #|{"eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","_deleted":true,"fields":[{"name":"stale","type":"LONG"}]}}}}
+  let event = @moonlineage.decode_openlineage_event_text(source).unwrap()
+  match event {
+    @moonlineage.Dataset(value) => assert_eq(value.dataset.schema.length(), 0)
+    _ => fail("expected DatasetEvent")
+  }
+  assert_eq(
+    @json.parse(@moonlineage.encode_openlineage_event_text(event)),
+    @json.parse(source),
+  )
+}
+
+///|
+test "schema text rejects a deleted schema facet instead of inferring removals" {
+  let sources = [
+    (
+      #|{"namespace":"s3","name":"catalog/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","_deleted":true,"fields":[{"name":"stale","type":"LONG"}]}}}
+    ),
+    (
+      #|{"facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","_deleted":true,"fields":[{"name":"stale","type":"LONG"}]}}}
+    ),
+  ]
+  for source in sources {
+    match @moonlineage.decode_schema_text(source) {
+      Ok(_) => fail("expected deleted schema facet to be rejected")
+      Err(message) => assert_true(message.contains("deleted schema facet"))
+    }
+  }
+  let invalid_flag =
+    #|{"facets":{"schema":{"_deleted":"yes","fields":[]}}}
+  match @moonlineage.decode_schema_text(invalid_flag) {
+    Ok(_) => fail("expected non-boolean schema _deleted flag to fail")
+    Err(message) => assert_true(message.contains("_deleted"))
+  }
+}
+
+///|
+test "job and dataset facets reject non-boolean deleted flags" {
+  let sources = [
+    (
+      #|{"eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"jobs","name":"deleted","facets":{"custom":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/facet","_deleted":"yes"}}}}
+    ),
+    (
+      #|{"eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog/orders","facets":{"custom":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/facet","_deleted":1}}}}
+    ),
+  ]
+  for source in sources {
+    match @moonlineage.decode_openlineage_event_text(source) {
+      Ok(_) => fail("expected non-boolean _deleted flag to fail")
+      Err(message) => assert_true(message.contains("_deleted"))
+    }
+  }
+}
+
+///|
+test "fractional chronology uses nanosecond precision and truncation ties" {
+  let job = @moonlineage.JobId::new("orders", "fractional")
+  let run_id = "94444444-4444-4444-8444-444444444444"
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(
+    graph.ingest([
+      status_event(
+        "2026-12-15T10:00:00.123456789Z",
+        @moonlineage.Complete,
+        run_id,
+        job,
+      ),
+      status_event(
+        "2026-12-15T10:00:00.123456788Z",
+        @moonlineage.Running,
+        run_id,
+        job,
+      ),
+    ]),
+  )
+  assert_eq(
+    graph.job_status(job).unwrap().lifecycle_state,
+    @moonlineage.Succeeded,
+  )
+
+  let tie_graph = @moonlineage.LineageGraph::new()
+  ignore(
+    tie_graph.ingest([
+      status_event(
+        "2026-12-15T10:00:00.1234567899Z",
+        @moonlineage.Complete,
+        run_id,
+        job,
+      ),
+      status_event(
+        "2026-12-15T10:00:00.1234567890Z",
+        @moonlineage.Running,
+        run_id,
+        job,
+      ),
+    ]),
+  )
+  assert_eq(
+    tie_graph.job_status(job).unwrap().lifecycle_state,
+    @moonlineage.Active,
+  )
+}

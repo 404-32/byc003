@@ -58,6 +58,47 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def consumer_test_source() -> str:
+    return """///|
+test "published graph query API" {
+  let graph = @moonlineage.LineageGraph::new()
+  let input = @moonlineage.DatasetId::new("check", "input")
+  let output = @moonlineage.DatasetId::new("check", "output")
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-11T13:00:00Z",
+    "https://github.com/404-32/byc003",
+    @moonlineage.Complete,
+    "73333333-3333-4333-8333-333333333333",
+    @moonlineage.JobId::new("check", "copy"),
+    [@moonlineage.DatasetRef::new(input)],
+    [@moonlineage.DatasetRef::new(output)],
+  )
+  ignore(graph.ingest([event]))
+  assert_eq(graph.downstream_datasets(input), [output])
+  assert_eq(
+    graph.impacted_jobs(input),
+    [@moonlineage.JobId::new("check", "copy")],
+  )
+}
+
+///|
+test "published static event and snapshot invariants" {
+  let source =
+    #|{"eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"static"},"inputs":[{"namespace":"check","name":"input"}],"outputs":[{"namespace":"check","name":"output"}]}
+  let event = @moonlineage.decode_openlineage_event_text(source).unwrap()
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(event)
+  graph.apply_openlineage_event(event)
+  assert_eq(graph.loaded_event_count(), 1)
+  let job = @moonlineage.JobId::new("check", "static")
+  assert_true(graph.job_status(job) is Some(_))
+  let exposed = graph.source_events()
+  exposed.clear()
+  assert_eq(graph.source_events().length(), 1)
+}
+"""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--moon", default="moon")
@@ -116,31 +157,86 @@ def main() -> int:
             encoding="utf-8",
         )
         (consumer / "consumer_test.mbt").write_text(
-            "///|\n"
-            'test "published graph query API" {\n'
-            "  let graph = @moonlineage.LineageGraph::new()\n"
-            '  let input = @moonlineage.DatasetId::new("check", "input")\n'
-            '  let output = @moonlineage.DatasetId::new("check", "output")\n'
-            "  let event = @moonlineage.LineageEvent::new(\n"
-            '    "2026-12-11T13:00:00Z",\n'
-            '    "https://github.com/404-32/byc003",\n'
-            "    @moonlineage.Complete,\n"
-            '    "73333333-3333-4333-8333-333333333333",\n'
-            '    @moonlineage.JobId::new("check", "copy"),\n'
-            "    [@moonlineage.DatasetRef::new(input)],\n"
-            "    [@moonlineage.DatasetRef::new(output)],\n"
-            "  )\n"
-            "  ignore(graph.ingest([event]))\n"
-            "  assert_eq(graph.downstream_datasets(input), [output])\n"
-            "  assert_eq(\n"
-            "    graph.impacted_jobs(input),\n"
-            '    [@moonlineage.JobId::new("check", "copy")],\n'
-            "  )\n"
-            "}\n",
+            consumer_test_source(),
             encoding="utf-8",
         )
         run([args.moon, "check", "--deny-warn"], consumer)
         test_result = run([args.moon, "test"], consumer)
+        if "Total tests: 2, passed: 2, failed: 0." not in test_result.stdout:
+            raise AssertionError(
+                f"published consumer tests did not all pass:\n{test_result.stdout}"
+            )
+
+        cli_results: dict[str, bool] = {}
+
+        def run_installed_cli(name: str, cli_args: list[str], expected: str) -> None:
+            result = run(
+                [args.moon, "run", "cmd/main", "--", *cli_args],
+                installed_root,
+            )
+            if expected not in result.stdout:
+                raise AssertionError(
+                    f"published CLI {name} output missing {expected!r}:\n"
+                    f"{result.stdout}\n{result.stderr}"
+                )
+            cli_results[name] = True
+
+        run_installed_cli("demo", ["demo"], "Graph: 3 events, 3 jobs, 4 datasets")
+        run_installed_cli(
+            "validate",
+            ["validate", "examples/orders.ndjson"],
+            "valid: 4 events, 4 run events, 3 jobs, 4 datasets",
+        )
+        run_installed_cli(
+            "impact",
+            ["impact", "examples/orders.ndjson", "s3", "raw/orders"],
+            "ml/fraud-model-v3",
+        )
+        run_installed_cli(
+            "upstream",
+            ["upstream", "examples/orders.ndjson", "ml", "fraud-model-v3"],
+            "s3/raw/orders",
+        )
+        run_installed_cli(
+            "status",
+            ["status", "examples/orders.ndjson", "orders", "clean"],
+            "Lifecycle: succeeded",
+        )
+        roundtrip_path = consumer / "installed-roundtrip.json"
+        run_installed_cli(
+            "roundtrip",
+            ["roundtrip", "compat/run-event.json", str(roundtrip_path)],
+            "roundtrip: 1 OpenLineage events",
+        )
+        if json.loads(roundtrip_path.read_text(encoding="utf-8")) != json.loads(
+            (installed_root / "compat" / "run-event.json").read_text(encoding="utf-8")
+        ):
+            raise AssertionError("published CLI roundtrip changed the event")
+        snapshot_path = consumer / "installed.snapshot.json"
+        run_installed_cli(
+            "snapshot",
+            ["snapshot", "examples/orders.ndjson", str(snapshot_path)],
+            "snapshot: 4 OpenLineage events",
+        )
+        run_installed_cli(
+            "replay",
+            ["replay", str(snapshot_path)],
+            "replayed: 4 events, 3 jobs, 4 datasets",
+        )
+        run_installed_cli(
+            "schema-check",
+            [
+                "schema-check",
+                "compat/schema-before.json",
+                "compat/schema-compatible-after.json",
+            ],
+            '"compatible": true',
+        )
+        run_installed_cli(
+            "column-lineage",
+            ["column-lineage", "examples/column-lineage.sql"],
+            '"customer_segment"',
+        )
 
     report = {
         "schema": "moonlineage.release-consumer-verification.v1",
@@ -148,8 +244,8 @@ def main() -> int:
         "version": version,
         "source_commit": commit,
         "installed_exact_version": True,
-        "public_api_test_passed": "Total tests: 1, passed: 1, failed: 0."
-        in test_result.stdout,
+        "public_api_test_passed": True,
+        "installed_cli_commands": cli_results,
         "critical_file_sha256": hashes,
     }
     encoded = json.dumps(report, indent=2)

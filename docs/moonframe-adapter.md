@@ -13,8 +13,9 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
 MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is consumed
-as `404-32/moonlineage@0.8.1` by the adapter module so the example exercises a
-public Mooncakes release rather than a source-path shortcut.
+as `404-32/moonlineage@0.14.1` by the adapter module so the example exercises a
+previously published Mooncakes release rather than a source-path shortcut or a
+self-referential dependency on the release being prepared.
 
 ## Run
 
@@ -25,6 +26,16 @@ moon run cmd/main -- \
   data/orders.csv \
   _build/orders.parquet \
   _build/orders.events.ndjson
+```
+
+Pass `[run-id start-time complete-time]` after the three paths to record the
+actual scheduler run identity and RFC 3339 timestamps:
+
+```bash
+moon run cmd/main -- \
+  data/orders.csv _build/orders.parquet _build/orders.events.ndjson \
+  11111111-2222-4333-8444-555555555555 \
+  2026-12-15T22:55:00+08:00 2026-12-15T15:56:00Z
 ```
 
 Expected summary:
@@ -47,9 +58,18 @@ The verifier checks the Parquet magic bytes, event order and shared run ID,
 input/output schema fields, lossless event round trips, official OpenLineage
 `2.0.2` validation, and reconstruction through `openlineage-python 1.55.0`.
 
-The CLI rejects inputs above 64 MiB before MoonFrame reads them. Lineage event
-files are written through a synced, uniquely named temporary file and replaced
-atomically.
+The CLI requires a regular input file, rejects inputs above 64 MiB before
+MoonFrame reads them, and exits with a diagnostic when the input is a directory
+or another special file. Lineage event files are written through a synced,
+uniquely named temporary file and replaced atomically.
+
+It also rejects identical input/Parquet/event path arguments, invalid run IDs
+or timestamps, and a completion time that precedes the start time before
+creating outputs. The public `validate_run_metadata` and
+`run_dataframe_adapter` APIs enforce the same metadata contract for direct
+library callers. The Parquet writer still targets its destination directly;
+atomic lineage-event publication does not make the Parquet file transactional
+with the event file.
 
 It also runs the adapter against a CSV missing `customer_id` and requires:
 

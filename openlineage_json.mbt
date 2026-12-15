@@ -91,8 +91,95 @@ fn extract_extensions(
 }
 
 ///|
+fn uri_is_ascii_alpha(unit : UInt16) -> Bool {
+  (unit >= 65 && unit <= 90) || (unit >= 97 && unit <= 122)
+}
+
+///|
+fn uri_is_ascii_digit(unit : UInt16) -> Bool {
+  unit >= 48 && unit <= 57
+}
+
+///|
+fn uri_is_ascii_hex(unit : UInt16) -> Bool {
+  uri_is_ascii_digit(unit) ||
+  (unit >= 65 && unit <= 70) ||
+  (unit >= 97 && unit <= 102)
+}
+
+///|
+fn uri_is_allowed_character(unit : UInt16) -> Bool {
+  if uri_is_ascii_alpha(unit) || uri_is_ascii_digit(unit) {
+    return true
+  }
+  // RFC 3986 unreserved, gen-delims, and sub-delims.
+  match unit {
+    33
+    | 35
+    | 36
+    | 38
+    | 39
+    | 40
+    | 41
+    | 42
+    | 43
+    | 44
+    | 45
+    | 46
+    | 47
+    | 58
+    | 59
+    | 61
+    | 63
+    | 64
+    | 91
+    | 93
+    | 95
+    | 126 => true
+    _ => false
+  }
+}
+
+///|
+/// RFC 3986 URI syntax guard for OpenLineage producer and facet URLs.
+/// Accepts ASCII URIs with a valid scheme and well-formed percent escapes.
 fn looks_like_uri(value : String) -> Bool {
-  !value.is_empty() && value.contains(":") && !value.contains(" ")
+  let units = value.code_units()
+  if units.length() < 2 || !uri_is_ascii_alpha(units[0]) {
+    return false
+  }
+  let mut index = 1
+  while index < units.length() && units[index] != 58 {
+    let unit = units[index]
+    if !(uri_is_ascii_alpha(unit) ||
+      uri_is_ascii_digit(unit) ||
+      unit == 43 ||
+      unit == 45 ||
+      unit == 46) {
+      return false
+    }
+    index += 1
+  }
+  if index >= units.length() || units[index] != 58 {
+    return false
+  }
+  index += 1
+  while index < units.length() {
+    let unit = units[index]
+    if unit == 37 {
+      if index + 2 >= units.length() ||
+        !uri_is_ascii_hex(units[index + 1]) ||
+        !uri_is_ascii_hex(units[index + 2]) {
+        return false
+      }
+      index += 3
+    } else if uri_is_allowed_character(unit) {
+      index += 1
+    } else {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -140,6 +227,7 @@ fn validate_uri(
 fn validate_facets(
   facets : Map[String, Json],
   path : String,
+  supports_deleted : Bool,
 ) -> Result[Unit, String] {
   for key, value in facets {
     let facet_path = "\{path}.\{key}"
@@ -154,6 +242,12 @@ fn validate_facets(
     match validate_uri(facet, "_schemaURL", facet_path) {
       Ok(_) => ()
       Err(message) => return Err(message)
+    }
+    if supports_deleted {
+      match facet.get("_deleted") {
+        None | Some(True) | Some(False) => ()
+        Some(_) => return Err("\{facet_path}._deleted: expected boolean")
+      }
     }
   }
   Ok(())
@@ -197,6 +291,19 @@ fn decode_schema_field_values(
       None => ""
       Some(String(value)) => value
       Some(_) => return Err("\{field_path}.type: expected string")
+    }
+    match field.get("description") {
+      None => ()
+      Some(String(_)) => ()
+      Some(_) => return Err("\{field_path}.description: expected string")
+    }
+    match field.get("ordinal_position") {
+      None => ()
+      Some(Number(value, ..)) =>
+        if !value.is_finite() || value.trunc() != value {
+          return Err("\{field_path}.ordinal_position: expected integer")
+        }
+      Some(_) => return Err("\{field_path}.ordinal_position: expected integer")
     }
     let nullable = match field.get("nullable") {
       None => None
@@ -250,11 +357,11 @@ pub fn decode_dataset(
   }
   for
     check in [
-      ("facets", facets),
-      ("inputFacets", input_facets),
-      ("outputFacets", output_facets),
+      ("facets", facets, true),
+      ("inputFacets", input_facets, false),
+      ("outputFacets", output_facets, false),
     ] {
-    match validate_facets(check.1, "\{path}.\{check.0}") {
+    match validate_facets(check.1, "\{path}.\{check.0}", check.2) {
       Ok(_) => ()
       Err(message) => return Err(message)
     }
@@ -277,9 +384,15 @@ pub fn decode_dataset(
           "\{schema_path}._schemaURL: unsupported SchemaDatasetFacet version",
         )
       }
-      match decode_schema_fields(schema_facet, schema_path) {
+      let decoded_fields = match
+        decode_schema_fields(schema_facet, schema_path) {
         Ok(value) => value
         Err(message) => return Err(message)
+      }
+      if schema_facet.get("_deleted") is Some(True) {
+        []
+      } else {
+        decoded_fields
       }
     }
   }
@@ -373,7 +486,7 @@ pub fn decode_run_event(value : Json) -> Result[LineageEvent, String] {
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  match validate_facets(run_facets, "$.run.facets") {
+  match validate_facets(run_facets, "$.run.facets", false) {
     Ok(_) => ()
     Err(message) => return Err(message)
   }
@@ -397,7 +510,7 @@ pub fn decode_run_event(value : Json) -> Result[LineageEvent, String] {
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  match validate_facets(job_facets, "$.job.facets") {
+  match validate_facets(job_facets, "$.job.facets", true) {
     Ok(_) => ()
     Err(message) => return Err(message)
   }

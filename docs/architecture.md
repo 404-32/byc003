@@ -28,7 +28,8 @@ CLI validation and impact reports
 `LineageEvent`, `DatasetRef`, and `SchemaField` form the normalized model.
 Raw Run, Job, Dataset, input, and output facet containers are retained alongside
 the typed Schema projection. `decode_run_event_text` validates required
-OpenLineage `2.0.2` fields and facet metadata, producing actionable JSON-path
+OpenLineage `2.0.2` fields, RFC 3339 timestamps, UUID run IDs, and RFC 3986
+ASCII URIs in producer and facet metadata, producing actionable JSON-path
 errors. `encode_run_event` preserves extension properties, empty containers,
 and nested Schema metadata during round-trip output.
 
@@ -36,11 +37,14 @@ and nested Schema metadata during round-trip output.
 
 `LineageGraph` stores normalized events, materialized jobs, and dataset IDs.
 Applying an event is idempotent only when the complete event is a duplicate;
-distinct RUNNING and OTHER payloads from the same run remain available. Graph
-queries are breadth-first and use an explicit visited set, so cycles terminate.
-Downstream jobs are matched by their inputs and upstream jobs by their outputs;
-the opposite edge direction is never used because it creates false positives
-for sibling branches and unrelated producers of the same dataset.
+this applies to RunEvent, DatasetEvent, and JobEvent duplicates. Distinct
+RUNNING and OTHER payloads from the same run remain available. `source_events`
+returns a defensive copy so callers cannot mutate internal snapshot history.
+Graph queries are breadth-first and use an explicit visited set, so cycles
+terminate. Downstream jobs are matched by their inputs and upstream jobs by
+their outputs; the opposite edge direction is never used because it creates
+false positives for sibling branches and unrelated producers of the same
+dataset.
 
 ### Change analysis
 
@@ -53,16 +57,21 @@ presentation strings or inferring SQL semantics.
 
 The bounded SQL parser tokenizes only documented identifiers and punctuation,
 then compiles direct projections into source-column references. It resolves
-table aliases, supports one equality-based `INNER JOIN`, and combines matching
-`UNION ALL` outputs. Any construct outside that grammar becomes an error; the
-parser never emits a partial lineage map.
+table aliases, supports multiple equality-based `INNER JOIN`s whose `ON`
+clauses may combine equalities with `AND`, and combines matching `UNION ALL`
+outputs. Any construct outside that grammar becomes an error; the parser never
+emits a partial lineage map.
 
 ### CLI layer
 
 The CLI accepts newline-delimited OpenLineage events and exposes validation,
-round-trip, impact, status, snapshot, replay, and schema-check workflows. It has
-no dashboard or database dependency, making it useful in CI and local
-development.
+round-trip, impact, upstream, status, snapshot, replay, schema-check, and
+column-lineage workflows. It has no dashboard or database dependency, making it
+useful in CI and local development. Input files are bounded to 64 MiB, event
+lines to 1 MiB of UTF-8 data, and both NDJSON input and snapshot replay to
+10,000 events. Human-readable dataset and job labels escape ASCII control
+characters so untrusted names cannot inject terminal escapes or forged report
+lines.
 
 ## Design boundaries
 
@@ -78,6 +87,6 @@ development.
 ## Planned extensions
 
 - Broader custom-facet conformance suites.
-- Column-level provenance.
 - SARIF presentation for CI platforms.
-- Adapters for MoonBit DataFrame, SQL, and Parquet packages.
+- Incremental snapshot storage and compression.
+- Additional explicitly bounded SQL lineage constructs.

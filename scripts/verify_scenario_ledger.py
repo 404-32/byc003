@@ -24,12 +24,16 @@ CLI_SCENARIOS = [
     "cli/unknown-command",
     "cli/schema-dataset-mismatch",
     "cli/schema-duplicate-field",
+    "cli/schema-deleted-facet",
     "cli/event-missing-schema-url",
     "cli/roundtrip-atomic",
     "cli/snapshot-replay",
     "cli/snapshot-concurrent-three-writers",
     "cli/snapshot-blocked-target-cleanup",
     "cli/snapshot-corrupt",
+    "cli/status-static-job",
+    "cli/directory-input-rejected",
+    "cli/output-control-escaping",
     "cli/invalid-utf8",
     "cli/empty-input",
     "cli/oversized-input",
@@ -41,6 +45,12 @@ ADAPTER_SCENARIOS = [
     "adapter/start-schema-valid",
     "adapter/complete-schema-valid",
     "adapter/python-consumer-reconstruction",
+    "adapter/explicit-run-metadata",
+    "adapter/duplicate-output-path-rejected",
+    "adapter/invalid-run-id-rejected",
+    "adapter/inverted-time-range-rejected",
+    "adapter/directory-input-rejected",
+    "adapter/library-invalid-metadata-rejected",
     "adapter/missing-column-clean-failure",
     "adapter/oversized-input-clean-failure",
 ]
@@ -55,7 +65,12 @@ def entries() -> list[tuple[str, str]]:
     result.extend(
         [
             ("input-matrix", "long-line-limit"),
+            ("input-matrix", "exact-line-boundary"),
+            ("input-matrix", "utf8-byte-line-limit"),
             ("input-matrix", "event-count-limit"),
+            ("input-matrix", "exact-event-count-boundary"),
+            ("input-matrix", "snapshot-event-count-limit"),
+            ("input-matrix", "exact-snapshot-event-boundary"),
         ]
     )
 
