@@ -71,6 +71,40 @@ def main() -> int:
     ):
         expect(name in impact.stdout, f"impact output missing {name}")
 
+    impact_json = run_cli(
+        args.moon,
+        [
+            "impact-json",
+            str(ROOT / "examples" / "orders.ndjson"),
+            "s3",
+            "raw/orders",
+        ],
+    )
+    expect(
+        impact_json.returncode == 0,
+        f"impact-json failed:\n{impact_json.stdout}\n{impact_json.stderr}",
+    )
+    impact_report = json.loads(impact_json.stdout)
+    expect(
+        impact_report
+        == {
+            "schema": "moonlineage.impact-report.v1",
+            "direction": "downstream",
+            "target": {"namespace": "s3", "name": "raw/orders"},
+            "datasets": [
+                {"namespace": "s3", "name": "curated/orders"},
+                {"namespace": "warehouse", "name": "ml/orders_features"},
+                {"namespace": "ml", "name": "fraud-model-v3"},
+            ],
+            "jobs": [
+                {"namespace": "orders", "name": "clean"},
+                {"namespace": "ml", "name": "build_features"},
+                {"namespace": "ml", "name": "train"},
+            ],
+        },
+        "impact-json report differs from structured oracle",
+    )
+
     upstream = run_cli(
         args.moon,
         [
@@ -94,6 +128,40 @@ def main() -> int:
     ):
         expect(name in upstream.stdout, f"upstream output missing {name}")
 
+    upstream_json = run_cli(
+        args.moon,
+        [
+            "upstream-json",
+            str(ROOT / "examples" / "orders.ndjson"),
+            "ml",
+            "fraud-model-v3",
+        ],
+    )
+    expect(
+        upstream_json.returncode == 0,
+        f"upstream-json failed:\n{upstream_json.stdout}\n{upstream_json.stderr}",
+    )
+    upstream_report = json.loads(upstream_json.stdout)
+    expect(
+        upstream_report
+        == {
+            "schema": "moonlineage.impact-report.v1",
+            "direction": "upstream",
+            "target": {"namespace": "ml", "name": "fraud-model-v3"},
+            "datasets": [
+                {"namespace": "warehouse", "name": "ml/orders_features"},
+                {"namespace": "s3", "name": "curated/orders"},
+                {"namespace": "s3", "name": "raw/orders"},
+            ],
+            "jobs": [
+                {"namespace": "orders", "name": "clean"},
+                {"namespace": "ml", "name": "build_features"},
+                {"namespace": "ml", "name": "train"},
+            ],
+        },
+        "upstream-json report differs from structured oracle",
+    )
+
     status = run_cli(
         args.moon,
         [
@@ -106,6 +174,33 @@ def main() -> int:
     expect(status.returncode == 0, f"status failed:\n{status.stdout}\n{status.stderr}")
     expect("Lifecycle: succeeded" in status.stdout, "wrong job lifecycle")
     expect("Active runs: 0" in status.stdout, "wrong active run count")
+
+    status_json = run_cli(
+        args.moon,
+        [
+            "status-json",
+            str(ROOT / "examples" / "orders.ndjson"),
+            "orders",
+            "clean",
+        ],
+    )
+    expect(
+        status_json.returncode == 0,
+        f"status-json failed:\n{status_json.stdout}\n{status_json.stderr}",
+    )
+    expect(
+        json.loads(status_json.stdout)
+        == {
+            "schema": "moonlineage.job-status.v1",
+            "job": {"namespace": "orders", "name": "clean"},
+            "lifecycle": "succeeded",
+            "active_runs": 0,
+            "current_run_id": "11111111-1111-4111-8111-111111111111",
+            "latest_event_type": "COMPLETE",
+            "latest_event_time": "2026-12-03T08:05:00Z",
+        },
+        "status-json report differs from expected structured status",
+    )
 
     help_result = run_cli(args.moon, ["help"])
     expect(help_result.returncode == 0, "help must exit successfully")
@@ -408,6 +503,15 @@ def main() -> int:
             "schemaURL" in invalid_result.stderr,
             "invalid event error must identify schemaURL",
         )
+        invalid_impact_json = run_cli(
+            args.moon,
+            ["impact-json", str(invalid), "jobs", "invalid"],
+        )
+        expect(
+            invalid_impact_json.returncode == 2
+            and invalid_impact_json.stdout == "",
+            "invalid JSON impact query must fail without partial stdout",
+        )
 
         output = temp_root / "roundtrip.json"
         roundtrip = run_cli(
@@ -430,6 +534,44 @@ def main() -> int:
         expect(
             not output.with_name(output.name + ".tmp").exists(),
             "roundtrip left a temporary output file",
+        )
+
+        mixed_input = temp_root / "mixed.ndjson"
+        mixed_output = temp_root / "mixed.roundtrip.ndjson"
+        fixtures = [
+            json.loads(
+                (ROOT / "compat" / fixture).read_text(encoding="utf-8")
+            )
+            for fixture in (
+                "run-event.json",
+                "dataset-event.json",
+                "job-event.json",
+            )
+        ]
+        mixed_input.write_text(
+            "".join(
+                json.dumps(item, separators=(",", ":")) + "\n"
+                for item in fixtures
+            ),
+            encoding="utf-8",
+        )
+        mixed_roundtrip = run_cli(
+            args.moon,
+            ["roundtrip", str(mixed_input), str(mixed_output)],
+        )
+        expect(
+            mixed_roundtrip.returncode == 0,
+            f"mixed roundtrip failed:\n{mixed_roundtrip.stdout}\n"
+            f"{mixed_roundtrip.stderr}",
+        )
+        returned_mixed = [
+            json.loads(line)
+            for line in mixed_output.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        expect(
+            returned_mixed == fixtures,
+            "mixed-family roundtrip changed event content or order",
         )
 
         snapshot = temp_root / "graph.snapshot.json"
@@ -553,6 +695,37 @@ def main() -> int:
             and "Current run: none" in static_status.stdout,
             "static job status invented a run or lost its definition",
         )
+        static_status_json = run_cli(
+            args.moon,
+            ["status-json", str(static_job), "orders", "static_only"],
+        )
+        expect(
+            static_status_json.returncode == 0,
+            f"static status-json failed:\n{static_status_json.stdout}\n"
+            f"{static_status_json.stderr}",
+        )
+        expect(
+            json.loads(static_status_json.stdout)
+            == {
+                "schema": "moonlineage.job-status.v1",
+                "job": {"namespace": "orders", "name": "static_only"},
+                "lifecycle": "unknown",
+                "active_runs": 0,
+                "current_run_id": None,
+                "latest_event_type": None,
+                "latest_event_time": None,
+            },
+            "static status-json invented values",
+        )
+        missing_status_json = run_cli(
+            args.moon,
+            ["status-json", str(static_job), "orders", "missing"],
+        )
+        expect(
+            missing_status_json.returncode == 2
+            and missing_status_json.stdout == "",
+            "unknown job status-json must fail without partial stdout",
+        )
 
         directory_input = temp_root / "directory-input"
         directory_input.mkdir()
@@ -603,7 +776,7 @@ def main() -> int:
             '"job":{"namespace":"matrix","name":"inject"},'
             '"inputs":[{"namespace":"matrix","name":"input"}],'
             '"outputs":[{"namespace":"matrix","name":'
-            '"evil\\n  - s3/forged\\u001b[31m"}]}'
+            '"evil\\n  - s3/forged\\u001b[31m\\u009b32m\\u202e"}]}'
         )
         control_input = temp_root / "control-label.ndjson"
         control_input.write_text(control_payload + "\n", encoding="utf-8")
@@ -618,9 +791,29 @@ def main() -> int:
         )
         expect(
             "\x1b" not in control_result.stdout
-            and "\\u{000a}  - s3/forged\\u{001b}[31m"
+            and "\x9b" not in control_result.stdout
+            and "\u202e" not in control_result.stdout
+            and "\\u{000a}  - s3/forged\\u{001b}[31m\\u{009b}32m\\u{202e}"
             in control_result.stdout,
             "CLI output did not escape control characters safely",
+        )
+        control_json = run_cli(
+            args.moon,
+            ["impact-json", str(control_input), "matrix", "input"],
+        )
+        expect(
+            control_json.returncode == 0,
+            "impact-json must preserve control characters as valid JSON data",
+        )
+        expect(
+            json.loads(control_json.stdout)["datasets"]
+            == [
+                {
+                    "namespace": "matrix",
+                    "name": "evil\n  - s3/forged\x1b[31m\x9b32m\u202e",
+                }
+            ],
+            "impact-json changed structured names",
         )
 
     print("MoonLineage CLI end-to-end checks: passed")

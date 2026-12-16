@@ -1662,3 +1662,179 @@ test "fractional chronology uses nanosecond precision and truncation ties" {
     @moonlineage.Active,
   )
 }
+
+///|
+test "out-of-order lifecycle events survive a newer OTHER metadata event" {
+  let job = @moonlineage.JobId::new("orders", "late_lifecycle")
+  let run_id = "95555555-5555-4555-8555-555555555555"
+
+  let start_after_other = @moonlineage.LineageGraph::new()
+  ignore(
+    start_after_other.ingest([
+      status_event("2026-12-16T10:00:00Z", @moonlineage.Other, run_id, job),
+      status_event("2026-12-16T09:59:00Z", @moonlineage.Start, run_id, job),
+    ]),
+  )
+  let active = start_after_other.job_status(job).unwrap()
+  assert_eq(active.latest_event_type, Some(@moonlineage.Other))
+  assert_eq(active.latest_event_time, Some("2026-12-16T10:00:00Z"))
+  assert_eq(active.lifecycle_state, @moonlineage.Active)
+  assert_eq(active.active_runs, 1)
+
+  let complete_after_other = @moonlineage.LineageGraph::new()
+  ignore(
+    complete_after_other.ingest([
+      status_event("2026-12-16T10:05:00Z", @moonlineage.Other, run_id, job),
+      status_event("2026-12-16T10:03:00Z", @moonlineage.Complete, run_id, job),
+    ]),
+  )
+  let succeeded = complete_after_other.job_status(job).unwrap()
+  assert_eq(succeeded.latest_event_type, Some(@moonlineage.Other))
+  assert_eq(succeeded.lifecycle_state, @moonlineage.Succeeded)
+  assert_eq(succeeded.active_runs, 0)
+  let replayed = @moonlineage.replay_snapshot_json_text(
+    complete_after_other.snapshot_json_text(),
+  ).unwrap()
+  let replayed_status = replayed.job_status(job).unwrap()
+  assert_eq(replayed_status.latest_event_type, Some(@moonlineage.Other))
+  assert_eq(replayed_status.lifecycle_state, @moonlineage.Succeeded)
+
+  let stale_failure = @moonlineage.LineageGraph::new()
+  ignore(
+    stale_failure.ingest([
+      status_event("2026-12-16T10:00:00Z", @moonlineage.Complete, run_id, job),
+      status_event("2026-12-16T09:50:00Z", @moonlineage.Fail, run_id, job),
+    ]),
+  )
+  assert_eq(
+    stale_failure.job_status(job).unwrap().lifecycle_state,
+    @moonlineage.Succeeded,
+  )
+}
+
+///|
+test "parsed JSON schema decoding matches the text entry point" {
+  let fixtures = [
+    (
+      #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"id","type":"LONG","nullable":false}]}]}
+    ),
+    (
+      #|{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG"}]}}}
+    ),
+  ]
+  for fixture in fixtures {
+    let from_text = @moonlineage.decode_schema_text(fixture).unwrap()
+    let from_json = @moonlineage.decode_schema_json(@json.parse(fixture)).unwrap()
+    assert_eq(from_json, from_text)
+  }
+  let deleted =
+    #|{"facets":{"schema":{"_deleted":true,"fields":[{"name":"stale","type":"LONG"}]}}}
+  match @moonlineage.decode_schema_json(@json.parse(deleted)) {
+    Ok(_) => fail("expected parsed deleted schema to fail")
+    Err(message) => assert_true(message.contains("deleted schema facet"))
+  }
+}
+
+///|
+test "year zero leap day remains earlier than march first" {
+  let job = @moonlineage.JobId::new("orders", "year_zero")
+  let run_id = "96666666-6666-4666-8666-666666666666"
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(
+    graph.ingest([
+      status_event("0000-03-01T12:00:00Z", @moonlineage.Running, run_id, job),
+      status_event("0000-02-29T12:00:00Z", @moonlineage.Complete, run_id, job),
+    ]),
+  )
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.latest_event_type, Some(@moonlineage.Running))
+  assert_eq(status.latest_event_time, Some("0000-03-01T12:00:00Z"))
+  assert_eq(status.lifecycle_state, @moonlineage.Active)
+}
+
+///|
+test "dataset and job accessors preserve namespace and name separately" {
+  let dataset = @moonlineage.DatasetId::new("https://example.com/ns", "raw/a")
+  assert_eq(dataset.namespace_id(), "https://example.com/ns")
+  assert_eq(dataset.name(), "raw/a")
+  let job = @moonlineage.JobId::new("orders", "clean/orders")
+  assert_eq(job.namespace_id(), "orders")
+  assert_eq(job.name(), "clean/orders")
+}
+
+///|
+test "indexed job and run keys do not collide on delimiter-heavy identities" {
+  let graph = @moonlineage.LineageGraph::new()
+  let first_job = @moonlineage.JobId::new("a:b", "c")
+  let second_job = @moonlineage.JobId::new("a", "b:c")
+  let first = @moonlineage.LineageEvent::new(
+    "2026-12-16T10:00:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "97777777-7777-4777-8777-777777777777",
+    first_job,
+    [],
+    [],
+  )
+  let second = @moonlineage.LineageEvent::new(
+    "2026-12-16T10:01:00Z",
+    "https://example.com/producer",
+    @moonlineage.Start,
+    "97777777-7777-4777-8777-777777777777",
+    second_job,
+    [],
+    [],
+  )
+  assert_eq(graph.ingest([first, second]), 2)
+  assert_eq(graph.job_count(), 2)
+  assert_eq(
+    graph.job_status(first_job).unwrap().lifecycle_state,
+    @moonlineage.Succeeded,
+  )
+  assert_eq(
+    graph.job_status(second_job).unwrap().lifecycle_state,
+    @moonlineage.Active,
+  )
+}
+
+///|
+test "late edges preserve job insertion order in indexed adjacency" {
+  let graph = @moonlineage.LineageGraph::new()
+  let x = @moonlineage.DatasetId::new("test", "x")
+  let a = @moonlineage.DatasetId::new("test", "a")
+  let b = @moonlineage.DatasetId::new("test", "b")
+  let y = @moonlineage.DatasetId::new("test", "y")
+  let first_job = @moonlineage.JobId::new("test", "first")
+  let second_job = @moonlineage.JobId::new("test", "second")
+  let first_initial = @moonlineage.LineageEvent::new(
+    "2026-12-16T10:00:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "98888888-8888-4888-8888-888888888888",
+    first_job,
+    [@moonlineage.DatasetRef::new(x)],
+    [@moonlineage.DatasetRef::new(a)],
+  )
+  let second = @moonlineage.LineageEvent::new(
+    "2026-12-16T10:01:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "98999999-9999-4999-8999-999999999999",
+    second_job,
+    [@moonlineage.DatasetRef::new(b)],
+    [@moonlineage.DatasetRef::new(y)],
+  )
+  let first_late_edge = @moonlineage.LineageEvent::new(
+    "2026-12-16T10:02:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "99000000-0000-4000-8000-000000000000",
+    first_job,
+    [@moonlineage.DatasetRef::new(x)],
+    [@moonlineage.DatasetRef::new(y)],
+  )
+  ignore(graph.ingest([first_initial, second, first_late_edge]))
+  assert_eq(graph.direct_downstream_datasets(x), [a, y])
+  assert_eq(graph.direct_upstream_datasets(y), [x, b])
+  assert_eq(graph.upstream_datasets(y), [x, b])
+}

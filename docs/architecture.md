@@ -38,13 +38,17 @@ and nested Schema metadata during round-trip output.
 `LineageGraph` stores normalized events, materialized jobs, and dataset IDs.
 Applying an event is idempotent only when the complete event is a duplicate;
 this applies to RunEvent, DatasetEvent, and JobEvent duplicates. Distinct
-RUNNING and OTHER payloads from the same run remain available. `source_events`
-returns a defensive copy so callers cannot mutate internal snapshot history.
-Graph queries are breadth-first and use an explicit visited set, so cycles
-terminate. Downstream jobs are matched by their inputs and upstream jobs by
-their outputs; the opposite edge direction is never used because it creates
-false positives for sibling branches and unrelated producers of the same
-dataset.
+RUNNING and OTHER payloads from the same run remain available. Event candidate
+buckets, job/run/dataset indexes, and sorted adjacency lists avoid repeated
+full-graph scans; length-prefixed identity keys preserve arbitrary namespace and
+name contents without delimiter collisions. `source_events` returns a defensive
+copy so callers cannot mutate internal snapshot history. Graph queries are
+breadth-first and use map-backed visited sets, so cycles terminate without
+quadratic membership scans. Output order follows job insertion order, including
+edges added by later events for an existing job. Downstream jobs are matched by
+their inputs and upstream jobs by their outputs; the opposite edge direction is
+never used because it creates false positives for sibling branches and
+unrelated producers of the same dataset.
 
 ### Change analysis
 
@@ -66,12 +70,14 @@ emits a partial lineage map.
 
 The CLI accepts newline-delimited OpenLineage events and exposes validation,
 round-trip, impact, upstream, status, snapshot, replay, schema-check, and
-column-lineage workflows. It has no dashboard or database dependency, making it
-useful in CI and local development. Input files are bounded to 64 MiB, event
-lines to 1 MiB of UTF-8 data, and both NDJSON input and snapshot replay to
-10,000 events. Human-readable dataset and job labels escape ASCII control
-characters so untrusted names cannot inject terminal escapes or forged report
-lines.
+column-lineage workflows, including JSON impact/upstream/job-status reports.
+It has no dashboard or database dependency, making it useful in CI and local
+development. Input files are bounded to 64 MiB, event lines to 1 MiB of UTF-8
+data, and both NDJSON input and snapshot replay to 10,000 events. Human-readable
+dataset and job labels escape ASCII/C1 controls, Unicode line separators, and
+bidi formatting characters so untrusted names cannot inject terminal escapes
+or forge report lines. Output staging files are created exclusively before
+writing, then synced and atomically renamed.
 
 ## Design boundaries
 

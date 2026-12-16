@@ -7,15 +7,23 @@ import argparse
 import json
 
 import verify_column_lineage
+import verify_column_oracle
+import verify_chronology_oracle
 import verify_graph_oracle
+import verify_graph_stress
 import verify_input_matrix
+import verify_schema_oracle
+import verify_snapshot_matrix
 
 CLI_SCENARIOS = [
     "cli/demo",
     "cli/validate-example",
     "cli/impact-downstream",
+    "cli/impact-json",
     "cli/upstream-ancestry",
+    "cli/upstream-json",
     "cli/status-complete",
+    "cli/status-json",
     "cli/help",
     "cli/schema-compatible-warning",
     "cli/schema-breaking",
@@ -27,6 +35,7 @@ CLI_SCENARIOS = [
     "cli/schema-deleted-facet",
     "cli/event-missing-schema-url",
     "cli/roundtrip-atomic",
+    "cli/roundtrip-mixed-families",
     "cli/snapshot-replay",
     "cli/snapshot-concurrent-three-writers",
     "cli/snapshot-blocked-target-cleanup",
@@ -34,6 +43,7 @@ CLI_SCENARIOS = [
     "cli/status-static-job",
     "cli/directory-input-rejected",
     "cli/output-control-escaping",
+    "cli/json-query-failure-clean",
     "cli/invalid-utf8",
     "cli/empty-input",
     "cli/oversized-input",
@@ -69,6 +79,7 @@ def entries() -> list[tuple[str, str]]:
             ("input-matrix", "utf8-byte-line-limit"),
             ("input-matrix", "event-count-limit"),
             ("input-matrix", "exact-event-count-boundary"),
+            ("input-matrix", "roundtrip-10000-events"),
             ("input-matrix", "snapshot-event-count-limit"),
             ("input-matrix", "exact-snapshot-event-boundary"),
         ]
@@ -89,6 +100,21 @@ def entries() -> list[tuple[str, str]]:
             result.append(
                 ("graph-oracle", f"{mode}/{seed}/dataset-{query}/upstream")
             )
+
+    for scenario in verify_chronology_oracle.scenarios():
+        result.append(("chronology", scenario["name"]))
+
+    for scenario in verify_schema_oracle.scenarios():
+        result.append(("schema-oracle", scenario["name"]))
+
+    for name, _, _, _ in verify_snapshot_matrix.cases():
+        result.append(("snapshot-matrix", f"snapshot/{name}"))
+
+    for name in verify_graph_stress.SCENARIO_NAMES:
+        result.append(("stress", name))
+
+    for scenario in verify_column_oracle.scenarios():
+        result.append(("column-oracle", scenario["name"]))
 
     for name, _, _ in verify_column_lineage.CASES:
         result.append(("column-lineage", f"supported/{name}"))
