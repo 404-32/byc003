@@ -19,7 +19,12 @@ multi-producer datasets.
 
 ```bash
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- impact-json examples/orders.ndjson s3 raw/orders
 ```
+
+Machine-readable reports use schema `moonlineage.impact-report.v1` with a
+`direction`, structured `target` object, and ordered `datasets` and `jobs`
+arrays. Each identity carries separate `namespace` and `name` strings.
 
 ## Upstream ancestry
 
@@ -35,25 +40,31 @@ the target is excluded.
 
 ```bash
 moon run cmd/main -- upstream examples/orders.ndjson ml fraud-model-v3
+moon run cmd/main -- upstream-json examples/orders.ndjson ml fraud-model-v3
 ```
 
 ## Ordering and cycles
 
-Results follow deterministic job insertion order and contain each qualified
-dataset or job at most once. Cycles are valid lineage loops and do not hang
-queries: a dataset is visited at most once per query.
+Results follow deterministic job insertion order and contain each dataset or
+job at most once. Edges added by later events for an existing job are inserted
+according to the job's original index. Cycles and self-loops are valid lineage
+loops and do not hang queries: a dataset is visited at most once per query.
 
 ## Independent verification
 
-`scripts/verify_graph_oracle.py` generates deterministic DAG and cyclic graphs,
-computes reachability independently in Python, invokes the public CLI, and
-compares upstream/downstream datasets and jobs. Run:
+`scripts/verify_graph_oracle.py` generates deterministic DAG and cyclic graphs
+including self-loops, computes ordered reachability independently in Python,
+invokes the public CLI, and compares upstream/downstream datasets and jobs.
+Run:
 
 ```bash
 python scripts/verify_graph_oracle.py
+python scripts/verify_graph_stress.py
 ```
 
-The oracle does not import MoonBit code or reproduce its queue implementation.
+The oracle does not import MoonBit code. The stress suite additionally checks a
+deterministic 800-job layered graph and 120-node ring; timing is recorded as an
+observation without asserting a hardware-dependent threshold.
 
 ## Limitations
 

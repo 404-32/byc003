@@ -112,11 +112,26 @@ jobs:
       - name: Verify malformed input matrix
         run: python scripts/verify_input_matrix.py
 
+      - name: Verify snapshot corruption and replay matrix
+        run: python scripts/verify_snapshot_matrix.py
+
       - name: Verify formal scenario ledger
         run: python scripts/verify_scenario_ledger.py
 
       - name: Verify graph traversal against independent oracle
         run: python scripts/verify_graph_oracle.py
+
+      - name: Verify chronology and lifecycle against independent oracle
+        run: python scripts/verify_chronology_oracle.py
+
+      - name: Verify schema compatibility against independent oracle
+        run: python scripts/verify_schema_oracle.py
+
+      - name: Verify medium-scale graph stress cases
+        run: python scripts/verify_graph_stress.py
+
+      - name: Verify generated supported SQL against independent oracle
+        run: python scripts/verify_column_oracle.py
 
       - name: Verify bounded column-lineage CLI
         run: python scripts/verify_column_lineage.py

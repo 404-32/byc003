@@ -36,7 +36,7 @@ def make_jobs(mode: str, seed: int) -> list[dict[str, list[int]]]:
         else:
             input_count = rng.randint(1, min(2, dataset_count - 1))
             inputs = sorted(rng.sample(range(dataset_count), input_count))
-            candidates = [value for value in range(dataset_count) if value not in inputs]
+            candidates = list(range(dataset_count))
             output_count = rng.randint(1, min(2, len(candidates)))
             outputs = sorted(rng.sample(candidates, output_count))
         if not any(
@@ -78,48 +78,58 @@ def reachable_datasets(
     jobs: list[dict[str, list[int]]],
     query: int,
     downstream: bool,
-) -> set[int]:
-    reached: set[int] = set()
-    frontier = {query}
+) -> list[int]:
+    reached: set[int] = {query}
+    ordered: list[int] = []
+    frontier = [query]
     while frontier:
-        current = frontier.pop()
-        for job in jobs:
-            if downstream and current in job["inputs"]:
-                candidates = job["outputs"]
-            elif not downstream and current in job["outputs"]:
-                candidates = job["inputs"]
-            else:
-                continue
-            for candidate in candidates:
-                if candidate != query and candidate not in reached:
-                    reached.add(candidate)
-                    frontier.add(candidate)
-    return reached
+        next_frontier: list[int] = []
+        for current in frontier:
+            for job in jobs:
+                if downstream and current in job["inputs"]:
+                    candidates = job["outputs"]
+                elif not downstream and current in job["outputs"]:
+                    candidates = job["inputs"]
+                else:
+                    continue
+                for candidate in candidates:
+                    if candidate not in reached:
+                        reached.add(candidate)
+                        ordered.append(candidate)
+                        next_frontier.append(candidate)
+        frontier = next_frontier
+    return ordered
 
 
 def oracle_result(
     jobs: list[dict[str, list[int]]],
     query: int,
     downstream: bool,
-) -> tuple[set[str], set[str]]:
+) -> tuple[list[str], list[str]]:
     reached = reachable_datasets(jobs, query, downstream)
-    affected_nodes = reached | {query}
-    datasets = {
+    affected_nodes = set(reached) | {query}
+    datasets = [
         f"{NAMESPACE}/dataset-{value}"
         for value in reached
-    }
-    affected_jobs = set()
-    for index, job in enumerate(jobs):
-        edges = job["inputs"] if downstream else job["outputs"]
-        if affected_nodes.intersection(edges):
-            affected_jobs.add(f"{NAMESPACE}/job-{index}")
+    ]
+    affected_jobs = [
+        f"{NAMESPACE}/job-{index}"
+        for index, job in enumerate(jobs)
+        if affected_nodes.intersection(
+            job["inputs"] if downstream else job["outputs"]
+        )
+    ]
     return datasets, affected_jobs
 
 
-def parse_report(text: str, dataset_header: str, job_header: str) -> tuple[set[str], set[str]]:
-    datasets: set[str] = set()
-    jobs: set[str] = set()
-    section = None
+def parse_report(
+    text: str,
+    dataset_header: str,
+    job_header: str,
+) -> tuple[list[str], list[str]]:
+    datasets: list[str] = []
+    jobs: list[str] = []
+    section: list[str] | None = None
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if line.startswith(dataset_header):
@@ -127,7 +137,7 @@ def parse_report(text: str, dataset_header: str, job_header: str) -> tuple[set[s
         elif line.startswith(job_header):
             section = jobs
         elif line.startswith("- ") and section is not None:
-            section.add(line[2:])
+            section.append(line[2:])
     return datasets, jobs
 
 

@@ -69,3 +69,10 @@ Failure never produces a partial lineage report.
   column.
 - Nested fields and computed expressions are not represented.
 - Identifier quoting and dialect-specific syntax are not supported.
+
+## Independent verification
+
+`scripts/verify_column_lineage.py` checks documented supported and rejected
+fixtures. `scripts/verify_column_oracle.py` additionally generates 12
+multi-join and `UNION ALL` queries with deterministic aliases and independently
+derives expected ordered source tables, outputs, and merged column inputs.

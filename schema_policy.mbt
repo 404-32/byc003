@@ -76,6 +76,13 @@ pub fn decode_schema_text(
   let value = @json.parse(input, reject_duplicate_keys=true) catch {
     error => return Err("invalid schema JSON: \{error.to_string()}")
   }
+  decode_schema_json(value)
+}
+
+///|
+/// Decodes an already parsed OpenLineage dataset or schema JSON value using
+/// the same validation policy as `decode_schema_text`.
+pub fn decode_schema_json(value : Json) -> Result[Array[SchemaField], String] {
   match value {
     Object(object) => {
       if object.contains("namespace") && object.contains("name") {

@@ -34,12 +34,16 @@ distinct facts.
 
 ### P0.1 Event chronology and job-state semantics
 
-**Status:** complete in nightly/2026-12-08
+**Status:** complete; hardened in nightly/2026-12-16
 
 Out-of-order START, RUNNING, COMPLETE, ABORT, FAIL, and OTHER events now use
 UTC-normalized event time with ingestion order as a same-instant tiebreaker.
 Job status selects the latest run deterministically, retains terminal lifecycle
-state across metadata-only OTHER events, and exposes the active-run count.
+state across metadata-only OTHER events, keeps the latest event cursor separate
+from the lifecycle-bearing event cursor, and exposes the active-run count.
+`scripts/verify_chronology_oracle.py` independently checks 41 deterministic
+scenarios spanning time zones, random years including 0000, fractional-second
+truncation, duplicate events, and out-of-order lifecycle delivery.
 
 ### P0.2 DatasetEvent and JobEvent
 
@@ -70,7 +74,9 @@ without claiming source-language or semantic SQL understanding.
 The policy is exposed through `moonlineage.schema-compatibility.v1`, the
 `schema-check` CLI command, OpenLineage dataset fixtures, and process-level
 tests. Exit code `3` denotes a breaking change; malformed input uses exit code
-`2`.
+`2`. `decode_schema_json` exposes the already-parsed JSON path, and
+`scripts/verify_schema_oracle.py` independently checks 20 generated nested
+schema transitions.
 
 ### P1.2 Bounded column-level lineage
 
@@ -86,6 +92,8 @@ The parser supports direct column references, output aliases, table aliases via
 functions, window expressions,
 star projection, outer joins, and additional clauses fail with actionable
 errors. The CLI and library return no partial report on failure.
+`scripts/verify_column_oracle.py` independently generates 12 multi-join and
+`UNION ALL` queries with expected ordered mappings.
 
 ### P1.3 MoonBit data-stack adapters
 
@@ -100,7 +108,8 @@ column selection and null cleanup, writes and reopens Parquet, and emits
 schema-aware START/COMPLETE RunEvents. The nested module has success and
 missing-column tests, while `scripts/verify_moonframe_adapter.py` validates both
 events against the official OpenLineage schema and reconstructs the COMPLETE
-event through `openlineage-python 1.55.0`.
+event through `openlineage-python 1.55.0`. The nested module has 3 tests,
+including invalid run metadata rejected before input I/O.
 
 ## P2: Scale and release engineering
 
@@ -113,13 +122,16 @@ graphs, plus reproducible query benchmarks with clearly stated hardware and
 data sizes. Do not claim production-scale performance before measuring it.
 
 `scripts/verify_graph_oracle.py` now generates deterministic DAG and cyclic
-graphs, derives upstream/downstream queries independently in Python, and
-compares every selected result with the CLI in CI.
+graphs including self-loops, derives ordered upstream/downstream queries
+independently in Python, and compares exact ordered results with the CLI in CI.
+`scripts/verify_graph_stress.py` checks 800 layered jobs and a 120-node ring;
+`scripts/verify_snapshot_matrix.py` checks 12 corruption and replay cases.
 
-`scripts/benchmark_graph.py` measures the complete CLI workflow on reproducible
-linear graphs and records the hardware, input sizes, repeats, and medians. CI
-runs a smoke case; no performance threshold is asserted because GitHub runners
-and local hardware differ.
+`scripts/benchmark_graph.py` measures the complete release-profile CLI workflow
+(with `--debug` available separately) on reproducible linear graphs and records
+the profile, hardware, input sizes, repeats, and medians. CI runs a smoke case;
+no performance threshold is asserted because GitHub runners and local hardware
+differ.
 
 ### P2.2 Exact-version release verification
 
@@ -131,8 +143,9 @@ tagged commit.
 
 `scripts/verify_release_consumer.py` requires a clean checkout, installs the
 exact registry version into a temporary consumer, compares critical source
-hashes, and runs a public graph-query test. Release evidence is emitted as JSON
-and is keyed to the source commit.
+hashes, runs 3 public API tests, and executes all 13 documented CLI workflows
+from the installed archive. Release evidence is emitted as JSON and is keyed to
+the source commit.
 
 ## Nightly selection
 
@@ -193,10 +206,11 @@ is a capability threshold, not an exact line-count copy:
 - the final gate is repeated through three consecutive feature-free audit runs.
 
 The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
-contains 92 tests after the 2026-12-15 hardening run. The formal ledger contains
-136 de-duplicated executable scenarios, exceeding the 100-scenario threshold.
-The remaining maturity-gate work is continued adversarial hardening, the three
-consecutive feature-free audit rounds, and final cross-platform evidence review.
+contains 98 tests after the 2026-12-16 hardening run. The formal ledger contains
+231 de-duplicated executable scenarios, including independent chronology,
+schema, generated-SQL, snapshot, graph, and stress oracles. The remaining
+maturity-gate work is continued adversarial hardening, three consecutive
+feature-free audit rounds, and final cross-platform evidence review.
 
 Each nightly run should send a concise progress report with implemented changes,
 verification results, released version, and remaining risks. This report must

@@ -6,10 +6,17 @@ job state as separate facts.
 ## Ordering
 
 - RFC 3339 event times are converted to UTC-normalized instants.
-- A newly ingested event updates a run only when its event time is later.
-- Equal instants use later ingestion order as the deterministic tiebreaker.
-- An older event may remain in the event history without regressing current
-  state.
+- A run keeps two independent cursors: its latest event of any type, and its
+  latest lifecycle-bearing event (`START`, `RUNNING`, `COMPLETE`, `ABORT`, or
+  `FAIL`).
+- An event updates the latest-event cursor only when its event time is later.
+  Equal instants use later ingestion order as the deterministic tiebreaker.
+- A non-OTHER event updates the lifecycle cursor when it is later than the
+  previous lifecycle-bearing event, even if a newer OTHER event is already the
+  run's latest event.
+- Older lifecycle events cannot regress lifecycle state, while an older
+  lifecycle event arriving after a newer OTHER still establishes the correct
+  lifecycle when no newer lifecycle event exists.
 
 ## Lifecycle mapping
 
@@ -20,6 +27,11 @@ job state as separate facts.
 | ABORT | Aborted |
 | FAIL | Failed |
 | OTHER | Does not replace the previous lifecycle state |
+
+For example, if `OTHER` at `10:05Z` is ingested before `COMPLETE` at `10:00Z`,
+the latest event remains `OTHER` at `10:05Z`, while the lifecycle becomes
+`succeeded` and `active_runs` becomes `0`. The two facts are intentionally
+reported separately.
 
 ## Multiple runs
 
@@ -32,7 +44,11 @@ The CLI exposes this through:
 
 ```bash
 moon run cmd/main -- status examples/orders.ndjson orders clean
+moon run cmd/main -- status-json examples/orders.ndjson orders clean
 ```
+
+`status-json` uses schema `moonlineage.job-status.v1` and reports null for
+current-run/event fields when a known job has only static metadata.
 
 ## Static job definitions
 

@@ -17,6 +17,8 @@ fn atomic_temp_path(path : String) -> String {
 ///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
   let temporary = atomic_temp_path(path)
+  let placeholder = @fs.create(temporary, allow_existing=false)
+  placeholder.close()
   errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
   @fs.write_text(temporary, text, sync=@fs.Full)
   @fs.rename(temporary, path, replace=true)

@@ -72,19 +72,31 @@ fn atomic_temp_path(path : String) -> String {
 ///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
   let temporary = atomic_temp_path(path)
+  let placeholder = @fs.create(temporary, allow_existing=false)
+  placeholder.close()
   errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
   @fs.write_text(temporary, text, sync=@fs.Full)
   @fs.rename(temporary, path, replace=true)
 }
 
 ///|
-/// Escape control characters so untrusted lineage names cannot inject terminal
-/// escapes or forge additional human-readable report lines.
+fn cli_needs_escape(code : Int32) -> Bool {
+  code < 32 ||
+  (code >= 127 && code <= 159) ||
+  code == 8232 ||
+  code == 8233 ||
+  (code >= 8234 && code <= 8238) ||
+  (code >= 8294 && code <= 8297)
+}
+
+///|
+/// Escape control, line-separator, and bidi formatting characters so untrusted
+/// lineage names cannot inject terminal escapes or forge report lines.
 fn cli_label(value : String) -> String {
   let mut needs_escape = false
   for char in value {
     let code = char.to_int()
-    if code < 32 || code == 127 {
+    if cli_needs_escape(code) {
       needs_escape = true
       break
     }
@@ -95,7 +107,7 @@ fn cli_label(value : String) -> String {
   let output = StringBuilder()
   for char in value {
     let code = char.to_int()
-    if code < 32 || code == 127 {
+    if cli_needs_escape(code) {
       output.write("\\u{")
       let mut shift = 12
       while shift >= 0 {
@@ -129,6 +141,55 @@ fn print_job_list(title : String, values : Array[@moonlineage.JobId]) -> Unit {
   for value in values {
     println("  - \{cli_label(value.qualified_name())}")
   }
+}
+
+///|
+fn dataset_id_json(value : @moonlineage.DatasetId) -> Json {
+  Json::object({
+    "namespace": Json::string(value.namespace_id()),
+    "name": Json::string(value.name()),
+  })
+}
+
+///|
+fn job_id_json(value : @moonlineage.JobId) -> Json {
+  Json::object({
+    "namespace": Json::string(value.namespace_id()),
+    "name": Json::string(value.name()),
+  })
+}
+
+///|
+fn optional_string_json(value : String?) -> Json {
+  match value {
+    Some(text) => Json::string(text)
+    None => Json::null()
+  }
+}
+
+///|
+fn print_query_json(
+  direction : String,
+  target : @moonlineage.DatasetId,
+  datasets : Array[@moonlineage.DatasetId],
+  jobs : Array[@moonlineage.JobId],
+) -> Unit {
+  let dataset_values = []
+  for value in datasets {
+    dataset_values.push(dataset_id_json(value))
+  }
+  let job_values = []
+  for value in jobs {
+    job_values.push(job_id_json(value))
+  }
+  let report = Json::object({
+    "schema": Json::string("moonlineage.impact-report.v1"),
+    "direction": Json::string(direction),
+    "target": dataset_id_json(target),
+    "datasets": Json::array(dataset_values),
+    "jobs": Json::array(job_values),
+  })
+  println(report.stringify(indent=2))
 }
 
 ///|
@@ -182,9 +243,18 @@ fn usage() -> Unit {
   println("  moon run cmd/main -- roundtrip <input.ndjson> <output.ndjson>")
   println("  moon run cmd/main -- impact <events.ndjson> <namespace> <dataset>")
   println(
+    "  moon run cmd/main -- impact-json <events.ndjson> <namespace> <dataset>",
+  )
+  println(
     "  moon run cmd/main -- upstream <events.ndjson> <namespace> <dataset>",
   )
+  println(
+    "  moon run cmd/main -- upstream-json <events.ndjson> <namespace> <dataset>",
+  )
   println("  moon run cmd/main -- status <events.ndjson> <namespace> <job>")
+  println(
+    "  moon run cmd/main -- status-json <events.ndjson> <namespace> <job>",
+  )
   println("  moon run cmd/main -- snapshot <events.ndjson> <snapshot.json>")
   println("  moon run cmd/main -- replay <snapshot.json>")
   println("  moon run cmd/main -- schema-check <before.json> <after.json>")
@@ -248,11 +318,12 @@ async fn load_graph(path : String) -> @moonlineage.LineageGraph {
 ///|
 async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
   let events = load_events(input_path)
-  let mut output = ""
+  let output = StringBuilder()
   for event in events {
-    output = output + @moonlineage.encode_openlineage_event_text(event) + "\n"
+    output.write(@moonlineage.encode_openlineage_event_text(event))
+    output.write_char('\n')
   }
-  write_text_atomic(output_path, output)
+  write_text_atomic(output_path, output.to_string())
   println("roundtrip: \{events.length()} OpenLineage events")
 }
 
@@ -294,7 +365,7 @@ async fn load_schema(path : String) -> SchemaInput {
   let value = @json.parse(text, reject_duplicate_keys=true) catch {
     error => raise Failure::Failure("invalid schema JSON: \{error.to_string()}")
   }
-  let fields = match @moonlineage.decode_schema_text(text) {
+  let fields = match @moonlineage.decode_schema_json(value) {
     Ok(fields) => fields
     Err(message) => raise Failure::Failure(message)
   }
@@ -333,14 +404,18 @@ async fn main {
     "help" | "--help" | "-h" => usage()
     "validate" =>
       if args.length() == 3 {
-        let graph = load_graph(args[2]) catch {
+        let events = load_events(args[2]) catch {
           error => {
             eprintln("validation failed: \{error}")
             @env.exit(2)
           }
         }
+        let graph = @moonlineage.LineageGraph::new()
+        for event in events {
+          graph.apply_openlineage_event(event)
+        }
         println(
-          "valid: \{graph.loaded_event_count()} events, \{graph.event_count()} run events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
+          "valid: \{events.length()} events, \{graph.event_count()} run events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
         )
       } else {
         usage()
@@ -376,6 +451,25 @@ async fn main {
         usage()
         @env.exit(2)
       }
+    "impact-json" =>
+      if args.length() == 5 {
+        let graph = load_graph(args[2]) catch {
+          error => {
+            eprintln("lineage load failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let target = @moonlineage.DatasetId::new(args[3], args[4])
+        print_query_json(
+          "downstream",
+          target,
+          graph.downstream_datasets(target),
+          graph.impacted_jobs(target),
+        )
+      } else {
+        usage()
+        @env.exit(2)
+      }
     "upstream" =>
       if args.length() == 5 {
         let graph = load_graph(args[2]) catch {
@@ -387,6 +481,25 @@ async fn main {
         let target = @moonlineage.DatasetId::new(args[3], args[4])
         print_dataset_list("Upstream datasets", graph.upstream_datasets(target))
         print_job_list("Upstream jobs", graph.upstream_jobs(target))
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "upstream-json" =>
+      if args.length() == 5 {
+        let graph = load_graph(args[2]) catch {
+          error => {
+            eprintln("lineage load failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let target = @moonlineage.DatasetId::new(args[3], args[4])
+        print_query_json(
+          "upstream",
+          target,
+          graph.upstream_datasets(target),
+          graph.upstream_jobs(target),
+        )
       } else {
         usage()
         @env.exit(2)
@@ -419,6 +532,44 @@ async fn main {
               }
               _ => println("Current run: none")
             }
+          }
+        }
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "status-json" =>
+      if args.length() == 5 {
+        let graph = load_graph(args[2]) catch {
+          error => {
+            eprintln("lineage load failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let job = @moonlineage.JobId::new(args[3], args[4])
+        match graph.job_status(job) {
+          None => {
+            eprintln("job not found: \{cli_label(job.qualified_name())}")
+            @env.exit(2)
+          }
+          Some(status) => {
+            let report = Json::object({
+              "schema": Json::string("moonlineage.job-status.v1"),
+              "job": job_id_json(status.job),
+              "lifecycle": Json::string(status.lifecycle_state.label()),
+              "active_runs": Json::number(status.active_runs.to_double()),
+              "current_run_id": optional_string_json(status.current_run_id),
+              "latest_event_type": optional_string_json(
+                match status.latest_event_type {
+                  Some(value) => Some(value.event_type())
+                  None => None
+                },
+              ),
+              "latest_event_time": optional_string_json(
+                status.latest_event_time,
+              ),
+            })
+            println(report.stringify(indent=2))
           }
         }
       } else {

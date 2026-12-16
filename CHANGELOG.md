@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.16.0
+
+- Track each run's latest event and lifecycle-bearing event independently, so
+  an out-of-order START or COMPLETE arriving after a newer OTHER metadata event
+  still establishes the correct lifecycle without rewriting the latest event.
+- Fix proleptic Gregorian civil-day conversion for year 0000 leap day, with
+  out-of-order chronology regressions and an independent 41-scenario
+  chronology oracle covering random years, time zones, and fractional seconds.
+- Replace linear graph lookups and deduplication scans with length-prefixed
+  event/job/run/dataset indexes, sorted adjacency lists, and map-backed graph
+  traversal. Preserve deterministic job insertion order, including late edges.
+- Add machine-readable `impact-json`, `upstream-json`, and `status-json` CLI
+  commands, public DatasetId/JobId namespace/name accessors, and a reusable
+  `decode_schema_json` entry point that avoids parsing CLI schema files twice.
+- Correct `validate` to report accepted input event count instead of the
+  post-deduplication graph count, and build large `roundtrip` output with a
+  StringBuilder instead of quadratic immutable-string concatenation.
+- Create atomic-output temporary files exclusively before writing, so a name
+  collision fails without truncating another writer's staging file.
+- Escape C1 controls, Unicode line separators, and bidi formatting characters
+  in human-readable CLI labels in addition to ASCII controls.
+- Add independent schema (20), generated column-lineage (12), snapshot matrix
+  (12), graph stress (4), and expanded chronology (41) oracles, plus ordered
+  self-loop graph oracle checks. Expand the core suite to 98 tests and the
+  de-duplicated executable scenario ledger to 231 scenarios.
+- Make the reproducible graph benchmark default to release execution, record
+  the selected profile, and retain `--debug` for local diagnostics.
+
 ## 0.15.0
 
 - Make repeated DatasetEvent and JobEvent ingestion idempotent, so exact static

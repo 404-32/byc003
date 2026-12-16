@@ -333,6 +333,31 @@ def main() -> int:
             raise AssertionError(
                 f"exactly 10000 NDJSON events must pass: {result.stderr}"
             )
+        if "valid: 10000 events, 1 run events" not in result.stdout:
+            raise AssertionError(
+                f"validation summary undercounted input events: {result.stdout}"
+            )
+        max_roundtrip = root / "max-many.roundtrip.ndjson"
+        result = run_cli_args(
+            args.moon,
+            ["roundtrip", str(max_many), str(max_roundtrip)],
+        )
+        if (
+            result.returncode != 0
+            or "roundtrip: 10000 OpenLineage events" not in result.stdout
+        ):
+            raise AssertionError(
+                f"10000-event roundtrip failed:\n{result.stdout}\n{result.stderr}"
+            )
+        returned_lines = [
+            line
+            for line in max_roundtrip.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if returned_lines != [compact] * 10_000:
+            raise AssertionError(
+                "10000-event roundtrip changed event content or order"
+            )
 
         snapshot_event = {
             "eventTime": "2026-12-15T23:00:00Z",
@@ -382,7 +407,8 @@ def main() -> int:
 
     print(
         f"MoonLineage input matrix: 1 valid baseline, 3 accepted boundary cases, "
-        f"{len(matrix)} malformed, and 4 resource-limit failures passed"
+        f"1 max-scale roundtrip, {len(matrix)} malformed, and "
+        "4 resource-limit failures passed"
     )
     return 0
 

@@ -64,6 +64,16 @@ pub fn DatasetId::qualified_name(self : DatasetId) -> String {
 }
 
 ///|
+pub fn DatasetId::namespace_id(self : DatasetId) -> String {
+  self.namespace_id
+}
+
+///|
+pub fn DatasetId::name(self : DatasetId) -> String {
+  self.name
+}
+
+///|
 /// Identifies a producing job.
 #derive(Eq, @debug.Debug)
 pub struct JobId {
@@ -79,6 +89,16 @@ pub fn JobId::new(namespace_id : String, name : String) -> JobId {
 ///|
 pub fn JobId::qualified_name(self : JobId) -> String {
   "\{self.namespace_id}/\{self.name}"
+}
+
+///|
+pub fn JobId::namespace_id(self : JobId) -> String {
+  self.namespace_id
+}
+
+///|
+pub fn JobId::name(self : JobId) -> String {
+  self.name
 }
 
 ///|
@@ -320,6 +340,9 @@ pub struct RunRecord {
   mut latest_event_type : RunState
   mut lifecycle_state : JobLifecycleState
   mut latest_ingestion_order : Int32
+  mut lifecycle_event_time_key : EventTimeKey
+  mut lifecycle_ingestion_order : Int32
+  mut has_lifecycle_event : Bool
 }
 
 ///|
@@ -371,11 +394,17 @@ pub fn SchemaChange::describe(self : SchemaChange) -> String {
 pub struct LineageGraph {
   events : Array[LineageEvent]
   jobs : Array[JobRecord]
+  job_indices : Map[String, Int32]
   datasets : Array[DatasetId]
+  dataset_indices : Map[String, Int32]
+  input_jobs : Map[String, Array[Int32]]
+  output_jobs : Map[String, Array[Int32]]
   runs : Array[RunRecord]
+  run_indices : Map[String, Int32]
   mut next_event_order : Int32
   mut loaded_event_count : Int32
   source_events : Array[OpenLineageEvent]
+  source_event_indices : Map[String, Array[Int32]]
 }
 
 ///|
@@ -383,19 +412,108 @@ pub fn LineageGraph::new() -> LineageGraph {
   {
     events: [],
     jobs: [],
+    job_indices: Map([]),
     datasets: [],
+    dataset_indices: Map([]),
+    input_jobs: Map([]),
+    output_jobs: Map([]),
     runs: [],
+    run_indices: Map([]),
     next_event_order: 0,
     loaded_event_count: 0,
     source_events: [],
+    source_event_indices: Map([]),
   }
 }
 
 ///|
-fn add_unique_dataset(datasets : Array[DatasetId], id : DatasetId) -> Unit {
-  if !datasets.contains(id) {
-    datasets.push(id)
+fn dataset_lookup_key(id : DatasetId) -> String {
+  let namespace_id = id.namespace_id()
+  "\{namespace_id.length()}:\{namespace_id}:\{id.name()}"
+}
+
+///|
+fn add_unique_dataset(graph : LineageGraph, id : DatasetId) -> Unit {
+  let key = dataset_lookup_key(id)
+  if graph.dataset_indices.get(key) is None {
+    let index = graph.datasets.length()
+    graph.datasets.push(id)
+    graph.dataset_indices.set(key, index)
   }
+}
+
+///|
+fn source_event_bucket_key(event : OpenLineageEvent) -> String {
+  match event {
+    Run(value) => {
+      let event_time = value.event_time
+      let state = value.state.event_type()
+      let run_id = value.run_id
+      "R\{event_time.length()}:\{event_time}:\{state.length()}:\{state}:\{run_id.length()}:\{run_id}:\{job_lookup_key(value.job)}"
+    }
+    Dataset(value) => {
+      let event_time = value.event_time
+      "D\{event_time.length()}:\{event_time}:\{dataset_lookup_key(value.dataset.id)}"
+    }
+    Job(value) => {
+      let event_time = value.event_time
+      "J\{event_time.length()}:\{event_time}:\{job_lookup_key(value.job)}"
+    }
+  }
+}
+
+///|
+fn contains_source_event(
+  graph : LineageGraph,
+  event : OpenLineageEvent,
+) -> Bool {
+  match graph.source_event_indices.get(source_event_bucket_key(event)) {
+    Some(indices) => {
+      for index in indices {
+        if graph.source_events[index] == event {
+          return true
+        }
+      }
+      false
+    }
+    None => false
+  }
+}
+
+///|
+fn record_source_event(graph : LineageGraph, event : OpenLineageEvent) -> Unit {
+  let index = graph.source_events.length()
+  graph.source_events.push(event)
+  let key = source_event_bucket_key(event)
+  match graph.source_event_indices.get(key) {
+    Some(indices) => indices.push(index)
+    None => graph.source_event_indices.set(key, [index])
+  }
+}
+
+///|
+fn register_job_edge(
+  adjacency : Map[String, Array[Int32]],
+  dataset : DatasetId,
+  job_index : Int32,
+) -> Unit {
+  let key = dataset_lookup_key(dataset)
+  let indices = match adjacency.get(key) {
+    Some(value) => value
+    None => {
+      let value = []
+      adjacency.set(key, value)
+      value
+    }
+  }
+  if indices.contains(job_index) {
+    return
+  }
+  let mut position = 0
+  while position < indices.length() && indices[position] < job_index {
+    position += 1
+  }
+  indices.insert(position, job_index)
 }
 
 ///|
@@ -413,28 +531,30 @@ fn add_unique_string(values : Array[String], value : String) -> Unit {
 }
 
 ///|
+fn job_lookup_key(id : JobId) -> String {
+  let namespace_id = id.namespace_id()
+  "\{namespace_id.length()}:\{namespace_id}:\{id.name()}"
+}
+
+///|
+fn run_lookup_key(run_id : String, job : JobId) -> String {
+  "\{run_id.length()}:\{run_id}:\{job_lookup_key(job)}"
+}
+
+///|
 fn find_job(graph : LineageGraph, id : JobId) -> Int32 {
-  let mut index = 0
-  while index < graph.jobs.length() {
-    if graph.jobs[index].id == id {
-      return index
-    }
-    index += 1
+  match graph.job_indices.get(job_lookup_key(id)) {
+    Some(index) => index
+    None => -1
   }
-  -1
 }
 
 ///|
 fn find_run(graph : LineageGraph, run_id : String, job : JobId) -> Int32 {
-  let mut index = 0
-  while index < graph.runs.length() {
-    let run = graph.runs[index]
-    if run.run_id == run_id && run.job == job {
-      return index
-    }
-    index += 1
+  match graph.run_indices.get(run_lookup_key(run_id, job)) {
+    Some(index) => index
+    None => -1
   }
-  -1
 }
 
 ///|
@@ -454,35 +574,65 @@ fn event_precedes_record(
 }
 
 ///|
+fn event_precedes_lifecycle_record(
+  event : LineageEvent,
+  ingestion_order : Int32,
+  run : RunRecord,
+) -> Bool {
+  if !run.has_lifecycle_event {
+    return false
+  }
+  let event_time_key = parse_event_time(event.event_time)
+  if event_time_key < run.lifecycle_event_time_key {
+    true
+  } else if event_time_key > run.lifecycle_event_time_key {
+    false
+  } else {
+    ingestion_order <= run.lifecycle_ingestion_order
+  }
+}
+
+///|
 fn update_run_state(
   graph : LineageGraph,
   event : LineageEvent,
   ingestion_order : Int32,
 ) -> Unit {
   let run_index = find_run(graph, event.run_id, event.job)
+  let event_time_key = parse_event_time(event.event_time)
   if run_index >= 0 {
     let run = graph.runs[run_index]
-    if event_precedes_record(event, ingestion_order, run) {
-      return
+    if !event_precedes_record(event, ingestion_order, run) {
+      run.latest_event_time = event.event_time
+      run.latest_event_time_key = event_time_key
+      run.latest_event_type = event.state
+      run.latest_ingestion_order = ingestion_order
     }
-    run.latest_event_time = event.event_time
-    run.latest_event_time_key = parse_event_time(event.event_time)
-    run.latest_event_type = event.state
-    run.latest_ingestion_order = ingestion_order
-    let next_lifecycle = lifecycle_state(event.state)
-    if next_lifecycle != Unknown {
-      run.lifecycle_state = next_lifecycle
+    if event.state != Other &&
+      !event_precedes_lifecycle_record(event, ingestion_order, run) {
+      run.lifecycle_state = lifecycle_state(event.state)
+      run.lifecycle_event_time_key = event_time_key
+      run.lifecycle_ingestion_order = ingestion_order
+      run.has_lifecycle_event = true
     }
   } else {
+    let new_run_index = graph.runs.length()
     graph.runs.push({
       run_id: event.run_id,
       job: event.job,
       latest_event_time: event.event_time,
-      latest_event_time_key: parse_event_time(event.event_time),
+      latest_event_time_key: event_time_key,
       latest_event_type: event.state,
       lifecycle_state: lifecycle_state(event.state),
       latest_ingestion_order: ingestion_order,
+      lifecycle_event_time_key: event_time_key,
+      lifecycle_ingestion_order: ingestion_order,
+      has_lifecycle_event: event.state != Other,
     })
+    graph.run_indices.set(
+      run_lookup_key(event.run_id, event.job),
+      new_run_index,
+    )
   }
 }
 
@@ -497,13 +647,14 @@ fn run_record_precedes_record(left : RunRecord, right : RunRecord) -> Bool {
 
 ///|
 pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
-  if self.events.contains(event) {
+  let source_event = Run(event)
+  if contains_source_event(self, source_event) {
     return false
   }
   let ingestion_order = self.next_event_order
   self.next_event_order += 1
   self.events.push(event)
-  self.source_events.push(Run(event))
+  record_source_event(self, source_event)
   self.loaded_event_count += 1
   update_run_state(self, event, ingestion_order)
   let job_index = find_job(self, event.job)
@@ -511,11 +662,13 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
     let record = self.jobs[job_index]
     for input in event.inputs {
       add_unique_dataset_id(record.inputs, input.id)
-      add_unique_dataset(self.datasets, input.id)
+      add_unique_dataset(self, input.id)
+      register_job_edge(self.input_jobs, input.id, job_index)
     }
     for output in event.outputs {
       add_unique_dataset_id(record.outputs, output.id)
-      add_unique_dataset(self.datasets, output.id)
+      add_unique_dataset(self, output.id)
+      register_job_edge(self.output_jobs, output.id, job_index)
     }
     add_unique_string(record.run_ids, event.run_id)
     record.last_ingested_state = event.state
@@ -523,14 +676,15 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
     let inputs = []
     for input in event.inputs {
       add_unique_dataset_id(inputs, input.id)
-      add_unique_dataset(self.datasets, input.id)
+      add_unique_dataset(self, input.id)
     }
     let outputs = []
     for output in event.outputs {
       add_unique_dataset_id(outputs, output.id)
-      add_unique_dataset(self.datasets, output.id)
+      add_unique_dataset(self, output.id)
     }
     let run_ids = [event.run_id]
+    let new_job_index = self.jobs.length()
     self.jobs.push({
       id: event.job,
       inputs,
@@ -538,6 +692,13 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       run_ids,
       last_ingested_state: event.state,
     })
+    self.job_indices.set(job_lookup_key(event.job), new_job_index)
+    for input in inputs {
+      register_job_edge(self.input_jobs, input, new_job_index)
+    }
+    for output in outputs {
+      register_job_edge(self.output_jobs, output, new_job_index)
+    }
   }
   true
 }
@@ -548,33 +709,36 @@ pub fn LineageGraph::apply_job_event(
   event : JobEvent,
 ) -> Unit {
   let source_event = Job(event)
-  if self.source_events.contains(source_event) {
+  if contains_source_event(self, source_event) {
     return
   }
-  self.source_events.push(source_event)
+  record_source_event(self, source_event)
   self.loaded_event_count += 1
   let job_index = find_job(self, event.job)
   if job_index >= 0 {
     let record = self.jobs[job_index]
     for input in event.inputs {
       add_unique_dataset_id(record.inputs, input.id)
-      add_unique_dataset(self.datasets, input.id)
+      add_unique_dataset(self, input.id)
+      register_job_edge(self.input_jobs, input.id, job_index)
     }
     for output in event.outputs {
       add_unique_dataset_id(record.outputs, output.id)
-      add_unique_dataset(self.datasets, output.id)
+      add_unique_dataset(self, output.id)
+      register_job_edge(self.output_jobs, output.id, job_index)
     }
   } else {
     let inputs = []
     for input in event.inputs {
       add_unique_dataset_id(inputs, input.id)
-      add_unique_dataset(self.datasets, input.id)
+      add_unique_dataset(self, input.id)
     }
     let outputs = []
     for output in event.outputs {
       add_unique_dataset_id(outputs, output.id)
-      add_unique_dataset(self.datasets, output.id)
+      add_unique_dataset(self, output.id)
     }
+    let new_job_index = self.jobs.length()
     self.jobs.push({
       id: event.job,
       inputs,
@@ -582,6 +746,13 @@ pub fn LineageGraph::apply_job_event(
       run_ids: [],
       last_ingested_state: Other,
     })
+    self.job_indices.set(job_lookup_key(event.job), new_job_index)
+    for input in inputs {
+      register_job_edge(self.input_jobs, input, new_job_index)
+    }
+    for output in outputs {
+      register_job_edge(self.output_jobs, output, new_job_index)
+    }
   }
 }
 
@@ -591,12 +762,12 @@ pub fn LineageGraph::apply_dataset_event(
   event : DatasetEvent,
 ) -> Unit {
   let source_event = Dataset(event)
-  if self.source_events.contains(source_event) {
+  if contains_source_event(self, source_event) {
     return
   }
-  self.source_events.push(source_event)
+  record_source_event(self, source_event)
   self.loaded_event_count += 1
-  add_unique_dataset(self.datasets, event.dataset.id)
+  add_unique_dataset(self, event.dataset.id)
 }
 
 ///|
@@ -724,18 +895,27 @@ fn direct_datasets(
   downstream : Bool,
 ) -> Array[DatasetId] {
   let result = []
-  for job in graph.jobs {
-    let matches = if downstream {
-      job.inputs.contains(dataset)
-    } else {
-      job.outputs.contains(dataset)
-    }
-    if matches {
-      let candidates = if downstream { job.outputs } else { job.inputs }
-      for candidate in candidates {
-        add_unique_dataset_id(result, candidate)
+  let seen = Map([])
+  let key = dataset_lookup_key(dataset)
+  let indices = if downstream {
+    graph.input_jobs.get(key)
+  } else {
+    graph.output_jobs.get(key)
+  }
+  match indices {
+    Some(indices) =>
+      for job_index in indices {
+        let job = graph.jobs[job_index]
+        let candidates = if downstream { job.outputs } else { job.inputs }
+        for candidate in candidates {
+          let candidate_key = dataset_lookup_key(candidate)
+          if seen.get(candidate_key) is None {
+            seen.set(candidate_key, true)
+            result.push(candidate)
+          }
+        }
       }
-    }
+    None => ()
   }
   result
 }
@@ -746,15 +926,17 @@ fn transitive_datasets(
   dataset : DatasetId,
   downstream : Bool,
 ) -> Array[DatasetId] {
-  let visited = [dataset]
+  let visited = Map([])
+  visited.set(dataset_lookup_key(dataset), true)
   let result = []
   let mut frontier = [dataset]
   while !frontier.is_empty() {
     let next = []
     for current in frontier {
       for candidate in direct_datasets(graph, current, downstream) {
-        if !visited.contains(candidate) {
-          visited.push(candidate)
+        let key = dataset_lookup_key(candidate)
+        if visited.get(key) is None {
+          visited.set(key, true)
           result.push(candidate)
           next.push(candidate)
         }
@@ -804,23 +986,28 @@ fn affected_jobs(
   downstream : Bool,
 ) -> Array[JobId] {
   let affected_datasets = transitive_datasets(graph, dataset, downstream)
+  let affected = Map([])
+  affected.set(dataset_lookup_key(dataset), true)
+  for value in affected_datasets {
+    affected.set(dataset_lookup_key(value), true)
+  }
   let result = []
   for job in graph.jobs {
     let mut matched = false
     if downstream {
       for input in job.inputs {
-        if input == dataset || affected_datasets.contains(input) {
+        if affected.contains(dataset_lookup_key(input)) {
           matched = true
         }
       }
     } else {
       for output in job.outputs {
-        if output == dataset || affected_datasets.contains(output) {
+        if affected.contains(dataset_lookup_key(output)) {
           matched = true
         }
       }
     }
-    if matched && !result.contains(job.id) {
+    if matched {
       result.push(job.id)
     }
   }

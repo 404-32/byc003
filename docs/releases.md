@@ -15,12 +15,13 @@ cached package state.
 5. Confirms the installed package reports the requested version.
 6. Compares SHA-256 hashes for every packaged MoonBit file, generated interface,
    package manifest, and nested adapter source against the checkout.
-7. Runs strict checking and two public API tests in the consumer, covering
-   graph queries plus static-event idempotency, static-job status, and
-   defensive source-event snapshots.
+7. Runs strict checking and three public API tests in the consumer, covering
+   graph queries, static-event idempotency, static-job status, defensive
+   source-event snapshots, and parsed-JSON schema decoding.
 8. Executes the installed CLI from the exact downloaded package archive through
-   `demo`, `validate`, `impact`, `upstream`, `status`, `roundtrip`, `snapshot`,
-   `replay`, `schema-check`, and `column-lineage`.
+   `demo`, `validate`, `impact`, `impact-json`, `upstream`, `upstream-json`,
+   `status`, `status-json`, `roundtrip`, `snapshot`, `replay`, `schema-check`,
+   and `column-lineage`.
 9. Emits a machine-readable JSON evidence report with all CLI command results
    and the exact source hashes.
 
@@ -40,7 +41,7 @@ The command exits nonzero when:
 - Mooncakes resolves a different version;
 - a critical file is missing;
 - source and published hashes differ;
-- consumer checking or tests fail.
+- consumer checking or tests fail;
 - an installed CLI command fails or returns unexpected output;
 
 No timing threshold is involved. Network access to Mooncakes is required.

@@ -12,8 +12,8 @@ README claim alone.
 | 4. Reproducible README | README documents the compiler minimum, package installation, source build, CLI commands, event format, examples, compatibility baseline, and known limitations. |
 | 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, independent graph-oracle checks, the MoonFrame adapter, and OpenLineage interoperability. |
 | 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, `examples/column-lineage.sql`, the MoonFrame CSV-to-Parquet program, impact/upstream queries, and compatibility round trips run without private services. |
-| 7. Complete tests for core paths | Both numerical thresholds remain exceeded. The root package has 92 core tests covering all three event families, static-event idempotency, defensive snapshots, invalid URIs and inputs, schema facet metadata, deleted facets, recursive nested schema compatibility, round trips, chronology, fractional timestamps, multi-run and static-job status, snapshot replay/corruption, event-family dispatch, self-loops, deterministic deduplication, directional graph traversal, false-positive impact cases, cycles, compatibility policy, every documented bounded-SQL rejection class, and column lineage; 3 additional adapter tests run in the pinned MoonFrame module. `scripts/verify_scenario_ledger.py` derives 136 unique executable scenarios: CLI 28, input matrix 49, graph oracle 36, column lineage 11, and adapter 12. The OpenLineage fixture path adds official-schema, independent URI/RFC 3339 format guards, and Python-consumer evidence. A reproducible benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
-| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.15.0`; exact publication is verified with a clean temporary consumer, source-hash comparison covering all root, CLI, and MoonFrame adapter sources, two public API tests, and all ten documented CLI workflows executed from the freshly installed archive. |
+| 7. Complete tests for core paths | Both numerical thresholds remain exceeded. The root package has 98 core tests covering all three event families, static-event idempotency, defensive snapshots, invalid URIs and inputs, schema facet metadata, deleted facets, recursive nested schema compatibility, parsed-JSON schema decoding, round trips, UTC chronology, fractional timestamps, year-0000 calendar conversion, out-of-order lifecycle events, multi-run and static-job status, indexed identity keys, late-edge adjacency ordering, snapshot replay/corruption, event-family dispatch, self-loops, deterministic deduplication, directional graph traversal, false-positive impact cases, cycles, compatibility policy, every documented bounded-SQL rejection class, and column lineage; 3 additional adapter tests run in the pinned MoonFrame module. `scripts/verify_scenario_ledger.py` derives 231 unique executable scenarios: CLI 33, input matrix 50, chronology oracle 41, schema oracle 20, graph oracle 36, generated column oracle 12, legacy column lineage 11, snapshot matrix 12, graph stress 4, and adapter 12. The OpenLineage fixture path adds official-schema, independent URI/RFC 3339 format guards, and Python-consumer evidence. A reproducible release-profile benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
+| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.16.0`; exact publication is verified with a clean temporary consumer, source-hash comparison covering all root, CLI, and MoonFrame adapter sources, three public API tests, and all thirteen documented CLI workflows executed from the freshly installed archive. |
 | 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
 
 ## Mandatory release gate
@@ -30,13 +30,21 @@ moon run cmd/main -- demo
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- status examples/orders.ndjson orders clean
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- impact-json examples/orders.ndjson s3 raw/orders
 moon run cmd/main -- upstream examples/orders.ndjson ml fraud-model-v3
+moon run cmd/main -- upstream-json examples/orders.ndjson ml fraud-model-v3
+moon run cmd/main -- status-json examples/orders.ndjson orders clean
 moon run cmd/main -- schema-check compat/schema-before.json compat/schema-compatible-after.json
 moon run cmd/main -- column-lineage examples/column-lineage.sql
 python scripts/verify_cli.py
 python scripts/verify_input_matrix.py
+python scripts/verify_snapshot_matrix.py
 python scripts/verify_scenario_ledger.py
 python scripts/verify_graph_oracle.py
+python scripts/verify_chronology_oracle.py
+python scripts/verify_schema_oracle.py
+python scripts/verify_graph_stress.py
+python scripts/verify_column_oracle.py
 python scripts/verify_column_lineage.py
 python scripts/verify_moonframe_adapter_module.py
 python scripts/verify_moonframe_adapter.py

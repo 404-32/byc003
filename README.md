@@ -19,8 +19,8 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
-The core suite has 92 meaningful tests on the default target, Wasm GC, and JS.
-The formal scenario ledger contains 136 de-duplicated executable scenarios.
+The core suite has 98 meaningful tests on the default target, Wasm GC, and JS.
+The formal scenario ledger contains 231 de-duplicated executable scenarios.
 Routine progress is still reported separately from maturity parity until
 feature-free audits and final cross-platform review are complete.
 
@@ -43,8 +43,10 @@ The current foundation includes:
   duplicate.
 - Incremental job and dataset graph.
 - Direct and transitive upstream/downstream queries.
+- Indexed job/run/dataset lookups and ordered graph adjacency for larger graphs.
 - Direction-safe affected-job analysis.
-- Independent randomized oracle checks for DAG and cyclic graph traversal.
+- Independent oracles for graph traversal, chronology, schema compatibility,
+  generated supported SQL, snapshots, and medium-scale graph stress.
 - UTC-normalized event chronology and deterministic multi-run job status.
 - Versioned graph snapshots with deterministic replay and corruption rejection.
 - CLI round-trip and snapshot outputs are written with a synced temporary file
@@ -67,6 +69,8 @@ The current foundation includes:
   reported as `unknown` with zero active runs instead of "job not found".
 - A CLI that validates NDJSON event files, reports impact, checks job status,
   snapshots and replays graphs, and gates schema changes.
+- Machine-readable `impact-json`, `upstream-json`, and `status-json` reports
+  with separate namespace/name identities for automation.
 
 ## Installation
 
@@ -75,7 +79,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.15.0
+moon add 404-32/moonlineage@0.16.0
 ```
 
 Build from source:
@@ -99,8 +103,11 @@ Run a realistic impact query:
 ```bash
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- impact-json examples/orders.ndjson s3 raw/orders
 moon run cmd/main -- upstream examples/orders.ndjson ml fraud-model-v3
+moon run cmd/main -- upstream-json examples/orders.ndjson ml fraud-model-v3
 moon run cmd/main -- status examples/orders.ndjson orders clean
+moon run cmd/main -- status-json examples/orders.ndjson orders clean
 moon run cmd/main -- roundtrip compat/run-event.json _build/run-event.roundtrip.json
 moon run cmd/main -- roundtrip compat/dataset-event.json _build/dataset-event.json
 moon run cmd/main -- roundtrip compat/job-event.json _build/job-event.json
@@ -199,16 +206,18 @@ Both numerical maturity thresholds are already exceeded. The remaining contest
 work is adversarial hardening, three consecutive feature-free audit rounds,
 and final Windows/Linux release evidence review.
 
-Independent graph oracles and a reproducible end-to-end benchmark now exist in
-CI and `scripts/`.
+Independent graph, chronology, schema, generated-SQL, snapshot, and stress
+oracles plus a reproducible release-mode benchmark now exist in CI and
+`scripts/`.
 
 ## Known limitations
 
 - Runtime graph state is in memory; versioned snapshot persistence and replay
   are available, but there is no incremental database store yet.
-- Graph query complexity grows with the number of known jobs and datasets.
-  Large-scale indexing is not implemented; the reproducible benchmark currently
-  covers up to 5,000 jobs on one host and is not a production SLA.
+- In-memory indexes cover event/job/run/dataset lookup and ordered graph
+  adjacency, but there is no persistent index beyond whole-file snapshots.
+  The reproducible benchmark covers up to 5,000 jobs on one host and is not a
+  production SLA.
 - CLI inputs must be regular files and are limited to 64 MiB, checked before
   reading. The entire accepted input currently resides in memory.
 - Individual event lines are limited to 1 MiB of UTF-8 data and NDJSON input is

@@ -43,6 +43,7 @@ def run_once(
     event_path: Path,
     job_count: int,
     downstream: bool,
+    mode_args: list[str],
 ) -> float:
     started = time.perf_counter()
     command = "impact" if downstream else "upstream"
@@ -50,6 +51,7 @@ def run_once(
         [
             moon,
             "run",
+            *mode_args,
             "cmd/main",
             "--",
             command,
@@ -83,6 +85,11 @@ def main() -> int:
     parser.add_argument("--moon", default="moon")
     parser.add_argument("--sizes", default="100,500,1000")
     parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="measure debug execution instead of the default release profile",
+    )
     parser.add_argument("--output")
     args = parser.parse_args()
 
@@ -93,19 +100,33 @@ def main() -> int:
         raise SystemExit("--repeat must be positive")
 
     cases = []
+    mode_args = ["--debug"] if args.debug else ["--release"]
+    profile = "debug" if args.debug else "release"
     with tempfile.TemporaryDirectory(prefix="moonlineage-benchmark-") as temp:
         event_path = Path(temp) / "chain.ndjson"
         write_chain(event_path, 1)
-        run_once(args.moon, event_path, 1, downstream=True)
-        run_once(args.moon, event_path, 1, downstream=False)
+        run_once(args.moon, event_path, 1, True, mode_args)
+        run_once(args.moon, event_path, 1, False, mode_args)
         for job_count in sizes:
             write_chain(event_path, job_count)
             downstream_elapsed = [
-                run_once(args.moon, event_path, job_count, downstream=True)
+                run_once(
+                    args.moon,
+                    event_path,
+                    job_count,
+                    True,
+                    mode_args,
+                )
                 for _ in range(args.repeat)
             ]
             upstream_elapsed = [
-                run_once(args.moon, event_path, job_count, downstream=False)
+                run_once(
+                    args.moon,
+                    event_path,
+                    job_count,
+                    False,
+                    mode_args,
+                )
                 for _ in range(args.repeat)
             ]
             cases.append(
@@ -126,6 +147,7 @@ def main() -> int:
 
     report = {
         "schema": "moonlineage.graph-benchmark.v1",
+        "profile": profile,
         "measured_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "environment": {
             "platform": platform.platform(),
@@ -135,7 +157,7 @@ def main() -> int:
             "python": platform.python_version(),
         },
         "workflow": (
-            "CLI process start + NDJSON parse + incremental graph build + "
+            f"{profile} CLI process start + NDJSON parse + incremental graph build + "
             "transitive graph query + affected-job query, measured separately "
             "for downstream and upstream"
         ),

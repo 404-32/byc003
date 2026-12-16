@@ -96,6 +96,14 @@ test "published static event and snapshot invariants" {
   exposed.clear()
   assert_eq(graph.source_events().length(), 1)
 }
+
+///|
+test "published parsed JSON schema API" {
+  let schema =
+    #|{"fields":[{"name":"payload","type":"STRUCT","fields":[{"name":"id","type":"LONG"}]}]}
+  let fields = @moonlineage.decode_schema_json(@json.parse(schema)).unwrap()
+  assert_eq(fields.length(), 1)
+}
 """
 
 
@@ -153,7 +161,10 @@ def main() -> int:
             hashes[relative] = local_hash
 
         (consumer / "moon.pkg").write_text(
-            'import {\n  "404-32/moonlineage",\n} for "test"\n',
+            'import {\n'
+            '  "404-32/moonlineage",\n'
+            '  "moonbitlang/core/json",\n'
+            '} for "test"\n',
             encoding="utf-8",
         )
         (consumer / "consumer_test.mbt").write_text(
@@ -162,7 +173,7 @@ def main() -> int:
         )
         run([args.moon, "check", "--deny-warn"], consumer)
         test_result = run([args.moon, "test"], consumer)
-        if "Total tests: 2, passed: 2, failed: 0." not in test_result.stdout:
+        if "Total tests: 3, passed: 3, failed: 0." not in test_result.stdout:
             raise AssertionError(
                 f"published consumer tests did not all pass:\n{test_result.stdout}"
             )
@@ -193,14 +204,39 @@ def main() -> int:
             "ml/fraud-model-v3",
         )
         run_installed_cli(
+            "impact-json",
+            [
+                "impact-json",
+                "examples/orders.ndjson",
+                "s3",
+                "raw/orders",
+            ],
+            '"direction": "downstream"',
+        )
+        run_installed_cli(
             "upstream",
             ["upstream", "examples/orders.ndjson", "ml", "fraud-model-v3"],
             "s3/raw/orders",
         )
         run_installed_cli(
+            "upstream-json",
+            [
+                "upstream-json",
+                "examples/orders.ndjson",
+                "ml",
+                "fraud-model-v3",
+            ],
+            '"direction": "upstream"',
+        )
+        run_installed_cli(
             "status",
             ["status", "examples/orders.ndjson", "orders", "clean"],
             "Lifecycle: succeeded",
+        )
+        run_installed_cli(
+            "status-json",
+            ["status-json", "examples/orders.ndjson", "orders", "clean"],
+            '"lifecycle": "succeeded"',
         )
         roundtrip_path = consumer / "installed-roundtrip.json"
         run_installed_cli(

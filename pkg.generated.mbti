@@ -39,6 +39,8 @@ pub fn decode_run_event(@json.Json) -> Result[LineageEvent, String]
 
 pub fn decode_run_event_text(StringView) -> Result[LineageEvent, String]
 
+pub fn decode_schema_json(@json.Json) -> Result[Array[SchemaField], String]
+
 pub fn decode_schema_text(StringView) -> Result[Array[SchemaField], String]
 
 pub fn diff_schema(Array[SchemaField], Array[SchemaField]) -> Array[SchemaChange]
@@ -112,6 +114,8 @@ pub struct DatasetId {
   namespace_id : String
   name : String
 }
+pub fn DatasetId::name(Self) -> String
+pub fn DatasetId::namespace_id(Self) -> String
 pub fn DatasetId::new(String, String) -> Self
 pub fn DatasetId::qualified_name(Self) -> String
 
@@ -158,6 +162,8 @@ pub struct JobId {
   namespace_id : String
   name : String
 }
+pub fn JobId::name(Self) -> String
+pub fn JobId::namespace_id(Self) -> String
 pub fn JobId::new(String, String) -> Self
 pub fn JobId::qualified_name(Self) -> String
 
@@ -217,11 +223,17 @@ pub fn LineageEvent::with_facets(String, String, String, RunState, String, JobId
 pub struct LineageGraph {
   events : Array[LineageEvent]
   jobs : Array[JobRecord]
+  job_indices : Map[String, Int32]
   datasets : Array[DatasetId]
+  dataset_indices : Map[String, Int32]
+  input_jobs : Map[String, Array[Int32]]
+  output_jobs : Map[String, Array[Int32]]
   runs : Array[RunRecord]
+  run_indices : Map[String, Int32]
   mut next_event_order : Int32
   mut loaded_event_count : Int32
   source_events : Array[OpenLineageEvent]
+  source_event_indices : Map[String, Array[Int32]]
 }
 pub fn LineageGraph::apply(Self, LineageEvent) -> Bool
 pub fn LineageGraph::apply_dataset_event(Self, DatasetEvent) -> Unit
@@ -262,6 +274,9 @@ pub struct RunRecord {
   mut latest_event_type : RunState
   mut lifecycle_state : JobLifecycleState
   mut latest_ingestion_order : Int32
+  mut lifecycle_event_time_key : EventTimeKey
+  mut lifecycle_ingestion_order : Int32
+  mut has_lifecycle_event : Bool
 }
 
 #derive(Eq, @debug.Debug)

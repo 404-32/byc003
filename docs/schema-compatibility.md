@@ -32,6 +32,10 @@ moon run cmd/main -- schema-check \
   compat/schema-compatible-after.json
 ```
 
+Library callers that already parsed JSON can pass the value to
+`decode_schema_json`; `decode_schema_text` is its text-parsing wrapper and the
+CLI uses the parsed form to avoid duplicate parsing.
+
 ## Classification
 
 | Change | Severity | Compatible |
@@ -96,3 +100,9 @@ evidence or transform the stable schema into their own reporting format.
   round-trips but do not change compatibility severity.
 - This policy is not a replacement for data-contract tests that inspect actual
   values and downstream query behavior.
+
+## Independent verification
+
+`scripts/verify_schema_oracle.py` generates 20 deterministic nested schema
+transitions, computes expected change multisets and severity independently in
+Python, verifies CLI exit codes and JSON reports, and is part of CI.

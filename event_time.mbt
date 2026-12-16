@@ -65,7 +65,11 @@ fn event_time_days_from_civil(
   if month <= 2 {
     adjusted_year -= 1L
   }
-  let era = adjusted_year / 400L
+  let era = if adjusted_year >= 0L {
+    adjusted_year / 400L
+  } else {
+    (adjusted_year - 399L) / 400L
+  }
   let year_of_era = adjusted_year - era * 400L
   let mut shifted_month = month.to_int64()
   if month > 2 {

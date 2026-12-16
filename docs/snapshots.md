@@ -34,6 +34,9 @@ moon run cmd/main -- replay _build/orders.snapshot.json
 ```
 
 The CLI writes each snapshot through a synced, uniquely named temporary file
-and same-directory atomic replacement. Snapshots provide whole-file replacement;
-incremental storage, concurrent writers merging, and snapshot compression
-remain future work.
+created with exclusive create semantics, then same-directory atomic replacement.
+Snapshots provide whole-file replacement; incremental storage, concurrent
+writers merging, and snapshot compression remain future work.
+
+`scripts/verify_snapshot_matrix.py` exercises 12 deterministic valid, duplicate,
+corrupt, version-mismatched, truncated, and nested-invalid snapshot cases in CI.
