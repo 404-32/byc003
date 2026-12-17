@@ -569,6 +569,10 @@ pub fn decode_run_event(value : Json) -> Result[LineageEvent, String] {
 pub fn decode_run_event_text(
   input : StringView,
 ) -> Result[LineageEvent, String] {
+  match validate_json_nesting(input) {
+    Ok(_) => ()
+    Err(message) => return Err("invalid JSON: \{message}")
+  }
   let value = @json.parse(input, reject_duplicate_keys=true) catch {
     error => return Err("invalid JSON: \{error.to_string()}")
   }

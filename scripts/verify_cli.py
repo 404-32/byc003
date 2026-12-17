@@ -768,6 +768,45 @@ def main() -> int:
             "deleted schema facet diagnostic is missing",
         )
 
+        deep_schema = temp_root / "deep-schema.json"
+        parts = ['{"fields":[']
+        for index in range(127):
+            parts.append(f'{{"name":"f{index}","type":"STRUCT","fields":[')
+        parts.append('{"name":"leaf","type":"LONG"}')
+        parts.extend("]}" for _ in range(127))
+        parts.append("]}")
+        deep_schema.write_text("".join(parts), encoding="utf-8")
+        deep_result = run_cli(
+            args.moon,
+            ["schema-check", str(deep_schema), str(deep_schema)],
+        )
+        expect(
+            deep_result.returncode == 2
+            and "nesting depth exceeds the 256-level limit" in deep_result.stderr,
+            "excessive schema nesting must fail with a controlled diagnostic",
+        )
+        near_limit_schema = temp_root / "near-limit-schema.json"
+        parts = ['{"fields":[']
+        for index in range(126):
+            parts.append(f'{{"name":"f{index}","type":"STRUCT","fields":[')
+        parts.append('{"name":"leaf","type":"LONG"}')
+        parts.extend("]}" for _ in range(126))
+        parts.append("]}")
+        near_limit_schema.write_text("".join(parts), encoding="utf-8")
+        near_limit_result = run_cli(
+            args.moon,
+            [
+                "schema-check",
+                str(near_limit_schema),
+                str(near_limit_schema),
+            ],
+        )
+        expect(
+            near_limit_result.returncode == 0
+            and json.loads(near_limit_result.stdout)["compatible"] is True,
+            "schema nesting at depth 255 must remain accepted",
+        )
+
         control_payload = (
             '{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z",'
             '"producer":"https://example.com/producer","schemaURL":'

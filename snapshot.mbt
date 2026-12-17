@@ -62,6 +62,10 @@ pub fn replay_snapshot_json(value : Json) -> Result[LineageGraph, String] {
 pub fn replay_snapshot_json_text(
   input : StringView,
 ) -> Result[LineageGraph, String] {
+  match validate_json_nesting(input) {
+    Ok(_) => ()
+    Err(message) => return Err("invalid snapshot JSON: \{message}")
+  }
   let value = @json.parse(input, reject_duplicate_keys=true) catch {
     error => return Err("invalid snapshot JSON: \{error.to_string()}")
   }

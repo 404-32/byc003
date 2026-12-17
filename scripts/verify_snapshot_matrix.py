@@ -109,6 +109,12 @@ def cases() -> list[tuple[str, str, int, str]]:
             2,
             "$.events[0]",
         ),
+        (
+            "excessive-json-depth",
+            "[" * 300 + "]" * 300,
+            2,
+            "JSON nesting depth exceeds the 256-level limit",
+        ),
     ]
     for name, payload, code, diagnostic in malformed:
         result.append((name, payload, code, diagnostic))

@@ -17,7 +17,8 @@ cached package state.
    package manifest, and nested adapter source against the checkout.
 7. Runs strict checking and three public API tests in the consumer, covering
    graph queries, static-event idempotency, static-job status, defensive
-   source-event snapshots, and parsed-JSON schema decoding.
+   source-event snapshots, and parsed-JSON schema decoding. The same three
+   public API tests are also executed on the native target.
 8. Executes the installed CLI from the exact downloaded package archive through
    `demo`, `validate`, `impact`, `impact-json`, `upstream`, `upstream-json`,
    `status`, `status-json`, `roundtrip`, `snapshot`, `replay`, `schema-check`,
@@ -42,6 +43,7 @@ The command exits nonzero when:
 - a critical file is missing;
 - source and published hashes differ;
 - consumer checking or tests fail;
+- native public API tests fail or a platform C compiler is unavailable;
 - an installed CLI command fails or returns unexpected output;
 
 No timing threshold is involved. Network access to Mooncakes is required.

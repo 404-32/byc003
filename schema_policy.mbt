@@ -73,6 +73,10 @@ pub fn schema_compatibility_report(
 pub fn decode_schema_text(
   input : StringView,
 ) -> Result[Array[SchemaField], String] {
+  match validate_json_nesting(input) {
+    Ok(_) => ()
+    Err(message) => return Err("invalid schema JSON: \{message}")
+  }
   let value = @json.parse(input, reject_duplicate_keys=true) catch {
     error => return Err("invalid schema JSON: \{error.to_string()}")
   }

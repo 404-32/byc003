@@ -23,6 +23,7 @@ Replay rejects:
 - unknown snapshot schema versions;
 - unsupported OpenLineage versions;
 - missing or non-array event collections;
+- text JSON nesting deeper than 256 object/array levels, before parsing;
 - CLI snapshots containing more than 10,000 events;
 - invalid nested events, with the failing array index in the diagnostic.
 
@@ -38,5 +39,6 @@ created with exclusive create semantics, then same-directory atomic replacement.
 Snapshots provide whole-file replacement; incremental storage, concurrent
 writers merging, and snapshot compression remain future work.
 
-`scripts/verify_snapshot_matrix.py` exercises 12 deterministic valid, duplicate,
-corrupt, version-mismatched, truncated, and nested-invalid snapshot cases in CI.
+`scripts/verify_snapshot_matrix.py` exercises 13 deterministic valid, duplicate,
+corrupt, version-mismatched, truncated, excessively nested, and nested-invalid
+snapshot cases in CI.

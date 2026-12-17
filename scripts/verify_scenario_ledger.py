@@ -33,6 +33,8 @@ CLI_SCENARIOS = [
     "cli/schema-dataset-mismatch",
     "cli/schema-duplicate-field",
     "cli/schema-deleted-facet",
+    "cli/deep-schema-rejected",
+    "cli/schema-depth-boundary",
     "cli/event-missing-schema-url",
     "cli/roundtrip-atomic",
     "cli/roundtrip-mixed-families",
@@ -57,6 +59,7 @@ ADAPTER_SCENARIOS = [
     "adapter/python-consumer-reconstruction",
     "adapter/explicit-run-metadata",
     "adapter/duplicate-output-path-rejected",
+    "adapter/alias-path-collision-rejected",
     "adapter/invalid-run-id-rejected",
     "adapter/inverted-time-range-rejected",
     "adapter/directory-input-rejected",
@@ -82,6 +85,7 @@ def entries() -> list[tuple[str, str]]:
             ("input-matrix", "roundtrip-10000-events"),
             ("input-matrix", "snapshot-event-count-limit"),
             ("input-matrix", "exact-snapshot-event-boundary"),
+            ("input-matrix", "excessive-json-depth"),
         ]
     )
 

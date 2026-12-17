@@ -25,6 +25,16 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
 }
 
 ///|
+async fn same_existing_path(left : String, right : String) -> Bool {
+  if left == right {
+    return true
+  }
+  let left_real = @fs.realpath(left) catch { _ => return false }
+  let right_real = @fs.realpath(right) catch { _ => return false }
+  left_real == right_real
+}
+
+///|
 async fn main {
   let args = @env.args()
   if args.length() != 4 && args.length() != 7 {
@@ -33,7 +43,10 @@ async fn main {
     )
     @env.exit(2)
   }
-  if args[1] == args[2] || args[1] == args[3] || args[2] == args[3] {
+  let input_is_output = same_existing_path(args[1], args[2])
+  let input_is_events = same_existing_path(args[1], args[3])
+  let output_is_events = same_existing_path(args[2], args[3])
+  if input_is_output || input_is_events || output_is_events {
     eprintln(
       "adapter failed: input, Parquet output, and event output paths must be distinct",
     )

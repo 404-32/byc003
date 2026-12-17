@@ -177,6 +177,18 @@ def main() -> int:
             raise AssertionError(
                 f"published consumer tests did not all pass:\n{test_result.stdout}"
             )
+        native_test_result = run(
+            [args.moon, "test", "--target", "native"],
+            consumer,
+        )
+        if (
+            "Total tests: 3, passed: 3, failed: 0."
+            not in native_test_result.stdout
+        ):
+            raise AssertionError(
+                "published consumer native tests did not all pass:\n"
+                f"{native_test_result.stdout}"
+            )
 
         cli_results: dict[str, bool] = {}
 
@@ -281,6 +293,7 @@ def main() -> int:
         "source_commit": commit,
         "installed_exact_version": True,
         "public_api_test_passed": True,
+        "native_public_api_test_passed": True,
         "installed_cli_commands": cli_results,
         "critical_file_sha256": hashes,
     }

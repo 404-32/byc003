@@ -330,6 +330,10 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
 ///|
 async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
   let text = read_bounded_text(path)
+  match @moonlineage.validate_json_nesting(text) {
+    Ok(_) => ()
+    Err(message) => raise Failure::Failure("invalid snapshot JSON: \{message}")
+  }
   let value = @json.parse(text, reject_duplicate_keys=true) catch {
     error =>
       raise Failure::Failure("invalid snapshot JSON: \{error.to_string()}")
@@ -362,6 +366,10 @@ struct SchemaInput {
 ///|
 async fn load_schema(path : String) -> SchemaInput {
   let text = read_bounded_text(path)
+  match @moonlineage.validate_json_nesting(text) {
+    Ok(_) => ()
+    Err(message) => raise Failure::Failure("invalid schema JSON: \{message}")
+  }
   let value = @json.parse(text, reject_duplicate_keys=true) catch {
     error => raise Failure::Failure("invalid schema JSON: \{error.to_string()}")
   }
