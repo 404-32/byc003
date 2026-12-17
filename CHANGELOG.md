@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.17.0
+
+- Audit finding: deeply nested JSON around 2,000 levels crashed the Wasm
+  runtime with an uncaught RangeError. Add `MAX_JSON_NESTING_DEPTH = 256` and
+  `validate_json_nesting`, and run the pre-parse guard for OpenLineage events,
+  schema documents, snapshot replay, and CLI schema/snapshot loading.
+- Add exact-depth boundary regressions: a valid 255/256-level structure is
+  accepted while deeper Schema, event, and snapshot inputs exit with status 2
+  and an actionable limit diagnostic.
+- Extend Windows/Linux CI with native core tests and a native CLI demo; extend
+  exact-version release consumption with 3 native public API tests while
+  retaining all 13 installed CLI workflows.
+- Harden MoonFrame adapter path collision checks with `realpath`, rejecting
+  relative aliases such as `../data/orders.csv` that point at the CSV input
+  before any output is written.
+- Expand the core suite to 99 tests and the de-duplicated executable scenario
+  ledger to 236 scenarios (13 adapter scenarios, 35 CLI scenarios, and 51
+  input/resource scenarios).
+
 ## 0.16.0
 
 - Track each run's latest event and lifecycle-bearing event independently, so

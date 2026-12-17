@@ -13,6 +13,8 @@ pub const DATASET_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2
 
 pub const JOB_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent"
 
+pub const MAX_JSON_NESTING_DEPTH : Int32 = 256
+
 pub const OPENLINEAGE_SPEC_VERSION : String = "2.0.2"
 
 pub const RUN_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
@@ -68,6 +70,8 @@ pub fn replay_snapshot_json(@json.Json) -> Result[LineageGraph, String]
 pub fn replay_snapshot_json_text(StringView) -> Result[LineageGraph, String]
 
 pub fn schema_compatibility_report(Array[SchemaField], Array[SchemaField]) -> SchemaCompatibilityReport
+
+pub fn validate_json_nesting(StringView) -> Result[Unit, String]
 
 // Errors
 

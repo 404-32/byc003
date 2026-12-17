@@ -77,7 +77,7 @@ The command writes the report to stdout and uses these exit codes:
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Compatible, including warnings |
-| `2` | Invalid JSON, duplicate field, missing or deleted schema facet, mismatched dataset identity, or bad arguments |
+| `2` | Invalid JSON, JSON nesting beyond 256 levels, duplicate field, missing or deleted schema facet, mismatched dataset identity, or bad arguments |
 | `3` | At least one breaking change |
 
 Duplicate field names and malformed JSON are rejected before comparison because

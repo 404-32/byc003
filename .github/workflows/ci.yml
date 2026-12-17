@@ -97,6 +97,12 @@ jobs:
           moon test -p 404-32/moonlineage --target wasm-gc
           moon test -p 404-32/moonlineage --target js
 
+      - name: Test core on native target
+        run: moon test --target native
+
+      - name: Run native CLI demo
+        run: moon run --target native cmd/main -- demo
+
       - name: Run demo
         run: moon run cmd/main -- demo
 

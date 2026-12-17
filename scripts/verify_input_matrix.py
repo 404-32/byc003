@@ -405,10 +405,21 @@ def main() -> int:
                 f"exactly 10000 snapshot events must pass: {result.stderr}"
             )
 
+        deep_event = root / "deep-event.ndjson"
+        deep_payload = (
+            compact[:-1] + ',"x-deep":' + "[" * 300 + "]" * 300 + "}"
+        )
+        deep_event.write_text(deep_payload, encoding="utf-8")
+        result = run_cli(args.moon, deep_event)
+        if result.returncode != 2 or "256-level limit" not in result.stderr:
+            raise AssertionError(
+                f"deep JSON event was not rejected safely: {result.stderr}"
+            )
+
     print(
         f"MoonLineage input matrix: 1 valid baseline, 3 accepted boundary cases, "
         f"1 max-scale roundtrip, {len(matrix)} malformed, and "
-        "4 resource-limit failures passed"
+        "5 resource-limit failures passed"
     )
     return 0
 

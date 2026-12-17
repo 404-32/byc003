@@ -169,6 +169,26 @@ def main() -> int:
         if collision_path.exists():
             raise AssertionError("path collision must not overwrite an output")
 
+        fixture_before = FIXTURE.read_bytes()
+        alias_input = FIXTURE.parent / ".." / "data" / "orders.csv"
+        alias_collision = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(alias_input),
+                str(root / "alias-collision.ndjson"),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if "must be distinct" not in alias_collision.stderr:
+            raise AssertionError("alias path collision diagnostic is missing")
+        if FIXTURE.read_bytes() != fixture_before:
+            raise AssertionError("alias path collision overwrote the CSV input")
+
         invalid_parquet = root / "invalid-metadata.parquet"
         invalid_events = root / "invalid-metadata.ndjson"
         invalid_metadata = run(

@@ -143,9 +143,9 @@ tagged commit.
 
 `scripts/verify_release_consumer.py` requires a clean checkout, installs the
 exact registry version into a temporary consumer, compares critical source
-hashes, runs 3 public API tests, and executes all 13 documented CLI workflows
-from the installed archive. Release evidence is emitted as JSON and is keyed to
-the source commit.
+hashes, runs 3 public API tests on default and native targets, and executes all
+13 documented CLI workflows from the installed archive. Release evidence is
+emitted as JSON and is keyed to the source commit.
 
 ## Nightly selection
 
@@ -206,11 +206,13 @@ is a capability threshold, not an exact line-count copy:
 - the final gate is repeated through three consecutive feature-free audit runs.
 
 The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
-contains 98 tests after the 2026-12-16 hardening run. The formal ledger contains
-231 de-duplicated executable scenarios, including independent chronology,
-schema, generated-SQL, snapshot, graph, and stress oracles. The remaining
-maturity-gate work is continued adversarial hardening, three consecutive
-feature-free audit rounds, and final cross-platform evidence review.
+contains 99 tests after the 2026-12-17 audit, including native CI coverage. The
+formal ledger contains 236 de-duplicated executable scenarios, including
+independent chronology, schema, generated-SQL, snapshot, graph, and stress
+oracles. The 2026-12-17 audit closed a deeply nested JSON stack-overflow crash
+and an adapter real-path alias collision. The remaining maturity-gate work is
+continued adversarial hardening, three consecutive feature-free audit rounds,
+and final cross-platform evidence review.
 
 Each nightly run should send a concise progress report with implemented changes,
 verification results, released version, and remaining risks. This report must

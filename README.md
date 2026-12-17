@@ -19,8 +19,9 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
-The core suite has 98 meaningful tests on the default target, Wasm GC, and JS.
-The formal scenario ledger contains 231 de-duplicated executable scenarios.
+The core suite has 99 meaningful tests on the default target, Wasm GC, JS, and
+native targets. The formal scenario ledger contains 236 de-duplicated
+executable scenarios.
 Routine progress is still reported separately from maturity parity until
 feature-free audits and final cross-platform review are complete.
 
@@ -65,6 +66,8 @@ The current foundation includes:
   input line limits, and bounded snapshot replay.
 - Lossless `_deleted` facet handling without treating a deleted schema facet as
   a set of active fields.
+- Pre-parse JSON nesting limit (256 levels) for events, schemas, and snapshots
+  with controlled diagnostics instead of runtime stack overflow.
 - Accurate status for static JobEvent definitions: a known job with no run is
   reported as `unknown` with zero active runs instead of "job not found".
 - A CLI that validates NDJSON event files, reports impact, checks job status,
@@ -79,7 +82,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.16.0
+moon add 404-32/moonlineage@0.17.0
 ```
 
 Build from source:
@@ -225,13 +228,18 @@ oracles plus a reproducible release-mode benchmark now exist in CI and
   offending item. CLI snapshot replay enforces the same 10,000-event limit.
 - Producer and facet metadata accept ASCII RFC 3986 URIs, not arbitrary
   colon-containing text or non-ASCII IRIs.
+- JSON text inputs are limited to 256 nested object/array levels. Programmatic
+  `Json` values passed directly to library decode APIs are outside this text
+  preflight.
 - Schema compatibility operates on OpenLineage field metadata. It does not infer
   SQL semantics, default values, or downstream consumer-specific behavior.
 - Column lineage accepts only the documented direct-reference subset. CTEs,
   subqueries, functions, window expressions, `SELECT *`, and non-inner joins
   fail explicitly instead of returning partial lineage.
-- The pure core is tested on wasm, wasm-gc, and JS. The file-based CLI uses
-  MoonBit async filesystem APIs and targets wasm/native.
+- The pure core is tested on wasm, wasm-gc, JS, and native. Native builds
+  require a platform C compiler (MSVC on Windows; GCC/Clang on Unix-like
+  systems). The file-based CLI uses MoonBit async filesystem APIs and targets
+  wasm/native.
 - MoonFrame's Parquet writer targets the destination directly. The adapter's
   lineage event file is atomically replaced, but the Parquet artifact is not
   transactionally committed with the event file.

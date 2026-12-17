@@ -10,10 +10,10 @@ README claim alone.
 | 2. Public GitHub repository with clear history | Public repository and focused commits: initial implementation, OpenLineage interoperability, correctness hardening, and nightly quality policy. |
 | 3. Clear source structure and working core features | Root package contains the model/graph and OpenLineage codec; `cmd/main` is the file CLI; `compat/` and `scripts/` contain conformance fixtures and external verification. |
 | 4. Reproducible README | README documents the compiler minimum, package installation, source build, CLI commands, event format, examples, compatibility baseline, and known limitations. |
-| 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, portable-target tests, CLI scenarios, independent graph-oracle checks, the MoonFrame adapter, and OpenLineage interoperability. |
+| 5. CI covers check, build, and test | GitHub Actions installs MoonBit and Python, checks the compiler minimum, runs a release build, formatting, strict checks, unit tests, Wasm GC/JS/native core tests, a native CLI demo, CLI scenarios, independent oracles, the MoonFrame adapter, and OpenLineage interoperability on Windows and Linux. |
 | 6. Runnable example | `moon run cmd/main -- demo`, `examples/orders.ndjson`, `examples/column-lineage.sql`, the MoonFrame CSV-to-Parquet program, impact/upstream queries, and compatibility round trips run without private services. |
-| 7. Complete tests for core paths | Both numerical thresholds remain exceeded. The root package has 98 core tests covering all three event families, static-event idempotency, defensive snapshots, invalid URIs and inputs, schema facet metadata, deleted facets, recursive nested schema compatibility, parsed-JSON schema decoding, round trips, UTC chronology, fractional timestamps, year-0000 calendar conversion, out-of-order lifecycle events, multi-run and static-job status, indexed identity keys, late-edge adjacency ordering, snapshot replay/corruption, event-family dispatch, self-loops, deterministic deduplication, directional graph traversal, false-positive impact cases, cycles, compatibility policy, every documented bounded-SQL rejection class, and column lineage; 3 additional adapter tests run in the pinned MoonFrame module. `scripts/verify_scenario_ledger.py` derives 231 unique executable scenarios: CLI 33, input matrix 50, chronology oracle 41, schema oracle 20, graph oracle 36, generated column oracle 12, legacy column lineage 11, snapshot matrix 12, graph stress 4, and adapter 12. The OpenLineage fixture path adds official-schema, independent URI/RFC 3339 format guards, and Python-consumer evidence. A reproducible release-profile benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
-| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.16.0`; exact publication is verified with a clean temporary consumer, source-hash comparison covering all root, CLI, and MoonFrame adapter sources, three public API tests, and all thirteen documented CLI workflows executed from the freshly installed archive. |
+| 7. Complete tests for core paths | Both numerical thresholds remain exceeded. The root package has 99 core tests covering all three event families, static-event idempotency, defensive snapshots, invalid URIs and inputs, JSON nesting-depth rejection at the exact 256/257 boundary, schema facet metadata, deleted facets, recursive nested schema compatibility, parsed-JSON schema decoding, round trips, UTC chronology, fractional timestamps, year-0000 calendar conversion, out-of-order lifecycle events, multi-run and static-job status, indexed identity keys, late-edge adjacency ordering, snapshot replay/corruption, event-family dispatch, self-loops, deterministic deduplication, directional graph traversal, false-positive impact cases, cycles, compatibility policy, every documented bounded-SQL rejection class, and column lineage; 3 additional adapter tests run in the pinned MoonFrame module. `scripts/verify_scenario_ledger.py` derives 236 unique executable scenarios: CLI 35, input matrix 51, chronology oracle 41, schema oracle 20, graph oracle 36, generated column oracle 12, legacy column lineage 11, snapshot matrix 13, graph stress 4, and adapter 13. The OpenLineage fixture path adds official-schema, independent URI/RFC 3339 format guards, and Python-consumer evidence. A reproducible release-profile benchmark records hardware and measured input sizes without asserting hardware-dependent pass thresholds. |
+| 8. Published on Mooncakes | The Mooncakes edition is `404-32/moonlineage@0.17.0`; exact publication is verified with a clean temporary consumer, source-hash comparison covering all root, CLI, and MoonFrame adapter sources, 3 public API tests on both the default and native targets, and all thirteen documented CLI workflows executed from the freshly installed archive. |
 | 9. OSI-approved license and source compliance | Apache-2.0 license. OpenLineage specification fixtures are pinned and attributed in `compat/spec/THIRD_PARTY_NOTICES.md`; no reference implementation source is copied. |
 
 ## Mandatory release gate
@@ -26,6 +26,8 @@ moon check --deny-warn
 moon test
 moon test -p 404-32/moonlineage --target wasm-gc
 moon test -p 404-32/moonlineage --target js
+moon test --target native
+moon run --target native cmd/main -- demo
 moon run cmd/main -- demo
 moon run cmd/main -- validate examples/orders.ndjson
 moon run cmd/main -- status examples/orders.ndjson orders clean
@@ -72,6 +74,8 @@ commands succeed.
 - Single events/lines above 1 MiB of UTF-8 data and NDJSON files above 10,000
   events are rejected before parsing the offending item. CLI snapshot replay
   also enforces the 10,000-event bound.
+- Text JSON inputs are rejected before parsing above 256 nested object/array
+  levels; this bound applies to OpenLineage events, schemas, and snapshots.
 - Custom facet payloads are preserved but not semantically validated against
   every registered custom schema.
 - Producer and facet metadata accept RFC 3986 ASCII URIs; non-ASCII IRIs and
@@ -79,7 +83,8 @@ commands succeed.
 - MoonFrame's Parquet destination is written directly. Lineage event files are
   atomically replaced, but Parquet and events are not one atomic transaction.
 - The CLI file workflow uses the MoonBit async filesystem backend; the pure
-  library is separately tested on wasm-gc and JavaScript.
+  library is separately tested on wasm-gc, JavaScript, and native. Native
+  builds require MSVC on Windows or GCC/Clang on Unix-like systems.
 
 These boundaries are also listed in the README, compatibility document, and
 development roadmap.

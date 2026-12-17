@@ -1838,3 +1838,25 @@ test "late edges preserve job insertion order in indexed adjacency" {
   assert_eq(graph.direct_upstream_datasets(y), [x, b])
   assert_eq(graph.upstream_datasets(y), [x, b])
 }
+
+///|
+test "JSON nesting guard accepts the exact limit and rejects deeper input" {
+  let open = StringBuilder()
+  let close = StringBuilder()
+  let mut index = 0
+  while index < 256 {
+    open.write_char('[')
+    close.write_char(']')
+    index += 1
+  }
+  let at_limit = open.to_string() + close.to_string()
+  assert_eq(@moonlineage.validate_json_nesting(at_limit), Ok(()))
+
+  let too_deep = "[" + at_limit + "]"
+  match @moonlineage.validate_json_nesting(too_deep) {
+    Ok(_) => fail("expected nesting limit rejection")
+    Err(message) => assert_true(message.contains("256-level limit"))
+  }
+  let quoted = "\"[[[not nesting]]]\""
+  assert_eq(@moonlineage.validate_json_nesting(quoted), Ok(()))
+}

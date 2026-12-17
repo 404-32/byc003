@@ -73,11 +73,13 @@ round-trip, impact, upstream, status, snapshot, replay, schema-check, and
 column-lineage workflows, including JSON impact/upstream/job-status reports.
 It has no dashboard or database dependency, making it useful in CI and local
 development. Input files are bounded to 64 MiB, event lines to 1 MiB of UTF-8
-data, and both NDJSON input and snapshot replay to 10,000 events. Human-readable
-dataset and job labels escape ASCII/C1 controls, Unicode line separators, and
-bidi formatting characters so untrusted names cannot inject terminal escapes
-or forge report lines. Output staging files are created exclusively before
-writing, then synced and atomically renamed.
+data, both NDJSON input and snapshot replay to 10,000 events, and text JSON
+nesting to 256 levels before parsing. Human-readable dataset and job labels
+escape ASCII/C1 controls, Unicode line separators, and bidi formatting
+characters so untrusted names cannot inject terminal escapes or forge report
+lines. Output staging files are created exclusively before writing, then synced
+and atomically renamed. Core tests and CLI demos run on native in addition to
+Wasm and JS targets when a platform C compiler is available.
 
 ## Design boundaries
 

@@ -63,9 +63,10 @@ MoonFrame reads them, and exits with a diagnostic when the input is a directory
 or another special file. Lineage event files are written through a synced,
 uniquely named temporary file and replaced atomically.
 
-It also rejects identical input/Parquet/event path arguments, invalid run IDs
-or timestamps, and a completion time that precedes the start time before
-creating outputs. The public `validate_run_metadata` and
+It also rejects identical or realpath-equivalent input/Parquet/event paths
+(including relative aliases such as `../data/orders.csv`), invalid run IDs or
+timestamps, and a completion time that precedes the start time before creating
+outputs. The public `validate_run_metadata` and
 `run_dataframe_adapter` APIs enforce the same metadata contract for direct
 library callers. The Parquet writer still targets its destination directly;
 atomic lineage-event publication does not make the Parquet file transactional
@@ -76,6 +77,9 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - exit code `2`;
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
+
+The nested module tests run on native in addition to its default target when a
+platform C compiler is available.
 
 ## Dependencies and licensing
 

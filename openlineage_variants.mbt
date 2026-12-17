@@ -237,6 +237,10 @@ pub fn decode_openlineage_event(
 pub fn decode_openlineage_event_text(
   input : StringView,
 ) -> Result[OpenLineageEvent, String] {
+  match validate_json_nesting(input) {
+    Ok(_) => ()
+    Err(message) => return Err("invalid JSON: \{message}")
+  }
   let value = @json.parse(input, reject_duplicate_keys=true) catch {
     error => return Err("invalid JSON: \{error.to_string()}")
   }
