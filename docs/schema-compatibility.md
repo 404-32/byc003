@@ -112,3 +112,6 @@ evidence or transform the stable schema into their own reporting format.
 `scripts/verify_schema_oracle.py` generates 20 deterministic nested schema
 transitions, computes expected change multisets and severity independently in
 Python, verifies CLI exit codes and JSON reports, and is part of CI.
+`scripts/verify_schema_scale.py` additionally validates a 30,000-field schema
+within the 1 MiB event-line bound through validation, lossless round-trip,
+no-op compatibility, and duplicate rejection with a timeout guard.

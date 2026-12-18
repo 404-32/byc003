@@ -76,7 +76,9 @@ The policy is exposed through `moonlineage.schema-compatibility.v1`, the
 tests. Exit code `3` denotes a breaking change; malformed input uses exit code
 `2`. `decode_schema_json` exposes the already-parsed JSON path, and
 `scripts/verify_schema_oracle.py` independently checks 20 generated nested
-schema transitions.
+schema transitions. `scripts/verify_schema_scale.py` runs a 30,000-field schema
+within the 1 MiB event-line bound through validation, lossless round-trip,
+no-op compatibility, and duplicate rejection with a timeout guard.
 
 ### P1.2 Bounded column-level lineage
 
@@ -210,11 +212,12 @@ is a capability threshold, not an exact line-count copy:
 
 The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
 contains 103 tests after the 2026-12-18 audit, including native CI coverage. The
-formal ledger contains 241 de-duplicated executable scenarios, including
-independent chronology, schema, generated-SQL, snapshot, graph, and stress
-oracles. The 2026-12-17/18 audits closed a deeply nested JSON stack-overflow
-crash, an adapter real-path alias collision, SQL token amplification, and
-inconsistent shorthand Schema metadata. The remaining maturity-gate work is
+formal ledger contains 244 de-duplicated executable scenarios, including
+independent chronology, schema, wide-schema, generated-SQL, snapshot, graph,
+and stress oracles. The 2026-12-17/18 audits closed a deeply nested JSON
+stack-overflow crash, an adapter real-path alias collision, SQL token
+amplification, inconsistent shorthand Schema metadata, and quadratic wide
+schema scans. The remaining maturity-gate work is
 continued adversarial hardening, three consecutive feature-free audit rounds,
 and final cross-platform evidence review.
 

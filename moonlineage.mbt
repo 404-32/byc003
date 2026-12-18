@@ -1049,16 +1049,22 @@ fn diff_schema_fields(
   prefix : String,
   changes : Array[SchemaChange],
 ) -> Unit {
+  let after_by_name : Map[String, SchemaField] = Map([])
+  for field in after {
+    after_by_name.set(field.name, field)
+  }
+  let before_names : Map[String, Bool] = Map([])
+  for field in before {
+    before_names.set(field.name, true)
+  }
   for old_field in before {
     let path = if prefix.is_empty() {
       old_field.name
     } else {
       "\{prefix}.\{old_field.name}"
     }
-    let mut found = false
-    for new_field in after {
-      if old_field.name == new_field.name {
-        found = true
+    match after_by_name.get(old_field.name) {
+      Some(new_field) => {
         if old_field.data_type != new_field.data_type {
           changes.push(
             TypeChanged(path, old_field.data_type, new_field.data_type),
@@ -1078,9 +1084,7 @@ fn diff_schema_fields(
           changes,
         )
       }
-    }
-    if !found {
-      changes.push(Removed(path, old_field.data_type))
+      None => changes.push(Removed(path, old_field.data_type))
     }
   }
   for new_field in after {
@@ -1089,13 +1093,7 @@ fn diff_schema_fields(
     } else {
       "\{prefix}.\{new_field.name}"
     }
-    let mut found = false
-    for old_field in before {
-      if old_field.name == new_field.name {
-        found = true
-      }
-    }
-    if !found {
+    if before_names.get(new_field.name) is None {
       changes.push(Added(path, new_field.data_type))
     }
   }

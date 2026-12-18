@@ -56,7 +56,9 @@ unrelated producers of the same dataset.
 ### Change analysis
 
 `diff_schema` compares bounded field snapshots and reports additions, removals,
-type changes, and nullability changes. `schema_compatibility_report` adds a
+type changes, and nullability changes. Duplicate detection, parsed-field
+metadata lookup, and compatibility diffs use hash indexes so wide schemas stay
+linear instead of rescanning every field. `schema_compatibility_report` adds a
 stable severity policy and machine-readable JSON representation without parsing
 presentation strings or inferring SQL semantics.
 

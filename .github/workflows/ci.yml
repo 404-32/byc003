@@ -133,6 +133,9 @@ jobs:
       - name: Verify schema compatibility against independent oracle
         run: python scripts/verify_schema_oracle.py
 
+      - name: Verify wide-schema scale and duplicate guard
+        run: python scripts/verify_schema_scale.py
+
       - name: Verify medium-scale graph stress cases
         run: python scripts/verify_graph_stress.py
 

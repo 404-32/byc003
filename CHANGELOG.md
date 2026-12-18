@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.1
+
+- Fix a scale defect in valid wide schemas: duplicate-field detection,
+  round-trip field metadata lookup, and recursive compatibility diffing used
+  quadratic scans. A 640 KiB event with 20,000 fields took about 16 seconds to
+  round-trip locally and now completes in well under one second.
+- Replace those scans with hash indexes while preserving deterministic output
+  order, matching semantics for nested fields, and retained field metadata.
+- Add `scripts/verify_schema_scale.py`: a 30,000-field fixture kept below the
+  1 MiB event-line limit verifies release CLI validation, lossless round-trip,
+  no-op compatibility, and clean duplicate rejection with a 20-second guard.
+- Expand the formal ledger to 244 unique executable scenarios.
+
 ## 0.18.0
 
 - Sync repository automation documentation with the user's 22:00-23:30 window:

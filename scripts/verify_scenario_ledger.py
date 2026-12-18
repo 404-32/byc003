@@ -13,6 +13,7 @@ import verify_graph_oracle
 import verify_graph_stress
 import verify_input_matrix
 import verify_schema_oracle
+import verify_schema_scale
 import verify_snapshot_matrix
 
 CLI_SCENARIOS = [
@@ -112,6 +113,9 @@ def entries() -> list[tuple[str, str]]:
 
     for scenario in verify_schema_oracle.scenarios():
         result.append(("schema-oracle", scenario["name"]))
+
+    for name in verify_schema_scale.SCENARIOS:
+        result.append(("schema-scale", name))
 
     for name, _, _, _ in verify_snapshot_matrix.cases():
         result.append(("snapshot-matrix", f"snapshot/{name}"))

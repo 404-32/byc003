@@ -20,7 +20,7 @@ OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
 The core suite has 103 meaningful tests on the default target, Wasm GC, JS, and
-native targets. The formal scenario ledger contains 241 de-duplicated
+native targets. The formal scenario ledger contains 244 de-duplicated
 executable scenarios.
 Routine progress is still reported separately from maturity parity until
 feature-free audits and final cross-platform review are complete.
@@ -47,13 +47,15 @@ The current foundation includes:
 - Indexed job/run/dataset lookups and ordered graph adjacency for larger graphs.
 - Direction-safe affected-job analysis.
 - Independent oracles for graph traversal, chronology, schema compatibility,
-  generated supported SQL, snapshots, and medium-scale graph stress.
+  wide-schema scale, generated supported SQL, snapshots, and graph stress.
 - UTC-normalized event chronology and deterministic multi-run job status.
 - Versioned graph snapshots with deterministic replay and corruption rejection.
 - CLI round-trip and snapshot outputs are written with a synced temporary file
   and atomic replacement, preventing interrupted writes from truncating the
   previously valid output.
 - Deterministic schema diff.
+- Hash-indexed schema duplicate detection, metadata-preserving round trips, and
+  recursive compatibility diffs for wide schemas within the 1 MiB line bound.
 - Machine-readable schema compatibility reports for field additions, removals,
   type changes, and nullability changes.
 - Bounded SQL column lineage for direct projections, aliases, `UNION ALL`, and
@@ -84,7 +86,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.18.0
+moon add 404-32/moonlineage@0.18.1
 ```
 
 Build from source:
