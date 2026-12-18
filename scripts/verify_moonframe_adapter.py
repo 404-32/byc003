@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -188,6 +189,115 @@ def main() -> int:
             raise AssertionError("alias path collision diagnostic is missing")
         if FIXTURE.read_bytes() != fixture_before:
             raise AssertionError("alias path collision overwrote the CSV input")
+
+        nonexistent_root = root / "nonexistent-output-alias"
+        nonexistent_root.mkdir()
+        (nonexistent_root / "sub").mkdir()
+        alias_output = nonexistent_root / "result.parquet"
+        alias_events = nonexistent_root / "sub" / ".." / "result.parquet"
+        nonexistent_alias = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(alias_output),
+                str(alias_events),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if "must be distinct" not in nonexistent_alias.stderr:
+            raise AssertionError(
+                "nonexistent output alias collision diagnostic is missing"
+            )
+        if alias_output.exists():
+            raise AssertionError(
+                "nonexistent output alias collision created an output"
+            )
+
+        if os.name == "nt":
+            case_root = root / "case-alias"
+            case_root.mkdir()
+            case_output = case_root / "Result.Parquet"
+            case_events = case_root / "result.parquet"
+            case_alias = run(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    str(FIXTURE),
+                    str(case_output),
+                    str(case_events),
+                ],
+                ADAPTER,
+                expected=2,
+            )
+            if "must be distinct" not in case_alias.stderr:
+                raise AssertionError(
+                    "Windows case-insensitive output alias was not rejected"
+                )
+            if case_output.exists():
+                raise AssertionError(
+                    "Windows case-insensitive alias created an output"
+                )
+
+        missing_event_parent_output = root / "missing-event-parent.parquet"
+        missing_event_parent = root / "missing-event-dir" / "events.ndjson"
+        missing_event_result = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(missing_event_parent_output),
+                str(missing_event_parent),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "event output parent directory is unavailable"
+            not in missing_event_result.stderr
+        ):
+            raise AssertionError("missing event parent diagnostic is missing")
+        if missing_event_parent_output.exists() or missing_event_parent.exists():
+            raise AssertionError(
+                "missing event parent must fail before writing outputs"
+            )
+
+        missing_parquet_parent_output = (
+            root / "missing-parquet-dir" / "orders.parquet"
+        )
+        missing_parquet_parent_events = root / "missing-parquet.ndjson"
+        missing_parquet_result = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(missing_parquet_parent_output),
+                str(missing_parquet_parent_events),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "Parquet output parent directory is unavailable"
+            not in missing_parquet_result.stderr
+        ):
+            raise AssertionError("missing Parquet parent diagnostic is missing")
+        if (
+            missing_parquet_parent_output.exists()
+            or missing_parquet_parent_events.exists()
+        ):
+            raise AssertionError(
+                "missing Parquet parent must fail before writing outputs"
+            )
 
         invalid_parquet = root / "invalid-metadata.parquet"
         invalid_events = root / "invalid-metadata.ndjson"

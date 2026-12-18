@@ -63,10 +63,14 @@ MoonFrame reads them, and exits with a diagnostic when the input is a directory
 or another special file. Lineage event files are written through a synced,
 uniquely named temporary file and replaced atomically.
 
-It also rejects identical or realpath-equivalent input/Parquet/event paths
-(including relative aliases such as `../data/orders.csv`), invalid run IDs or
-timestamps, and a completion time that precedes the start time before creating
-outputs. The public `validate_run_metadata` and
+It also rejects identical or realpath-equivalent input/Parquet/event paths,
+including existing relative aliases such as `../data/orders.csv`,
+not-yet-created output aliases through `..`, and Windows ASCII case-only
+aliases.
+Destination parent directories must already exist as directories, and existing
+destinations must be regular files, before data work begins. Invalid run IDs or
+timestamps and a completion time that precedes the start time also fail before
+creating outputs. The public `validate_run_metadata` and
 `run_dataframe_adapter` APIs enforce the same metadata contract for direct
 library callers. The Parquet writer still targets its destination directly;
 atomic lineage-event publication does not make the Parquet file transactional

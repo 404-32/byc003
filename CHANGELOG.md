@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.18.2
+
+- Fix a MoonFrame adapter data-loss defect: when two not-yet-created output
+  paths referred to the same file through `..`, parent-directory aliases, or
+  ASCII case differences on Windows, the Parquet output could be overwritten
+  by the lineage NDJSON file.
+- Canonicalize destination identities through existing parents, fold case only
+  on Windows, and preflight destination parent directories and file kinds
+  before reading or writing data. Event-write errors now produce a clean exit
+  code `2` diagnostic.
+- Add end-to-end regressions for not-yet-created leaf aliases, Windows case
+  aliases, missing event parents, and missing Parquet parents. Expand the
+  formal ledger to 247 unique executable scenarios.
+
 ## 0.18.1
 
 - Fix a scale defect in valid wide schemas: duplicate-field detection,

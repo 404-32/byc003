@@ -212,12 +212,13 @@ is a capability threshold, not an exact line-count copy:
 
 The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
 contains 103 tests after the 2026-12-18 audit, including native CI coverage. The
-formal ledger contains 244 de-duplicated executable scenarios, including
+formal ledger contains 247 de-duplicated executable scenarios, including
 independent chronology, schema, wide-schema, generated-SQL, snapshot, graph,
 and stress oracles. The 2026-12-17/18 audits closed a deeply nested JSON
 stack-overflow crash, an adapter real-path alias collision, SQL token
-amplification, inconsistent shorthand Schema metadata, and quadratic wide
-schema scans. The remaining maturity-gate work is
+amplification, inconsistent shorthand Schema metadata, quadratic wide schema
+scans, and adapter nonexistent-output alias collisions. The remaining
+maturity-gate work is
 continued adversarial hardening, three consecutive feature-free audit rounds,
 and final cross-platform evidence review.
 
