@@ -461,6 +461,21 @@ def main() -> int:
             "oversized input diagnostic is missing",
         )
 
+        oversized_snapshot = temp_root / "oversized.snapshot.json"
+        with oversized_snapshot.open("wb") as stream:
+            stream.seek(67_174_401)
+            stream.write(b"\n")
+        oversized_snapshot_result = run_cli(
+            args.moon,
+            ["replay", str(oversized_snapshot)],
+        )
+        expect(
+            oversized_snapshot_result.returncode == 2
+            and oversized_snapshot_result.stdout == ""
+            and "67174400-byte limit" in oversized_snapshot_result.stderr,
+            "oversized snapshot must fail cleanly before reading",
+        )
+
         unsupported_sql = temp_root / "unsupported.sql"
         unsupported_sql.write_text(
             "WITH recent AS (SELECT id FROM orders) SELECT id FROM recent",
@@ -689,6 +704,57 @@ def main() -> int:
         expect(
             deep_snapshot_value["events"] == [deep_event],
             "maximum-depth snapshot changed event content",
+        )
+
+        budget_input = temp_root / "snapshot-budget.ndjson"
+        budget_template = (
+            '{"eventType":"COMPLETE","eventTime":"2026-12-18T10:00:00Z",'
+            '"producer":"https://example.com/producer","schemaURL":'
+            '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+            '"run":{"runId":"RUN_ID"},"job":{"namespace":"check","name":"budget"},'
+            '"x":[' + ",".join(["1e20"] * 500) + "]}"
+        )
+        budget_input.write_text(
+            "\n".join(
+                budget_template.replace(
+                    "RUN_ID",
+                    f"{index + 1:08x}-1111-4111-8111-111111111111",
+                )
+                for index in range(200)
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        budget_snapshot = temp_root / "budget.snapshot.json"
+        budget_snapshot_result = run_cli(
+            args.moon,
+            ["snapshot", str(budget_input), str(budget_snapshot)],
+        )
+        expect(
+            budget_snapshot_result.returncode == 0,
+            f"compact snapshot failed:\n"
+            f"{budget_snapshot_result.stdout}\n{budget_snapshot_result.stderr}",
+        )
+        expect(
+            budget_snapshot.stat().st_size <= budget_input.stat().st_size + 1024,
+            "compact snapshot expanded beyond its input budget",
+        )
+        budget_text = budget_snapshot.read_text(encoding="utf-8")
+        expect(
+            "1e20" in budget_text
+            and "100000000000000000000" not in budget_text
+            and "\n" not in budget_text,
+            "snapshot did not preserve compact numeric literals",
+        )
+        budget_replay = run_cli(
+            args.moon,
+            ["replay", str(budget_snapshot)],
+        )
+        expect(
+            budget_replay.returncode == 0
+            and "replayed: 200 events, 1 jobs, 0 datasets" in budget_replay.stdout,
+            f"compact snapshot replay failed:\n"
+            f"{budget_replay.stdout}\n{budget_replay.stderr}",
         )
 
         concurrent_snapshot = temp_root / "concurrent.snapshot.json"

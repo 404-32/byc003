@@ -242,7 +242,11 @@ pub fn decode_openlineage_event_text(
     Ok(_) => ()
     Err(message) => return Err("invalid JSON: \{message}")
   }
-  let value = @json.parse(input, reject_duplicate_keys=true) catch {
+  let value = @json.parse(
+    input,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     error => return Err("invalid JSON: \{error.to_string()}")
   }
   decode_openlineage_event(value)

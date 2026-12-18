@@ -19,8 +19,8 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
-The core suite has 106 meaningful tests on the default target, Wasm GC, JS, and
-native targets. The formal scenario ledger contains 251 de-duplicated
+The core suite has 107 meaningful tests on the default target, Wasm GC, JS, and
+native targets. The formal scenario ledger contains 253 de-duplicated
 executable scenarios.
 Routine progress is still reported separately from maturity parity until
 feature-free audits and final cross-platform review are complete.
@@ -49,7 +49,8 @@ The current foundation includes:
 - Independent oracles for graph traversal, chronology, schema compatibility,
   wide-schema scale, generated supported SQL, snapshots, and graph stress.
 - UTC-normalized event chronology and deterministic multi-run job status.
-- Versioned graph snapshots with deterministic replay and corruption rejection.
+- Compact versioned graph snapshots with preserved numeric literals,
+  deterministic replay, and corruption rejection.
 - CLI round-trip and snapshot outputs are written with a synced temporary file
   and atomic replacement, preventing interrupted writes from truncating the
   previously valid output.
@@ -87,7 +88,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.18.7
+moon add 404-32/moonlineage@0.18.8
 ```
 
 Build from source:
@@ -227,8 +228,10 @@ oracles plus a reproducible release-mode benchmark now exist in CI and
   adjacency, but there is no persistent index beyond whole-file snapshots.
   The reproducible benchmark covers up to 5,000 jobs on one host and is not a
   production SLA.
-- CLI inputs must be regular files and are limited to 64 MiB, checked before
-  reading. The entire accepted input currently resides in memory.
+- CLI event/schema inputs must be regular files and are limited to 64 MiB,
+  checked before reading; snapshot replay allows 67,174,400 bytes (64 MiB plus
+  a 64 KiB envelope/separator margin). The entire accepted input currently
+  resides in memory.
 - Individual event lines are limited to 1 MiB of UTF-8 data and NDJSON input is
   limited to 10,000 events; both limits are enforced before parsing the
   offending item. CLI snapshot replay enforces the same 10,000-event limit.

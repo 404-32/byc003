@@ -13,7 +13,9 @@ MoonLineage snapshots are versioned JSON documents:
 The `events` array preserves accepted source events in ingestion order across
 RunEvent, DatasetEvent, and JobEvent. Replaying applies those events to a new
 graph in the same order, preserving chronology tie-breaking, static lineage,
-facets, extensions, and query results.
+facets, extensions, numeric literal spellings, and query results. Snapshot
+text is compact JSON rather than indentation-expanded JSON so a near-limit
+event stream does not expand beyond the replay file budget.
 
 Public event and dataset constructors detach mutable input arrays and facet
 maps, and encoding/snapshot calls deep-copy nested JSON. Mutating the original
@@ -33,6 +35,8 @@ Replay rejects:
   snapshot envelope contributes one root object and one `events` array, so
   this preserves every accepted event up to the normal 256-level event limit;
 - CLI snapshots containing more than 10,000 events;
+- CLI snapshot files above 67,174,400 bytes (a 64 KiB margin over the 64 MiB
+  event input cap for envelope fields and event separators);
 - invalid nested events, with the failing array index in the diagnostic.
 
 ## CLI

@@ -104,7 +104,11 @@ pub fn decode_schema_text(
     Ok(_) => ()
     Err(message) => return Err("invalid schema JSON: \{message}")
   }
-  let value = @json.parse(input, reject_duplicate_keys=true) catch {
+  let value = @json.parse(
+    input,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     error => return Err("invalid schema JSON: \{error.to_string()}")
   }
   decode_schema_json(value)

@@ -34,6 +34,8 @@ MoonLineage currently supports the three OpenLineage core event families:
 - Boolean `_deleted` metadata on Job/Dataset facets; deleted schema facets stay
   lossless in events but are not projected as active schema fields.
 - Unknown facet payloads and extension properties are retained.
+- Numeric literal spellings in parsed event and snapshot text are retained, so
+  lossless round trips do not expand scientific notation or decimal padding.
 - Missing optional arrays and present-but-empty facet containers are
   distinguished and preserved.
 - Repeated RUNNING and OTHER events are retained when their content differs.

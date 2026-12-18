@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.8
+
+- Fix snapshot self-roundtrip at combined scale limits. A valid 16.7 MB,
+  10,000-event NDJSON file produced an indented 80.9 MB snapshot, which the
+  replay file-size guard then rejected.
+- Emit compact snapshot JSON instead of indentation-expanded JSON, preserve
+  every parsed numeric literal spelling through `preserve_number_repr`, and
+  allow a 64 KiB envelope/separator margin above the 64 MiB event input cap.
+- Add compact-budget, numeric-literal preservation, and oversized-snapshot
+  regressions. The core suite now has 107 tests and the formal ledger contains
+  253 executable scenarios.
+
 ## 0.18.7
 
 - Fix snapshot replay rejecting a maximum-depth event accepted by the normal
