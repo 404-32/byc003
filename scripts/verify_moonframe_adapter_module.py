@@ -61,6 +61,7 @@ def verify(moon: str) -> None:
     checked(moon, ["tree"])
     checked(moon, ["check", "--deny-warn"])
     checked(moon, ["test"])
+    checked(moon, ["test", "--target", "native"])
 
 
 def main() -> int:

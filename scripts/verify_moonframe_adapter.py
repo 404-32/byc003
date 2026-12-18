@@ -111,6 +111,40 @@ def main() -> int:
             validate_with_official_schema(event)
             validate_with_official_schema(roundtrip_object)
 
+        native_parquet = root / "native-orders.parquet"
+        native_events = root / "native-events.ndjson"
+        run(
+            [
+                args.moon,
+                "run",
+                "--target",
+                "native",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(native_parquet),
+                str(native_events),
+            ],
+            ADAPTER,
+        )
+        if (
+            not native_parquet.is_file()
+            or native_parquet.read_bytes()[:4] != b"PAR1"
+        ):
+            raise AssertionError("native adapter did not produce a Parquet file")
+        native_objects = [
+            json.loads(line)
+            for line in native_events.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if [event["eventType"] for event in native_objects] != [
+            "START",
+            "COMPLETE",
+        ]:
+            raise AssertionError("native adapter must emit START then COMPLETE")
+        for event in native_objects:
+            validate_with_official_schema(event)
+
         build_consumer_event(complete)
 
         custom_parquet = root / "custom.parquet"
