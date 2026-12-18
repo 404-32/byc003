@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.6
+
+- Add repository-wide `.gitattributes` line-ending policy (`* text=auto
+  eol=lf`) so Windows checkouts, shell/Python scripts, and Linux CI share the
+  same LF content and future commits do not emit mixed line-ending warnings.
+
 ## 0.18.5
 
 - Fix public-API aliasing: mutable input/output arrays and facet maps passed to
