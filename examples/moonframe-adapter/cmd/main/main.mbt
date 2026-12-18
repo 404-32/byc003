@@ -25,13 +25,68 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
 }
 
 ///|
-async fn same_existing_path(left : String, right : String) -> Bool {
+fn normalize_path_case(value : String) -> String {
+  if @path.sep != '\\' {
+    return value
+  }
+  let lowered = StringBuilder()
+  for char in value {
+    lowered.write_char(char.to_ascii_lowercase())
+  }
+  lowered.to_string()
+}
+
+///|
+async fn path_identity(path : String) -> String {
+  let real = @fs.realpath(path) catch {
+    _ => {
+      let raw = @path.Path(path)
+      let parent_real = @fs.realpath(raw.dirname().to_string()) catch {
+        _ => {
+          let resolved = raw.resolve() catch { _ => raw.normalize() }
+          return normalize_path_case(resolved.to_string())
+        }
+      }
+      return normalize_path_case(
+        @path.Path(parent_real)
+        .join(@path.Path(raw.basename().to_owned()))
+        .to_string(),
+      )
+    }
+  }
+  normalize_path_case(real)
+}
+
+///|
+async fn same_path(left : String, right : String) -> Bool {
   if left == right {
     return true
   }
-  let left_real = @fs.realpath(left) catch { _ => return false }
-  let right_real = @fs.realpath(right) catch { _ => return false }
-  left_real == right_real
+  path_identity(left) == path_identity(right)
+}
+
+///|
+async fn validate_destination_path(
+  label : String,
+  path : String,
+) -> Result[Unit, String] {
+  let resolved = @path.Path(path).resolve() catch {
+    _ => return Err("\{label} path cannot be resolved: \{path}")
+  }
+  let parent = resolved.dirname().to_string()
+  let parent_kind = @fs.kind(parent) catch {
+    _ => return Err("\{label} parent directory is unavailable: \{parent}")
+  }
+  if parent_kind != @fs.FileKind::Directory {
+    return Err("\{label} parent is not a directory: \{parent}")
+  }
+  let existing_kind = @fs.kind(resolved.to_string()) catch {
+    _ => return Ok(())
+  }
+  if existing_kind != @fs.FileKind::Regular {
+    return Err("\{label} must be a regular file path: \{path}")
+  }
+  Ok(())
 }
 
 ///|
@@ -43,14 +98,23 @@ async fn main {
     )
     @env.exit(2)
   }
-  let input_is_output = same_existing_path(args[1], args[2])
-  let input_is_events = same_existing_path(args[1], args[3])
-  let output_is_events = same_existing_path(args[2], args[3])
+  let input_is_output = same_path(args[1], args[2])
+  let input_is_events = same_path(args[1], args[3])
+  let output_is_events = same_path(args[2], args[3])
   if input_is_output || input_is_events || output_is_events {
     eprintln(
       "adapter failed: input, Parquet output, and event output paths must be distinct",
     )
     @env.exit(2)
+  }
+  for destination in [("Parquet output", args[2]), ("event output", args[3])] {
+    match validate_destination_path(destination.0, destination.1) {
+      Ok(_) => ()
+      Err(message) => {
+        eprintln("adapter failed: \{message}")
+        @env.exit(2)
+      }
+    }
   }
   let run_id = if args.length() == 7 {
     args[4]
@@ -114,7 +178,12 @@ async fn main {
   for event in result.events {
     lines = lines + @moonlineage.encode_run_event_text(event) + "\n"
   }
-  write_text_atomic(args[3], lines)
+  write_text_atomic(args[3], lines) catch {
+    error => {
+      eprintln("adapter failed: cannot write event output: \{error}")
+      @env.exit(2)
+    }
+  }
   println(
     "adapter: \{result.input_rows} input rows, \{result.output_rows} output rows, \{result.output_columns.length()} columns",
   )
