@@ -18,6 +18,7 @@ import verify_snapshot_matrix
 CLI_SCENARIOS = [
     "cli/demo",
     "cli/validate-example",
+    "cli/validate-json",
     "cli/impact-downstream",
     "cli/impact-json",
     "cli/upstream-ancestry",
@@ -35,6 +36,7 @@ CLI_SCENARIOS = [
     "cli/schema-deleted-facet",
     "cli/deep-schema-rejected",
     "cli/schema-depth-boundary",
+    "cli/schema-shorthand-metadata",
     "cli/event-missing-schema-url",
     "cli/roundtrip-atomic",
     "cli/roundtrip-mixed-families",
@@ -124,6 +126,8 @@ def entries() -> list[tuple[str, str]]:
         result.append(("column-lineage", f"supported/{name}"))
     for name, _, _ in verify_column_lineage.REJECTED:
         result.append(("column-lineage", f"rejected/{name}"))
+    for name in verify_column_lineage.RESOURCE:
+        result.append(("column-lineage", f"resource/{name}"))
 
     result.extend(("cli", name) for name in CLI_SCENARIOS)
     result.extend(("adapter", name) for name in ADAPTER_SCENARIOS)

@@ -30,8 +30,11 @@ Raw Run, Job, Dataset, input, and output facet containers are retained alongside
 the typed Schema projection. `decode_run_event_text` validates required
 OpenLineage `2.0.2` fields, RFC 3339 timestamps, UUID run IDs, and RFC 3986
 ASCII URIs in producer and facet metadata, producing actionable JSON-path
-errors. `encode_run_event` preserves extension properties, empty containers,
-and nested Schema metadata during round-trip output.
+errors. Schema facet shorthand inputs validate supplied `_producer`,
+`_schemaURL`, and `_deleted` metadata with the same policy as complete dataset
+objects while retaining compatibility with metadata-free shorthands.
+`encode_run_event` preserves extension properties, empty containers, and nested
+Schema metadata during round-trip output.
 
 ### Graph layer
 
@@ -64,13 +67,17 @@ then compiles direct projections into source-column references. It resolves
 table aliases, supports multiple equality-based `INNER JOIN`s whose `ON`
 clauses may combine equalities with `AND`, and combines matching `UNION ALL`
 outputs. Any construct outside that grammar becomes an error; the parser never
-emits a partial lineage map.
+emits a partial lineage map. SQL text above 1 MiB is rejected before
+tokenization so malformed input cannot amplify into an unbounded token stream.
 
 ### CLI layer
 
 The CLI accepts newline-delimited OpenLineage events and exposes validation,
 round-trip, impact, upstream, status, snapshot, replay, schema-check, and
-column-lineage workflows, including JSON impact/upstream/job-status reports.
+column-lineage workflows, including JSON validation, impact, upstream, and
+job-status reports. `validate-json` emits a machine-readable summary that keeps
+accepted input event lines separate from de-duplicated RunEvents and emits no
+partial JSON on failure.
 It has no dashboard or database dependency, making it useful in CI and local
 development. Input files are bounded to 64 MiB, event lines to 1 MiB of UTF-8
 data, both NDJSON input and snapshot replay to 10,000 events, and text JSON

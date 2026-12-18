@@ -20,9 +20,9 @@ cached package state.
    source-event snapshots, and parsed-JSON schema decoding. The same three
    public API tests are also executed on the native target.
 8. Executes the installed CLI from the exact downloaded package archive through
-   `demo`, `validate`, `impact`, `impact-json`, `upstream`, `upstream-json`,
-   `status`, `status-json`, `roundtrip`, `snapshot`, `replay`, `schema-check`,
-   and `column-lineage`.
+   `demo`, `validate`, `validate-json`, `impact`, `impact-json`, `upstream`,
+   `upstream-json`, `status`, `status-json`, `roundtrip`, `snapshot`, `replay`,
+   `schema-check`, and `column-lineage`.
 9. Emits a machine-readable JSON evidence report with all CLI command results
    and the exact source hashes.
 

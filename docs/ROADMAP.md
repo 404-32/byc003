@@ -93,7 +93,9 @@ functions, window expressions,
 star projection, outer joins, and additional clauses fail with actionable
 errors. The CLI and library return no partial report on failure.
 `scripts/verify_column_oracle.py` independently generates 12 multi-join and
-`UNION ALL` queries with expected ordered mappings.
+`UNION ALL` queries with expected ordered mappings. SQL text above 1 MiB is
+rejected before tokenization, and oversized input has an independent CLI
+resource regression.
 
 ### P1.3 MoonBit data-stack adapters
 
@@ -124,8 +126,9 @@ data sizes. Do not claim production-scale performance before measuring it.
 `scripts/verify_graph_oracle.py` now generates deterministic DAG and cyclic
 graphs including self-loops, derives ordered upstream/downstream queries
 independently in Python, and compares exact ordered results with the CLI in CI.
-`scripts/verify_graph_stress.py` checks 800 layered jobs and a 120-node ring;
-`scripts/verify_snapshot_matrix.py` checks 12 corruption and replay cases.
+`scripts/verify_graph_stress.py` checks 800 layered jobs, a 120-node ring, and
+a 10,000-job linear chain in release mode; `scripts/verify_snapshot_matrix.py`
+checks 13 corruption and replay cases.
 
 `scripts/benchmark_graph.py` measures the complete release-profile CLI workflow
 (with `--debug` available separately) on reproducible linear graphs and records
@@ -144,7 +147,7 @@ tagged commit.
 `scripts/verify_release_consumer.py` requires a clean checkout, installs the
 exact registry version into a temporary consumer, compares critical source
 hashes, runs 3 public API tests on default and native targets, and executes all
-13 documented CLI workflows from the installed archive. Release evidence is
+14 documented CLI workflows from the installed archive. Release evidence is
 emitted as JSON and is keyed to the source commit.
 
 ## Nightly selection
@@ -206,11 +209,12 @@ is a capability threshold, not an exact line-count copy:
 - the final gate is repeated through three consecutive feature-free audit runs.
 
 The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
-contains 99 tests after the 2026-12-17 audit, including native CI coverage. The
-formal ledger contains 236 de-duplicated executable scenarios, including
+contains 103 tests after the 2026-12-18 audit, including native CI coverage. The
+formal ledger contains 241 de-duplicated executable scenarios, including
 independent chronology, schema, generated-SQL, snapshot, graph, and stress
-oracles. The 2026-12-17 audit closed a deeply nested JSON stack-overflow crash
-and an adapter real-path alias collision. The remaining maturity-gate work is
+oracles. The 2026-12-17/18 audits closed a deeply nested JSON stack-overflow
+crash, an adapter real-path alias collision, SQL token amplification, and
+inconsistent shorthand Schema metadata. The remaining maturity-gate work is
 continued adversarial hardening, three consecutive feature-free audit rounds,
 and final cross-platform evidence review.
 
@@ -221,11 +225,14 @@ notification is appropriate only when the gate is met or user action is needed.
 
 ## December delivery schedule
 
-The nightly preflight starts at 22:55, substantive development must begin by
-23:00, and all work stops no later than 24:00 Beijing time. After 23:45, no new
-implementation may start. Beginning 2026-12-14, each run must spend at least 40
-minutes on substantive implementation or defect work and complete at least four
-verifiable increments.
+The nightly window starts at 22:00 and hard-stops at 23:30 Beijing time.
+Preflight begins immediately when the heartbeat arrives, followed by substantive
+development or audit; unless explicitly stopped by the user or blocked, the run
+must not end early and must continue real work through 23:30. Each run must
+spend at least 90 minutes on substantive implementation, defect, audit, test,
+or verification work and complete at least four independently verifiable
+increments. Idle waiting, repeated tests, pure documentation edits, and split
+assertions do not count toward the work or increments.
 
 | Dates | Objective |
 | --- | --- |

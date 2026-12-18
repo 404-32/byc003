@@ -19,6 +19,7 @@ SCENARIO_NAMES = (
     "layered-upstream",
     "ring-downstream",
     "ring-upstream",
+    "max-linear-10000",
 )
 
 
@@ -98,6 +99,7 @@ def run_cli(
         [
             moon,
             "run",
+            "--release",
             "cmd/main",
             "--",
             command,
@@ -190,12 +192,25 @@ def main() -> int:
         ring_events.append(event(event_index, job, inputs, outputs))
         event_index += 1
 
+    max_linear_size = 10_000
+    max_relations: list[tuple[str, list[str], list[str]]] = []
+    max_events: list[dict[str, Any]] = []
+    for index in range(max_linear_size):
+        job = f"linear-job-{index:05d}"
+        inputs = [f"linear-data-{index:05d}"]
+        outputs = [f"linear-data-{index + 1:05d}"]
+        max_relations.append((job, inputs, outputs))
+        max_events.append(event(event_index, job, inputs, outputs))
+        event_index += 1
+
     with tempfile.TemporaryDirectory(prefix="moonlineage-stress-") as temp:
         root = Path(temp)
         layered_path = root / "layered.ndjson"
         ring_path = root / "ring.ndjson"
+        max_path = root / "linear-10000.ndjson"
         write_events(layered_path, layered_events)
         write_events(ring_path, ring_events)
+        write_events(max_path, max_events)
 
         timings = {
             SCENARIO_NAMES[0]: compare(
@@ -230,10 +245,18 @@ def main() -> int:
                 "ring-data-000",
                 False,
             ),
+            SCENARIO_NAMES[4]: compare(
+                SCENARIO_NAMES[4],
+                args.moon,
+                max_path,
+                max_relations,
+                "linear-data-00000",
+                True,
+            ),
         }
     print(
-        "MoonLineage graph stress: 4 scenarios passed "
-        f"(800 layered jobs, {ring_size}-node ring; "
+        "MoonLineage graph stress: 5 scenarios passed "
+        f"(800 layered jobs, {ring_size}-node ring, {max_linear_size}-job linear; "
         f"measured seconds: {', '.join(f'{key}={value:.3f}' for key, value in timings.items())})"
     )
     return 0

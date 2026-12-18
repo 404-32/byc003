@@ -45,7 +45,8 @@ python scripts/verify_moonframe_adapter_module.py
 - Complete at least four independently verifiable increments per nightly run.
   Pair larger workflows with oracles, malformed-input suites, exact consumer
   checks, or released examples instead of counting documentation edits alone.
-- Spend at least forty minutes on substantive implementation or defect work
+- Spend the full 22:00-23:30 window (at least ninety minutes) on substantive
+  implementation, audit, or defect work
   unless the run is blocked by a user-workspace conflict or unavailable tooling.
 - Never document a feature before its code, tests, and runnable example exist.
 - Separate event time, ingestion order, and latest known state; never present
@@ -61,8 +62,10 @@ python scripts/verify_moonframe_adapter_module.py
 - Work directly in the current checkout on `main`; do not create nightly
   branches or managed worktrees.
 - If the working tree contains user changes, stop without overwriting them.
-- Finish implementation work by 23:45, run gates, then stop no later than
-  24:00 Beijing time.
+- Begin immediately when the 22:00 Beijing heartbeat arrives. Unless explicitly
+  stopped by the user or blocked, do not end the run early: keep advancing the
+  highest-value real implementation, audit, tests, and verification through
+  23:30 Beijing time, then stop no later than 23:30.
 - After all gates pass, commit and push `main`, publish the exact Mooncakes
   version, and verify the registry release.
 - Send a concise daily progress report after each successful nightly run,

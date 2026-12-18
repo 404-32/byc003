@@ -51,6 +51,57 @@ def main() -> int:
         "wrong validation summary",
     )
 
+    validate_json = run_cli(
+        args.moon,
+        ["validate-json", str(ROOT / "examples" / "orders.ndjson")],
+    )
+    expect(
+        validate_json.returncode == 0,
+        f"validate-json failed:\n{validate_json.stdout}\n{validate_json.stderr}",
+    )
+    expect(
+        json.loads(validate_json.stdout)
+        == {
+            "schema": "moonlineage.validation-report.v1",
+            "valid": True,
+            "input_events": 4,
+            "run_events": 4,
+            "jobs": 3,
+            "datasets": 4,
+        },
+        "validate-json report differs from expected summary",
+    )
+
+    with tempfile.TemporaryDirectory(prefix="moonlineage-duplicate-json-") as temp:
+        first_order = (
+            ROOT / "examples" / "orders.ndjson"
+        ).read_text(encoding="utf-8").splitlines()[0]
+        duplicate_path = Path(temp) / "duplicate.ndjson"
+        duplicate_path.write_text(
+            first_order + "\n" + first_order + "\n",
+            encoding="utf-8",
+        )
+        duplicate_json = run_cli(
+            args.moon,
+            ["validate-json", str(duplicate_path)],
+        )
+        expect(
+            duplicate_json.returncode == 0,
+            f"duplicate validate-json failed:\n{duplicate_json.stderr}",
+        )
+        expect(
+            json.loads(duplicate_json.stdout)
+            == {
+                "schema": "moonlineage.validation-report.v1",
+                "valid": True,
+                "input_events": 2,
+                "run_events": 1,
+                "jobs": 1,
+                "datasets": 2,
+            },
+            "validate-json did not distinguish input lines from accepted run events",
+        )
+
     impact = run_cli(
         args.moon,
         [
@@ -503,6 +554,15 @@ def main() -> int:
             "schemaURL" in invalid_result.stderr,
             "invalid event error must identify schemaURL",
         )
+        invalid_validate_json = run_cli(
+            args.moon,
+            ["validate-json", str(invalid)],
+        )
+        expect(
+            invalid_validate_json.returncode == 2
+            and invalid_validate_json.stdout == "",
+            "invalid validate-json input must fail without partial stdout",
+        )
         invalid_impact_json = run_cli(
             args.moon,
             ["impact-json", str(invalid), "jobs", "invalid"],
@@ -805,6 +865,24 @@ def main() -> int:
             near_limit_result.returncode == 0
             and json.loads(near_limit_result.stdout)["compatible"] is True,
             "schema nesting at depth 255 must remain accepted",
+        )
+        shorthand_schema = temp_root / "shorthand-deleted.json"
+        shorthand_schema.write_text(
+            '{"fields":[{"name":"id","type":"LONG"}],"_deleted":true}',
+            encoding="utf-8",
+        )
+        shorthand_result = run_cli(
+            args.moon,
+            [
+                "schema-check",
+                str(shorthand_schema),
+                str(shorthand_schema),
+            ],
+        )
+        expect(
+            shorthand_result.returncode == 2
+            and "deleted schema facet" in shorthand_result.stderr,
+            "schema shorthand must honor supplied deletion metadata",
         )
 
         control_payload = (

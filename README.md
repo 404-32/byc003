@@ -19,8 +19,8 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
-The core suite has 99 meaningful tests on the default target, Wasm GC, JS, and
-native targets. The formal scenario ledger contains 236 de-duplicated
+The core suite has 103 meaningful tests on the default target, Wasm GC, JS, and
+native targets. The formal scenario ledger contains 241 de-duplicated
 executable scenarios.
 Routine progress is still reported separately from maturity parity until
 feature-free audits and final cross-platform review are complete.
@@ -74,6 +74,8 @@ The current foundation includes:
   snapshots and replays graphs, and gates schema changes.
 - Machine-readable `impact-json`, `upstream-json`, and `status-json` reports
   with separate namespace/name identities for automation.
+- Machine-readable `validate-json` reports separating input events from
+  accepted, de-duplicated RunEvents.
 
 ## Installation
 
@@ -82,7 +84,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.17.0
+moon add 404-32/moonlineage@0.18.0
 ```
 
 Build from source:
@@ -105,6 +107,7 @@ Run a realistic impact query:
 
 ```bash
 moon run cmd/main -- validate examples/orders.ndjson
+moon run cmd/main -- validate-json examples/orders.ndjson
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
 moon run cmd/main -- impact-json examples/orders.ndjson s3 raw/orders
 moon run cmd/main -- upstream examples/orders.ndjson ml fraud-model-v3
@@ -235,7 +238,8 @@ oracles plus a reproducible release-mode benchmark now exist in CI and
   SQL semantics, default values, or downstream consumer-specific behavior.
 - Column lineage accepts only the documented direct-reference subset. CTEs,
   subqueries, functions, window expressions, `SELECT *`, and non-inner joins
-  fail explicitly instead of returning partial lineage.
+  fail explicitly instead of returning partial lineage. SQL text is limited
+  to 1 MiB before tokenization.
 - The pure core is tested on wasm, wasm-gc, JS, and native. Native builds
   require a platform C compiler (MSVC on Windows; GCC/Clang on Unix-like
   systems). The file-based CLI uses MoonBit async filesystem APIs and targets

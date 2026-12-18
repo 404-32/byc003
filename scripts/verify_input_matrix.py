@@ -218,9 +218,10 @@ def cases() -> list[tuple[str, str, str]]:
 def run_cli_args(
     moon: str,
     arguments: list[str],
+    mode_args: list[str],
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [moon, "run", "cmd/main", "--", *arguments],
+        [moon, "run", *mode_args, "cmd/main", "--", *arguments],
         cwd=ROOT,
         check=False,
         capture_output=True,
@@ -230,21 +231,31 @@ def run_cli_args(
     )
 
 
-def run_cli(moon: str, path: Path) -> subprocess.CompletedProcess[str]:
-    return run_cli_args(moon, ["validate", str(path)])
+def run_cli(
+    moon: str,
+    path: Path,
+    mode_args: list[str],
+) -> subprocess.CompletedProcess[str]:
+    return run_cli_args(moon, ["validate", str(path)], mode_args)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--moon", default="moon")
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="measure debug execution instead of the default release profile",
+    )
     args = parser.parse_args()
+    mode_args = ["--debug"] if args.debug else ["--release"]
 
     matrix = cases()
     with tempfile.TemporaryDirectory(prefix="moonlineage-matrix-") as temp:
         root = Path(temp)
         baseline = root / "baseline.json"
         baseline.write_text(json.dumps(BASE), encoding="utf-8")
-        result = run_cli(args.moon, baseline)
+        result = run_cli(args.moon, baseline, mode_args)
         if result.returncode != 0:
             raise AssertionError(
                 f"baseline event failed:\n{result.stdout}\n{result.stderr}"
@@ -253,7 +264,7 @@ def main() -> int:
         for index, (name, payload, diagnostic) in enumerate(matrix):
             path = root / f"{index:02d}-{name}.json"
             path.write_text(payload, encoding="utf-8")
-            result = run_cli(args.moon, path)
+            result = run_cli(args.moon, path, mode_args)
             if result.returncode != 2:
                 raise AssertionError(
                     f"{name}: expected exit code 2, got {result.returncode}"
@@ -265,7 +276,7 @@ def main() -> int:
 
         long_line = root / "long-line.ndjson"
         long_line.write_bytes(b"{" + b" " * 1_048_576 + b"}\n")
-        result = run_cli(args.moon, long_line)
+        result = run_cli(args.moon, long_line, mode_args)
         if result.returncode != 2 or "1048576-byte line limit" not in result.stderr:
             raise AssertionError(
                 f"long event line was not rejected correctly: {result.stderr}"
@@ -286,7 +297,7 @@ def main() -> int:
             )
         exact_line = root / "exact-line.ndjson"
         exact_line.write_bytes(exact_payload)
-        result = run_cli(args.moon, exact_line)
+        result = run_cli(args.moon, exact_line, mode_args)
         if result.returncode != 0:
             raise AssertionError(
                 "a valid event of exactly 1048576 bytes must pass: "
@@ -310,7 +321,7 @@ def main() -> int:
             )
         multibyte_line = root / "multibyte-line.ndjson"
         multibyte_line.write_bytes(multibyte_payload)
-        result = run_cli(args.moon, multibyte_line)
+        result = run_cli(args.moon, multibyte_line, mode_args)
         if result.returncode != 2 or "1048576-byte line limit" not in result.stderr:
             raise AssertionError(
                 "UTF-8 byte line limit was not enforced for multibyte input: "
@@ -320,7 +331,7 @@ def main() -> int:
         too_many = root / "too-many.ndjson"
         compact = json.dumps(BASE, separators=(",", ":"))
         too_many.write_text("\n".join([compact] * 10_001) + "\n", encoding="utf-8")
-        result = run_cli(args.moon, too_many)
+        result = run_cli(args.moon, too_many, mode_args)
         if result.returncode != 2 or "10000-event limit" not in result.stderr:
             raise AssertionError(
                 f"event count limit was not enforced correctly: {result.stderr}"
@@ -328,7 +339,7 @@ def main() -> int:
 
         max_many = root / "max-many.ndjson"
         max_many.write_text("\n".join([compact] * 10_000) + "\n", encoding="utf-8")
-        result = run_cli(args.moon, max_many)
+        result = run_cli(args.moon, max_many, mode_args)
         if result.returncode != 0:
             raise AssertionError(
                 f"exactly 10000 NDJSON events must pass: {result.stderr}"
@@ -341,6 +352,7 @@ def main() -> int:
         result = run_cli_args(
             args.moon,
             ["roundtrip", str(max_many), str(max_roundtrip)],
+            mode_args,
         )
         if (
             result.returncode != 0
@@ -380,7 +392,11 @@ def main() -> int:
             ),
             encoding="utf-8",
         )
-        result = run_cli_args(args.moon, ["replay", str(too_many_snapshot)])
+        result = run_cli_args(
+            args.moon,
+            ["replay", str(too_many_snapshot)],
+            mode_args,
+        )
         if result.returncode != 2 or "10000-event limit" not in result.stderr:
             raise AssertionError(
                 "snapshot replay bypassed the event-count limit: "
@@ -399,7 +415,11 @@ def main() -> int:
             ),
             encoding="utf-8",
         )
-        result = run_cli_args(args.moon, ["replay", str(max_snapshot)])
+        result = run_cli_args(
+            args.moon,
+            ["replay", str(max_snapshot)],
+            mode_args,
+        )
         if result.returncode != 0:
             raise AssertionError(
                 f"exactly 10000 snapshot events must pass: {result.stderr}"
@@ -410,7 +430,7 @@ def main() -> int:
             compact[:-1] + ',"x-deep":' + "[" * 300 + "]" * 300 + "}"
         )
         deep_event.write_text(deep_payload, encoding="utf-8")
-        result = run_cli(args.moon, deep_event)
+        result = run_cli(args.moon, deep_event, mode_args)
         if result.returncode != 2 or "256-level limit" not in result.stderr:
             raise AssertionError(
                 f"deep JSON event was not rejected safely: {result.stderr}"

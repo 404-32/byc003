@@ -141,6 +141,11 @@ REJECTED = [
     ),
 ]
 
+RESOURCE = [
+    "oversized-ascii-sql-input",
+    "oversized-multibyte-sql-input",
+]
+
 
 def run_cli(moon: str, path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -189,9 +194,25 @@ def main() -> int:
                     f"{name}: missing diagnostic {diagnostic!r}: {result.stderr}"
                 )
 
+        resource_payloads = {
+            RESOURCE[0]: b"SELECT " + b"a" * 1_048_576,
+            RESOURCE[1]: ("\u0800" * 524_289).encode("utf-8"),
+        }
+        for name, payload in resource_payloads.items():
+            oversized = root / f"{name}.sql"
+            oversized.write_bytes(payload)
+            result = run_cli(args.moon, oversized)
+            if result.returncode != 2:
+                raise AssertionError(f"{name}: expected exit code 2")
+            if "1048576-byte limit" not in result.stderr:
+                raise AssertionError(
+                    f"{name}: missing limit diagnostic: {result.stderr}"
+                )
+
     print(
         "MoonLineage column-lineage checks: "
-        f"{len(CASES)} supported and {len(REJECTED)} rejected cases passed"
+        f"{len(CASES)} supported, {len(REJECTED)} rejected, and "
+        f"{len(RESOURCE)} resource cases passed"
     )
     return 0
 

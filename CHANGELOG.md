@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.18.0
+
+- Sync repository automation documentation with the user's 22:00-23:30 window:
+  full 90-minute substantive runs with no early voluntary stop.
+- Add `validate-json` with schema `moonlineage.validation-report.v1`. It reports
+  accepted input events separately from deduplicated RunEvents, jobs, and
+  datasets, and emits no partial JSON on invalid input.
+- Add `MAX_COLUMN_LINEAGE_SQL_BYTES = 1 MiB` and reject oversized SQL before
+  tokenization using UTF-8 byte counting, closing token/memory amplification
+  through the 64 MiB file limit. The core suite now has 100+ tests (103 total).
+- Validate optional `_producer`, `_schemaURL`, and `_deleted` metadata in bare
+  `fields` and nested `facets.schema` shorthand inputs without breaking the
+  metadata-free shorthand form.
+- Switch the full input matrix and medium-scale stress verifier to release
+  execution by default (with `--debug` retained for the input matrix). The
+  51-case matrix drops from roughly six minutes to about 13 seconds locally.
+- Extend the chronology oracle to compare both text and `status-json` outputs
+  for all 41 scenarios, and add a 10,000-job linear graph to release-mode CI
+  stress verification against the independent oracle.
+- Expand the formal ledger to 241 unique executable scenarios.
+
 ## 0.17.0
 
 - Audit finding: deeply nested JSON around 2,000 levels crashed the Wasm

@@ -193,6 +193,22 @@ fn print_query_json(
 }
 
 ///|
+fn print_validation_json(
+  input_events : Int32,
+  graph : @moonlineage.LineageGraph,
+) -> Unit {
+  let report = Json::object({
+    "schema": Json::string("moonlineage.validation-report.v1"),
+    "valid": Json::boolean(true),
+    "input_events": Json::number(input_events.to_double()),
+    "run_events": Json::number(graph.event_count().to_double()),
+    "jobs": Json::number(graph.job_count().to_double()),
+    "datasets": Json::number(graph.dataset_count().to_double()),
+  })
+  println(report.stringify(indent=2))
+}
+
+///|
 fn demo() -> Unit {
   let graph = @moonlineage.LineageGraph::new()
   let raw = @moonlineage.DatasetId::new("s3", "raw/orders")
@@ -240,6 +256,7 @@ fn usage() -> Unit {
   println("MoonLineage")
   println("  moon run cmd/main")
   println("  moon run cmd/main -- validate <events.ndjson>")
+  println("  moon run cmd/main -- validate-json <events.ndjson>")
   println("  moon run cmd/main -- roundtrip <input.ndjson> <output.ndjson>")
   println("  moon run cmd/main -- impact <events.ndjson> <namespace> <dataset>")
   println(
@@ -425,6 +442,23 @@ async fn main {
         println(
           "valid: \{events.length()} events, \{graph.event_count()} run events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
         )
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "validate-json" =>
+      if args.length() == 3 {
+        let events = load_events(args[2]) catch {
+          error => {
+            eprintln("validation failed: \{error}")
+            @env.exit(2)
+          }
+        }
+        let graph = @moonlineage.LineageGraph::new()
+        for event in events {
+          graph.apply_openlineage_event(event)
+        }
+        print_validation_json(events.length(), graph)
       } else {
         usage()
         @env.exit(2)

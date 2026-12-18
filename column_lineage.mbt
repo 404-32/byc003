@@ -2,6 +2,9 @@
 pub const COLUMN_LINEAGE_SCHEMA = "moonlineage.column-lineage.v1"
 
 ///|
+pub const MAX_COLUMN_LINEAGE_SQL_BYTES : Int32 = 1_048_576
+
+///|
 #derive(Eq, @debug.Debug)
 pub struct ColumnSource {
   table : String
@@ -450,9 +453,42 @@ fn compile_select(parsed : ParsedSelect) -> Result[ColumnMappings, String] {
 }
 
 ///|
+fn bounded_sql_utf8_bytes(input : StringView, limit : Int32) -> Int32 {
+  let units = input.code_units()
+  let mut bytes = 0
+  let mut index = 0
+  while index < units.length() {
+    let unit = units[index].to_int()
+    if unit <= 127 {
+      bytes += 1
+    } else if unit <= 2047 {
+      bytes += 2
+    } else if unit >= 55296 &&
+      unit <= 56319 &&
+      index + 1 < units.length() &&
+      units[index + 1].to_int() >= 56320 &&
+      units[index + 1].to_int() <= 57343 {
+      bytes += 4
+      index += 1
+    } else {
+      bytes += 3
+    }
+    if bytes > limit {
+      return bytes
+    }
+    index += 1
+  }
+  bytes
+}
+
+///|
 pub fn parse_column_lineage_sql(
   input : StringView,
 ) -> Result[ColumnLineageReport, String] {
+  if bounded_sql_utf8_bytes(input, MAX_COLUMN_LINEAGE_SQL_BYTES) >
+    MAX_COLUMN_LINEAGE_SQL_BYTES {
+    return Err("SQL input exceeds the 1048576-byte limit")
+  }
   let tokens = match tokenize_sql(input) {
     Ok(value) => value
     Err(message) => return Err(message)
