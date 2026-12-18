@@ -2111,3 +2111,45 @@ test "parsed JSON decoders detach caller-owned facet and extension maps" {
   assert_true(encoded_job.contains("before-job"))
   assert_false(encoded_job.contains("after-job"))
 }
+
+///|
+test "snapshot text preserves a maximum-depth accepted event" {
+  let nested = StringBuilder()
+  let mut index = 0
+  while index < 255 {
+    nested.write_char('[')
+    index += 1
+  }
+  nested.write_char('0')
+  index = 0
+  while index < 255 {
+    nested.write_char(']')
+    index += 1
+  }
+  let source = "{\"eventType\":\"COMPLETE\",\"eventTime\":\"2026-12-18T10:00:00Z\",\"producer\":\"https://example.com/producer\",\"schemaURL\":\"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent\",\"run\":{\"runId\":\"11111111-1111-4111-8111-111111111111\"},\"job\":{\"namespace\":\"check\",\"name\":\"depth\"},\"x-deep\":" +
+    nested.to_string() +
+    "}"
+  let event = @moonlineage.decode_openlineage_event_text(source).unwrap()
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(event)
+  let snapshot = graph.snapshot_json_text()
+  let replayed = @moonlineage.replay_snapshot_json_text(snapshot).unwrap()
+  assert_eq(replayed.loaded_event_count(), 1)
+  assert_eq(replayed.snapshot_json_text(), snapshot)
+
+  let too_deep = StringBuilder()
+  index = 0
+  while index < 259 {
+    too_deep.write_char('[')
+    index += 1
+  }
+  index = 0
+  while index < 259 {
+    too_deep.write_char(']')
+    index += 1
+  }
+  match @moonlineage.validate_snapshot_json_nesting(too_deep.to_string()) {
+    Ok(_) => fail("expected snapshot envelope limit rejection")
+    Err(message) => assert_true(message.contains("258-level limit"))
+  }
+}

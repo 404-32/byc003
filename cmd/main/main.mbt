@@ -351,7 +351,7 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
 ///|
 async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
   let text = read_bounded_text(path)
-  match @moonlineage.validate_json_nesting(text) {
+  match @moonlineage.validate_snapshot_json_nesting(text) {
     Ok(_) => ()
     Err(message) => raise Failure::Failure("invalid snapshot JSON: \{message}")
   }

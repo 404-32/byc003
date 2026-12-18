@@ -42,6 +42,7 @@ CLI_SCENARIOS = [
     "cli/roundtrip-atomic",
     "cli/roundtrip-mixed-families",
     "cli/snapshot-replay",
+    "cli/snapshot-depth-boundary",
     "cli/snapshot-concurrent-three-writers",
     "cli/snapshot-blocked-target-cleanup",
     "cli/snapshot-corrupt",

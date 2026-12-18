@@ -83,7 +83,8 @@ partial JSON on failure.
 It has no dashboard or database dependency, making it useful in CI and local
 development. Input files are bounded to 64 MiB, event lines to 1 MiB of UTF-8
 data, both NDJSON input and snapshot replay to 10,000 events, and text JSON
-nesting to 256 levels before parsing. Human-readable dataset and job labels
+nesting to 256 levels for events/schemas (258 for the snapshot envelope) before
+parsing. Human-readable dataset and job labels
 escape ASCII/C1 controls, Unicode line separators, and bidi formatting
 characters so untrusted names cannot inject terminal escapes or forge report
 lines. Output staging files are created exclusively before writing, then synced

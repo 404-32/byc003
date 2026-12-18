@@ -29,7 +29,9 @@ Replay rejects:
 - unknown snapshot schema versions;
 - unsupported OpenLineage versions;
 - missing or non-array event collections;
-- text JSON nesting deeper than 256 object/array levels, before parsing;
+- text JSON nesting deeper than 258 object/array levels before parsing. The
+  snapshot envelope contributes one root object and one `events` array, so
+  this preserves every accepted event up to the normal 256-level event limit;
 - CLI snapshots containing more than 10,000 events;
 - invalid nested events, with the failing array index in the diagnostic.
 
