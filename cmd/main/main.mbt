@@ -299,7 +299,11 @@ async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
     line_number += 1
     let line = part.trim()
     if !line.is_empty() {
-      if utf8_byte_length(line) > MAX_EVENT_LINE_BYTES.to_int64() {
+      let measured_line = match part.strip_suffix("\r") {
+        Some(value) => value
+        None => part
+      }
+      if utf8_byte_length(measured_line) > MAX_EVENT_LINE_BYTES.to_int64() {
         raise Failure::Failure(
           "line \{line_number}: exceeds the 1048576-byte line limit",
         )
