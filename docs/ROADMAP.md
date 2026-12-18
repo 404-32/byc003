@@ -212,7 +212,7 @@ is a capability threshold, not an exact line-count copy:
 
 The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
 contains 103 tests after the 2026-12-18 audit, including native CI coverage. The
-formal ledger contains 247 de-duplicated executable scenarios, including
+formal ledger contains 249 de-duplicated executable scenarios, including
 independent chronology, schema, wide-schema, generated-SQL, snapshot, graph,
 and stress oracles. The 2026-12-17/18 audits closed a deeply nested JSON
 stack-overflow crash, an adapter real-path alias collision, SQL token

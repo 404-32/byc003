@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.3
+
+- Close a verification gap: the MoonFrame adapter documentation claimed native
+  module tests when a platform C compiler is available, but the automated
+  module verifier only ran the default target.
+- Run the nested adapter module's three tests and one full CSV-to-Parquet
+  CLI workflow on the native target in Windows/Linux CI in addition to the
+  default target, and expand the formal ledger to 249 unique executable
+  scenarios.
+
 ## 0.18.2
 
 - Fix a MoonFrame adapter data-loss defect: when two not-yet-created output

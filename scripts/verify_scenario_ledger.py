@@ -72,6 +72,8 @@ ADAPTER_SCENARIOS = [
     "adapter/library-invalid-metadata-rejected",
     "adapter/missing-column-clean-failure",
     "adapter/oversized-input-clean-failure",
+    "adapter/native-module-tests",
+    "adapter/native-cli-smoke",
 ]
 
 

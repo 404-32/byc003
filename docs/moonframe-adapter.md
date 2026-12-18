@@ -82,8 +82,11 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
 
-The nested module tests run on native in addition to its default target when a
-platform C compiler is available.
+`scripts/verify_moonframe_adapter_module.py` runs the nested module's three
+tests on both the default target and native in Windows/Linux CI, where a
+platform C compiler is available. `scripts/verify_moonframe_adapter.py` also
+runs one full CSV-to-Parquet CLI workflow on native and validates both emitted
+events against the official OpenLineage schema.
 
 ## Dependencies and licensing
 
