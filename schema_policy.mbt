@@ -67,6 +67,33 @@ pub fn schema_compatibility_report(
 }
 
 ///|
+fn decode_schema_facet_with_optional_metadata(
+  facet : Map[String, Json],
+  path : String,
+) -> Result[Array[SchemaField], String] {
+  if facet.contains("_producer") {
+    match validate_uri(facet, "_producer", path) {
+      Ok(_) => ()
+      Err(message) => return Err(message)
+    }
+  }
+  if facet.contains("_schemaURL") {
+    let schema_url = match validate_uri(facet, "_schemaURL", path) {
+      Ok(value) => value
+      Err(message) => return Err(message)
+    }
+    if schema_url != SCHEMA_DATASET_FACET_SCHEMA_URL {
+      return Err("\{path}._schemaURL: unsupported SchemaDatasetFacet version")
+    }
+  }
+  match facet.get("_deleted") {
+    None | Some(False) => decode_schema_fields(facet, path)
+    Some(True) => Err("\{path}: deleted schema facet has no active schema")
+    Some(_) => Err("\{path}._deleted: expected boolean")
+  }
+}
+
+///|
 /// Accepts a complete OpenLineage dataset, a bare schema facet
 /// (`{"fields": [...]}`), an object containing `facets.schema`, or a fields
 /// array. All forms use the same field decoder as RunEvent ingestion.
@@ -111,7 +138,7 @@ pub fn decode_schema_json(value : Json) -> Result[Array[SchemaField], String] {
         return Ok(dataset.schema)
       }
       if object.contains("fields") {
-        return decode_schema_fields(object, "$")
+        return decode_schema_facet_with_optional_metadata(object, "$")
       }
       let facets = match object.get("facets") {
         Some(Object(value)) => value
@@ -123,12 +150,7 @@ pub fn decode_schema_json(value : Json) -> Result[Array[SchemaField], String] {
         Some(_) => return Err("$.facets.schema: expected object")
         None => return Err("$.facets.schema: missing required field")
       }
-      match schema.get("_deleted") {
-        None | Some(False) => decode_schema_fields(schema, "$.facets.schema")
-        Some(True) =>
-          Err("$.facets.schema: deleted schema facet has no active schema")
-        Some(_) => Err("$.facets.schema._deleted: expected boolean")
-      }
+      decode_schema_facet_with_optional_metadata(schema, "$.facets.schema")
     }
     Array(values) => {
       let container = Map([])

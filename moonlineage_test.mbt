@@ -1860,3 +1860,79 @@ test "JSON nesting guard accepts the exact limit and rejects deeper input" {
   let quoted = "\"[[[not nesting]]]\""
   assert_eq(@moonlineage.validate_json_nesting(quoted), Ok(()))
 }
+
+///|
+test "column lineage rejects oversized SQL before tokenization" {
+  let sql = StringBuilder()
+  let mut index = 0
+  while index <= @moonlineage.MAX_COLUMN_LINEAGE_SQL_BYTES {
+    sql.write_char(' ')
+    index += 1
+  }
+  match @moonlineage.parse_column_lineage_sql(sql.to_string()) {
+    Ok(_) => fail("expected oversized SQL to fail")
+    Err(message) => assert_true(message.contains("1048576-byte limit"))
+  }
+}
+
+///|
+test "column lineage accepts SQL at the exact UTF-8 byte limit" {
+  let base = "SELECT order_id FROM orders"
+  let sql = StringBuilder()
+  sql.write(base)
+  let mut index = base.length()
+  while index < @moonlineage.MAX_COLUMN_LINEAGE_SQL_BYTES {
+    sql.write_char(' ')
+    index += 1
+  }
+  let report = @moonlineage.parse_column_lineage_sql(sql.to_string()).unwrap()
+  assert_eq(report.outputs.length(), 1)
+  assert_eq(report.outputs[0].output, "order_id")
+}
+
+///|
+test "column lineage byte limit counts multibyte UTF-8 code points" {
+  let sql = StringBuilder()
+  let mut index = 0
+  while index < 524_289 {
+    sql.write_char('\u{0800}')
+    index += 1
+  }
+  match @moonlineage.parse_column_lineage_sql(sql.to_string()) {
+    Ok(_) => fail("expected multibyte SQL above 1 MiB to fail")
+    Err(message) => assert_true(message.contains("1048576-byte limit"))
+  }
+}
+
+///|
+test "schema facet shorthand validates supplied metadata and deletion flags" {
+  let invalid = [
+    (
+      #|{"fields":[{"name":"id","type":"LONG"}],"_deleted":true}
+    ),
+    (
+      #|{"fields":[{"name":"id","type":"LONG"}],"_deleted":"yes"}
+    ),
+    (
+      #|{"facets":{"schema":{"_producer":":","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[]}}}
+    ),
+    (
+      #|{"facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/schema","fields":[]}}}
+    ),
+  ]
+  for source in invalid {
+    match @moonlineage.decode_schema_text(source) {
+      Ok(_) => fail("expected invalid schema facet metadata to fail")
+      Err(message) =>
+        assert_true(
+          message.contains("deleted schema facet") ||
+          message.contains("_deleted") ||
+          message.contains("_producer") ||
+          message.contains("unsupported SchemaDatasetFacet"),
+        )
+    }
+  }
+  let valid =
+    #|{"facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG"}]}}}
+  assert_eq(@moonlineage.decode_schema_text(valid).unwrap().length(), 1)
+}

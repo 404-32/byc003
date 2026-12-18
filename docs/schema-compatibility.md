@@ -19,6 +19,12 @@ Each input may be:
 - a bare schema facet object containing `fields`;
 - a bare fields array.
 
+When a bare facet or nested `facets.schema` shorthand supplies `_producer`,
+`_schemaURL`, or `_deleted`, those metadata values are validated with the same
+rules as a complete OpenLineage dataset. A deleted schema facet, non-boolean
+`_deleted`, malformed URI, or unsupported SchemaDatasetFacet URL is rejected.
+The metadata-free shorthand remains supported.
+
 For a complete dataset, the schema facet must exist. Missing schema metadata is
 reported as an error; it is never interpreted as an empty schema.
 When both inputs are complete datasets, their `namespace` and `name` must match;

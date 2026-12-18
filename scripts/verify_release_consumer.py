@@ -211,6 +211,11 @@ def main() -> int:
             "valid: 4 events, 4 run events, 3 jobs, 4 datasets",
         )
         run_installed_cli(
+            "validate-json",
+            ["validate-json", "examples/orders.ndjson"],
+            '"input_events": 4',
+        )
+        run_installed_cli(
             "impact",
             ["impact", "examples/orders.ndjson", "s3", "raw/orders"],
             "ml/fraud-model-v3",

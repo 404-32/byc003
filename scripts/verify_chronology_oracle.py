@@ -383,14 +383,17 @@ def run_cli(
     moon: str,
     path: Path,
     job: str,
+    command: str,
+    mode_args: list[str],
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             moon,
             "run",
+            *mode_args,
             "cmd/main",
             "--",
-            "status",
+            command,
             str(path),
             NAMESPACE,
             job,
@@ -422,7 +425,13 @@ def parse_status(stdout: str) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--moon", default="moon")
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="use debug execution instead of the default release profile",
+    )
     args = parser.parse_args()
+    mode_args = ["--debug"] if args.debug else ["--release"]
     with tempfile.TemporaryDirectory(prefix="moonlineage-chronology-") as temp:
         root = Path(temp)
         for index, scenario in enumerate(scenarios()):
@@ -435,7 +444,13 @@ def main() -> int:
                 + "\n",
                 encoding="utf-8",
             )
-            result = run_cli(args.moon, path, scenario["job"])
+            result = run_cli(
+                args.moon,
+                path,
+                scenario["job"],
+                "status",
+                mode_args,
+            )
             if result.returncode != 0:
                 raise AssertionError(
                     f"{scenario['name']} failed:\n"
@@ -446,6 +461,31 @@ def main() -> int:
                 raise AssertionError(
                     f"{scenario['name']} mismatch\n"
                     f"expected={scenario['expected']}\nactual={actual}"
+                )
+            json_result = run_cli(
+                args.moon,
+                path,
+                scenario["job"],
+                "status-json",
+                mode_args,
+            )
+            if json_result.returncode != 0:
+                raise AssertionError(
+                    f"{scenario['name']} JSON status failed:\n"
+                    f"{json_result.stdout}\n{json_result.stderr}"
+                )
+            report = json.loads(json_result.stdout)
+            actual_json = {
+                "lifecycle": report["lifecycle"],
+                "active_runs": report["active_runs"],
+                "current_run": report["current_run_id"],
+                "latest_type": report["latest_event_type"],
+                "latest_time": report["latest_event_time"],
+            }
+            if actual_json != scenario["expected"]:
+                raise AssertionError(
+                    f"{scenario['name']} JSON mismatch\n"
+                    f"expected={scenario['expected']}\nactual={actual_json}"
                 )
     print(
         f"MoonLineage independent chronology oracle: {len(scenarios())} scenarios passed"

@@ -65,6 +65,8 @@ Failure never produces a partial lineage report.
 
 ## Boundaries
 
+- SQL input is limited to 1 MiB (`1_048_576` bytes) before tokenization; larger
+  inputs fail explicitly with exit status `2`.
 - Join keys validate table aliases but do not become inputs of every projected
   column.
 - Nested fields and computed expressions are not represented.

@@ -13,6 +13,8 @@ pub const DATASET_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2
 
 pub const JOB_EVENT_SCHEMA_URL : String = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent"
 
+pub const MAX_COLUMN_LINEAGE_SQL_BYTES : Int32 = 1_048_576
+
 pub const MAX_JSON_NESTING_DEPTH : Int32 = 256
 
 pub const OPENLINEAGE_SPEC_VERSION : String = "2.0.2"
