@@ -68,10 +68,33 @@ fn optional_object_map(
 }
 
 ///|
+fn clone_json(value : Json) -> Json {
+  match value {
+    Null => Json::null()
+    True => Json::boolean(true)
+    False => Json::boolean(false)
+    Number(number, repr~) =>
+      match repr {
+        Some(value) => Json::number(number, repr=value)
+        None => Json::number(number)
+      }
+    String(value) => Json::string(value)
+    Array(values) => {
+      let result = []
+      for item in values {
+        result.push(clone_json(item))
+      }
+      Json::array(result)
+    }
+    Object(values) => Json::object(clone_map(values))
+  }
+}
+
+///|
 fn clone_map(source : Map[String, Json]) -> Map[String, Json] {
   let result = Map([])
   for key, value in source {
-    result.set(key, value)
+    result.set(key, clone_json(value))
   }
   result
 }
@@ -84,7 +107,7 @@ fn extract_extensions(
   let result = Map([])
   for key, value in object {
     if !known.contains(key) {
-      result.set(key, value)
+      result.set(key, clone_json(value))
     }
   }
   result
@@ -647,11 +670,13 @@ pub fn encode_dataset(dataset : DatasetRef, producer : String) -> Json {
   if dataset.has_facets || !facets.is_empty() {
     object.set("facets", Json::object(facets))
   }
+  let input_facets = clone_map(dataset.input_facets)
   if dataset.has_input_facets || !dataset.input_facets.is_empty() {
-    object.set("inputFacets", Json::object(dataset.input_facets))
+    object.set("inputFacets", Json::object(input_facets))
   }
+  let output_facets = clone_map(dataset.output_facets)
   if dataset.has_output_facets || !dataset.output_facets.is_empty() {
-    object.set("outputFacets", Json::object(dataset.output_facets))
+    object.set("outputFacets", Json::object(output_facets))
   }
   Json::object(object)
 }
@@ -668,14 +693,16 @@ pub fn encode_run_event(event : LineageEvent) -> Json {
   }
   let run = clone_map(event.run_extensions)
   run.set("runId", Json::string(event.run_id))
+  let run_facets = clone_map(event.run_facets)
   if event.has_run_facets || !event.run_facets.is_empty() {
-    run.set("facets", Json::object(event.run_facets))
+    run.set("facets", Json::object(run_facets))
   }
   let job = clone_map(event.job_extensions)
   job.set("namespace", Json::string(event.job.namespace_id))
   job.set("name", Json::string(event.job.name))
+  let job_facets = clone_map(event.job_facets)
   if event.has_job_facets || !event.job_facets.is_empty() {
-    job.set("facets", Json::object(event.job_facets))
+    job.set("facets", Json::object(job_facets))
   }
   let object = clone_map(event.extensions)
   object.set("eventType", Json::string(event.state.event_type()))

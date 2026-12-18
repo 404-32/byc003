@@ -146,6 +146,7 @@ pub fn decode_job_event(value : Json) -> Result[JobEvent, String] {
     Ok(_) => ()
     Err(message) => return Err(message)
   }
+  let job_facets = clone_map(job_facets)
   let inputs_json = match optional_array(object, "inputs", "$") {
     Ok(value) => value
     Err(message) => return Err(message)
@@ -262,8 +263,9 @@ pub fn encode_job_event(event : JobEvent) -> Json {
   let job = clone_map(event.job_extensions)
   job.set("namespace", Json::string(event.job.namespace_id))
   job.set("name", Json::string(event.job.name))
+  let job_facets = clone_map(event.job_facets)
   if event.has_job_facets || !event.job_facets.is_empty() {
-    job.set("facets", Json::object(event.job_facets))
+    job.set("facets", Json::object(job_facets))
   }
   let inputs = []
   for input in event.inputs {

@@ -1936,3 +1936,178 @@ test "schema facet shorthand validates supplied metadata and deletion flags" {
     #|{"facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG"}]}}}
   assert_eq(@moonlineage.decode_schema_text(valid).unwrap().length(), 1)
 }
+
+///|
+test "public event constructors detach mutable arrays and facet JSON" {
+  let producer = "https://example.com/producer"
+  let input_id = @moonlineage.DatasetId::new("check", "input")
+  let schema = [@moonlineage.SchemaField::new("id", "LONG", false)]
+  let input = @moonlineage.DatasetRef::with_schema(input_id, schema)
+  let inputs = [input]
+  let nested : Map[String, Json] = Map([])
+  nested.set("value", Json::string("before"))
+  let custom : Map[String, Json] = Map([])
+  custom.set("_producer", Json::string(producer))
+  custom.set("_schemaURL", Json::string("https://example.com/facet"))
+  custom.set("payload", Json::object(nested))
+  let run_facets : Map[String, Json] = Map([])
+  run_facets.set("custom", Json::object(custom))
+  let job_facets : Map[String, Json] = Map([])
+  let event = @moonlineage.LineageEvent::with_facets(
+    "2026-12-18T10:00:00Z",
+    producer,
+    @moonlineage.RUN_EVENT_SCHEMA_URL,
+    @moonlineage.Complete,
+    "11111111-1111-4111-8111-111111111111",
+    @moonlineage.JobId::new("check", "copy"),
+    run_facets,
+    job_facets,
+    inputs,
+    [],
+  )
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(graph.ingest([event]))
+
+  inputs.clear()
+  schema.clear()
+  nested.set("value", Json::string("after-original"))
+  custom.set("payload", Json::string("after-direct"))
+  run_facets.clear()
+  job_facets.set("unexpected", Json::string("after-job-mutation"))
+
+  let snapshot_before = graph.snapshot_json_text()
+  assert_true(snapshot_before.contains("\"before\""))
+  assert_false(snapshot_before.contains("after-original"))
+  assert_false(snapshot_before.contains("after-direct"))
+  assert_false(snapshot_before.contains("after-job-mutation"))
+  match @json.parse(snapshot_before) {
+    Object(root) =>
+      match root.get("events") {
+        Some(Array(events)) =>
+          match events[0] {
+            Object(snapshot_event) =>
+              match snapshot_event.get("inputs") {
+                Some(Array(values)) => assert_eq(values.length(), 1)
+                _ =>
+                  fail("snapshot inputs were cleared through caller mutation")
+              }
+            _ => fail("snapshot event must be an object")
+          }
+        _ => fail("snapshot events are missing")
+      }
+    _ => fail("snapshot must be an object")
+  }
+
+  let encoded = @moonlineage.encode_run_event(event)
+  match encoded {
+    Object(root) =>
+      match root.get("run") {
+        Some(Object(run)) =>
+          match run.get("facets") {
+            Some(Object(facets)) =>
+              match facets.get("custom") {
+                Some(Object(payload)) =>
+                  payload.set("payload", Json::string("after-encoded-mutation"))
+                _ => fail("encoded run facet is missing")
+              }
+            _ => fail("encoded run facets are missing")
+          }
+        _ => fail("encoded run object is missing")
+      }
+    _ => fail("encoded event must be an object")
+  }
+  assert_eq(graph.snapshot_json_text(), snapshot_before)
+}
+
+///|
+test "parsed JSON decoders detach caller-owned facet and extension maps" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-18T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"11111111-1111-4111-8111-111111111111","facets":{"custom":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/facet","payload":{"value":"before"}}}},"job":{"namespace":"check","name":"decode"},"x-extension":{"owner":"before"}}
+  let parsed = @json.parse(source)
+  let event = @moonlineage.decode_run_event(parsed).unwrap()
+  match parsed {
+    Object(root) => {
+      match root.get("run") {
+        Some(Object(run)) =>
+          match run.get("facets") {
+            Some(Object(facets)) =>
+              match facets.get("custom") {
+                Some(Object(custom)) =>
+                  custom.set("payload", Json::string("after"))
+                _ => fail("source run facet is missing")
+              }
+            _ => fail("source run facets are missing")
+          }
+        _ => fail("source run object is missing")
+      }
+      match root.get("x-extension") {
+        Some(Object(extension)) => extension.set("owner", Json::string("after"))
+        _ => fail("source extension is missing")
+      }
+    }
+    _ => fail("source JSON must be an object")
+  }
+  let encoded = @moonlineage.encode_run_event(event).stringify()
+  assert_true(encoded.contains("\"before\""))
+  assert_false(encoded.contains("\"after\""))
+
+  let dataset_source =
+    #|{"namespace":"check","name":"parsed","facets":{"custom":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/facet","payload":{"value":"before-dataset"}}},"x-dataset":{"owner":"before-dataset"}}
+  let dataset_parsed = @json.parse(dataset_source)
+  let dataset = @moonlineage.decode_dataset(dataset_parsed, "$").unwrap()
+  match dataset_parsed {
+    Object(root) => {
+      match root.get("facets") {
+        Some(Object(facets)) =>
+          match facets.get("custom") {
+            Some(Object(custom)) =>
+              custom.set("payload", Json::string("after-dataset"))
+            _ => fail("source dataset facet is missing")
+          }
+        _ => fail("source dataset facets are missing")
+      }
+      match root.get("x-dataset") {
+        Some(Object(extension)) =>
+          extension.set("owner", Json::string("after-dataset"))
+        _ => fail("source dataset extension is missing")
+      }
+    }
+    _ => fail("source dataset must be an object")
+  }
+  let encoded_dataset = @moonlineage.encode_dataset(
+    dataset, "https://example.com/producer",
+  ).stringify()
+  assert_true(encoded_dataset.contains("before-dataset"))
+  assert_false(encoded_dataset.contains("after-dataset"))
+
+  let job_source =
+    #|{"eventTime":"2026-12-18T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"parsed","facets":{"custom":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/facet","payload":{"value":"before-job"}}},"x-job":{"owner":"before-job"}}}
+  let job_parsed = @json.parse(job_source)
+  let job_event = @moonlineage.decode_job_event(job_parsed).unwrap()
+  match job_parsed {
+    Object(root) =>
+      match root.get("job") {
+        Some(Object(job)) => {
+          match job.get("facets") {
+            Some(Object(facets)) =>
+              match facets.get("custom") {
+                Some(Object(custom)) =>
+                  custom.set("payload", Json::string("after-job"))
+                _ => fail("source job facet is missing")
+              }
+            _ => fail("source job facets are missing")
+          }
+          match job.get("x-job") {
+            Some(Object(extension)) =>
+              extension.set("owner", Json::string("after-job"))
+            _ => fail("source job extension is missing")
+          }
+        }
+        _ => fail("source job object is missing")
+      }
+    _ => fail("source job event must be an object")
+  }
+  let encoded_job = @moonlineage.encode_job_event(job_event).stringify()
+  assert_true(encoded_job.contains("before-job"))
+  assert_false(encoded_job.contains("after-job"))
+}

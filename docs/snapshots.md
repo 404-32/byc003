@@ -15,6 +15,12 @@ RunEvent, DatasetEvent, and JobEvent. Replaying applies those events to a new
 graph in the same order, preserving chronology tie-breaking, static lineage,
 facets, extensions, and query results.
 
+Public event and dataset constructors detach mutable input arrays and facet
+maps, and encoding/snapshot calls deep-copy nested JSON. Mutating the original
+constructor arguments or a returned JSON tree therefore cannot alter events
+already stored in a graph. Parsed-JSON decoders apply the same detachment to
+caller-owned facet and extension values.
+
 ## Failure behavior
 
 Replay rejects:

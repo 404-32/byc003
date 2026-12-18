@@ -160,25 +160,7 @@ pub fn DatasetRef::new(id : DatasetId) -> DatasetRef {
 }
 
 ///|
-pub fn DatasetRef::with_schema(
-  id : DatasetId,
-  schema : Array[SchemaField],
-) -> DatasetRef {
-  {
-    id,
-    schema,
-    facets: Map([]),
-    input_facets: Map([]),
-    output_facets: Map([]),
-    extensions: Map([]),
-    has_facets: false,
-    has_input_facets: false,
-    has_output_facets: false,
-  }
-}
-
-///|
-pub fn DatasetRef::with_facets(
+fn DatasetRef::from_owned_facets(
   id : DatasetId,
   schema : Array[SchemaField],
   facets : Map[String, Json],
@@ -195,6 +177,65 @@ pub fn DatasetRef::with_facets(
     has_facets: !facets.is_empty(),
     has_input_facets: !input_facets.is_empty(),
     has_output_facets: !output_facets.is_empty(),
+  }
+}
+
+///|
+pub fn DatasetRef::with_schema(
+  id : DatasetId,
+  schema : Array[SchemaField],
+) -> DatasetRef {
+  DatasetRef::from_owned_facets(id, schema.copy(), Map([]), Map([]), Map([]))
+}
+
+///|
+pub fn DatasetRef::with_facets(
+  id : DatasetId,
+  schema : Array[SchemaField],
+  facets : Map[String, Json],
+  input_facets : Map[String, Json],
+  output_facets : Map[String, Json],
+) -> DatasetRef {
+  DatasetRef::from_owned_facets(
+    id,
+    schema.copy(),
+    clone_map(facets),
+    clone_map(input_facets),
+    clone_map(output_facets),
+  )
+}
+
+///|
+fn LineageEvent::from_owned_facets(
+  event_time : String,
+  producer : String,
+  schema_url : String,
+  state : RunState,
+  run_id : String,
+  job : JobId,
+  run_facets : Map[String, Json],
+  job_facets : Map[String, Json],
+  inputs : Array[DatasetRef],
+  outputs : Array[DatasetRef],
+) -> LineageEvent {
+  {
+    event_time,
+    producer,
+    schema_url,
+    state,
+    run_id,
+    job,
+    inputs,
+    outputs,
+    run_facets,
+    job_facets,
+    extensions: Map([]),
+    run_extensions: Map([]),
+    job_extensions: Map([]),
+    has_run_facets: !run_facets.is_empty(),
+    has_job_facets: !job_facets.is_empty(),
+    has_inputs: true,
+    has_outputs: true,
   }
 }
 
@@ -238,8 +279,8 @@ pub fn LineageEvent::new(
     state,
     run_id,
     job,
-    inputs,
-    outputs,
+    inputs: inputs.copy(),
+    outputs: outputs.copy(),
     run_facets: Map([]),
     job_facets: Map([]),
     extensions: Map([]),
@@ -265,25 +306,18 @@ pub fn LineageEvent::with_facets(
   inputs : Array[DatasetRef],
   outputs : Array[DatasetRef],
 ) -> LineageEvent {
-  {
+  LineageEvent::from_owned_facets(
     event_time,
     producer,
     schema_url,
     state,
     run_id,
     job,
-    inputs,
-    outputs,
-    run_facets,
-    job_facets,
-    extensions: Map([]),
-    run_extensions: Map([]),
-    job_extensions: Map([]),
-    has_run_facets: !run_facets.is_empty(),
-    has_job_facets: !job_facets.is_empty(),
-    has_inputs: true,
-    has_outputs: true,
-  }
+    clone_map(run_facets),
+    clone_map(job_facets),
+    inputs.copy(),
+    outputs.copy(),
+  )
 }
 
 ///|
