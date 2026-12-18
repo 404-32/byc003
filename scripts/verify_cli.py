@@ -654,6 +654,43 @@ def main() -> int:
             "snapshot left a temporary output file",
         )
 
+        deep_event = json.loads(
+            (ROOT / "compat" / "run-event.json").read_text(encoding="utf-8")
+        )
+        deep_event["x-deep"] = json.loads("[" * 255 + "0" + "]" * 255)
+        deep_input = temp_root / "deep-event.ndjson"
+        deep_input.write_text(
+            json.dumps(deep_event, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        deep_snapshot = temp_root / "deep.snapshot.json"
+        deep_snapshot_result = run_cli(
+            args.moon,
+            ["snapshot", str(deep_input), str(deep_snapshot)],
+        )
+        expect(
+            deep_snapshot_result.returncode == 0,
+            f"maximum-depth snapshot failed:\n"
+            f"{deep_snapshot_result.stdout}\n{deep_snapshot_result.stderr}",
+        )
+        deep_replay_result = run_cli(
+            args.moon,
+            ["replay", str(deep_snapshot)],
+        )
+        expect(
+            deep_replay_result.returncode == 0
+            and "replayed: 1 events, 1 jobs, 2 datasets" in deep_replay_result.stdout,
+            f"maximum-depth replay failed:\n"
+            f"{deep_replay_result.stdout}\n{deep_replay_result.stderr}",
+        )
+        deep_snapshot_value = json.loads(
+            deep_snapshot.read_text(encoding="utf-8")
+        )
+        expect(
+            deep_snapshot_value["events"] == [deep_event],
+            "maximum-depth snapshot changed event content",
+        )
+
         concurrent_snapshot = temp_root / "concurrent.snapshot.json"
         processes = [
             subprocess.Popen(

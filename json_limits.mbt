@@ -2,9 +2,13 @@
 pub const MAX_JSON_NESTING_DEPTH : Int32 = 256
 
 ///|
-/// Rejects excessive object/array nesting before the recursive JSON parser is
-/// invoked. Strings and escaped quotes do not count toward nesting depth.
-pub fn validate_json_nesting(input : StringView) -> Result[Unit, String] {
+pub const MAX_SNAPSHOT_JSON_NESTING_DEPTH : Int32 = 258
+
+///|
+fn validate_json_nesting_limit(
+  input : StringView,
+  limit : Int32,
+) -> Result[Unit, String] {
   let units = input.code_units()
   let mut index = 0
   let mut depth = 0
@@ -24,8 +28,8 @@ pub fn validate_json_nesting(input : StringView) -> Result[Unit, String] {
       in_string = true
     } else if unit == 123 || unit == 91 {
       depth += 1
-      if depth > MAX_JSON_NESTING_DEPTH {
-        return Err("JSON nesting depth exceeds the 256-level limit")
+      if depth > limit {
+        return Err("JSON nesting depth exceeds the \{limit}-level limit")
       }
     } else if (unit == 125 || unit == 93) && depth > 0 {
       depth -= 1
@@ -33,4 +37,20 @@ pub fn validate_json_nesting(input : StringView) -> Result[Unit, String] {
     index += 1
   }
   Ok(())
+}
+
+///|
+/// Rejects excessive object/array nesting before the recursive JSON parser is
+/// invoked. Strings and escaped quotes do not count toward nesting depth.
+pub fn validate_json_nesting(input : StringView) -> Result[Unit, String] {
+  validate_json_nesting_limit(input, MAX_JSON_NESTING_DEPTH)
+}
+
+///|
+/// Snapshot envelopes add a root object and an `events` array around each
+/// accepted event, so the snapshot text guard allows two extra levels.
+pub fn validate_snapshot_json_nesting(
+  input : StringView,
+) -> Result[Unit, String] {
+  validate_json_nesting_limit(input, MAX_SNAPSHOT_JSON_NESTING_DEPTH)
 }

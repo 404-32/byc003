@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.7
+
+- Fix snapshot replay rejecting a maximum-depth event accepted by the normal
+  decoder. The snapshot envelope adds one root object and one `events` array,
+  so a 256-level event produced a 258-level snapshot that the old 256-level
+  snapshot preflight rejected.
+- Add `MAX_SNAPSHOT_JSON_NESTING_DEPTH = 258` and a dedicated snapshot nesting
+  preflight shared by the library and CLI. Normal event/schema text stays
+  bounded at 256 levels.
+- Add library and CLI regressions for snapshotting and replaying a 256-level
+  event, plus a 259-level snapshot rejection boundary. The core suite now has
+  106 tests and the formal ledger contains 251 executable scenarios.
+
 ## 0.18.6
 
 - Add repository-wide `.gitattributes` line-ending policy (`* text=auto

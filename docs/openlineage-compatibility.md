@@ -48,8 +48,10 @@ automatically receive `_producer`, `_schemaURL`, and field metadata.
 - Semantic validation of every registered custom facet schema.
 - Scheduler-specific lifecycle rules beyond RunEvent field validation.
 - Non-JSON transports. MoonLineage operates on JSON values and NDJSON files.
-- Text JSON nesting beyond 256 object/array levels is rejected before the
-  recursive parser runs; programmatic `Json` values are outside this preflight.
+- Text JSON nesting beyond 256 object/array levels for events and schemas is
+  rejected before the recursive parser runs; snapshots allow 258 levels for
+  their root object and `events` array. Programmatic `Json` values are outside
+  this preflight.
 
 These boundaries are part of the compatibility contract rather than implicit
 behavior.

@@ -62,7 +62,7 @@ pub fn replay_snapshot_json(value : Json) -> Result[LineageGraph, String] {
 pub fn replay_snapshot_json_text(
   input : StringView,
 ) -> Result[LineageGraph, String] {
-  match validate_json_nesting(input) {
+  match validate_snapshot_json_nesting(input) {
     Ok(_) => ()
     Err(message) => return Err("invalid snapshot JSON: \{message}")
   }
