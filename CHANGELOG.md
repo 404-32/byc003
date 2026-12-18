@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.18.5
+
+- Fix public-API aliasing: mutable input/output arrays and facet maps passed to
+  event and dataset constructors could be mutated after graph ingestion,
+  changing snapshot output while materialized graph indexes retained the old
+  state. Public constructors now detach those inputs.
+- Detach caller-owned facet and extension JSON passed to the parsed-JSON
+  decoders as well as the text entry points.
+- Deep-copy nested JSON in encoded and snapshot results so callers cannot
+  mutate internal event facets or extensions through a returned JSON tree.
+- Add two core regression tests (105 total) covering constructor input
+  mutation, parsed-JSON decoder mutation, nested facet mutation, and
+  returned-JSON mutation.
+
 ## 0.18.4
 
 - Fix a raw-line limit bypass: NDJSON line length was measured after trimming

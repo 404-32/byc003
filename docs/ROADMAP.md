@@ -211,14 +211,14 @@ is a capability threshold, not an exact line-count copy:
 - the final gate is repeated through three consecutive feature-free audit runs.
 
 The 80-test core threshold was reached in nightly/2026-12-14 and the suite now
-contains 103 tests after the 2026-12-18 audit, including native CI coverage. The
+contains 105 tests after the 2026-12-18 audit, including native CI coverage. The
 formal ledger contains 250 de-duplicated executable scenarios, including
 independent chronology, schema, wide-schema, generated-SQL, snapshot, graph,
 and stress oracles. The 2026-12-17/18 audits closed a deeply nested JSON
 stack-overflow crash, an adapter real-path alias collision, SQL token
 amplification, inconsistent shorthand Schema metadata, quadratic wide schema
-scans, adapter nonexistent-output alias collisions, and whitespace-padded line
-limit bypass. The remaining
+scans, adapter nonexistent-output alias collisions, whitespace-padded line
+limit bypass, and public constructor/serializer mutable aliasing. The remaining
 maturity-gate work is
 continued adversarial hardening, three consecutive feature-free audit rounds,
 and final cross-platform evidence review.

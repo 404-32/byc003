@@ -19,7 +19,7 @@ infrastructure for MoonBit data applications, pipeline tools, and CI gates.
 OpenLineage compatibility candidate, implemented and tested with MoonBit
 `0.1.20261126` and `moonc v1.0.0-rc1`.
 
-The core suite has 103 meaningful tests on the default target, Wasm GC, JS, and
+The core suite has 105 meaningful tests on the default target, Wasm GC, JS, and
 native targets. The formal scenario ledger contains 250 de-duplicated
 executable scenarios.
 Routine progress is still reported separately from maturity parity until
@@ -86,7 +86,7 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.18.4
+moon add 404-32/moonlineage@0.18.5
 ```
 
 Build from source:
