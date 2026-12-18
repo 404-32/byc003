@@ -271,6 +271,7 @@ fn decode_schema_field_values(
   path : String,
 ) -> Result[Array[SchemaField], String] {
   let fields : Array[SchemaField] = []
+  let field_names : Map[String, Bool] = Map([])
   let mut index = 0
   while index < fields_json.length() {
     let field_path = "\{path}[\{index}]"
@@ -282,11 +283,10 @@ fn decode_schema_field_values(
       Ok(value) => value
       Err(message) => return Err(message)
     }
-    for existing in fields {
-      if existing.name == field_name {
-        return Err("\{field_path}.name: duplicate field '\{field_name}'")
-      }
+    if field_names.get(field_name) is Some(_) {
+      return Err("\{field_path}.name: duplicate field '\{field_name}'")
     }
+    field_names.set(field_name, true)
     let data_type = match field.get("type") {
       None => ""
       Some(String(value)) => value
@@ -608,15 +608,19 @@ fn encode_schema_facet(dataset : DatasetRef, producer : String) -> Json {
     Some(Array(value)) => value
     _ => []
   }
+  let existing_by_name : Map[String, Map[String, Json]] = Map([])
+  for candidate in existing_fields {
+    if candidate is Object(candidate) {
+      if candidate.get("name") is Some(String(name)) {
+        existing_by_name.set(name, candidate)
+      }
+    }
+  }
   let fields : Array[Json] = []
   for field in dataset.schema {
-    let mut existing = Map([])
-    for candidate in existing_fields {
-      if candidate is Object(candidate) {
-        if candidate.get("name") is Some(String(name)) && name == field.name {
-          existing = candidate
-        }
-      }
+    let existing = match existing_by_name.get(field.name) {
+      Some(value) => value
+      None => Map([])
     }
     fields.push(encoded_schema_field(field, existing))
   }
