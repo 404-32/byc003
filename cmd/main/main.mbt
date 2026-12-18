@@ -2,6 +2,9 @@
 const MAX_INPUT_BYTES : Int64 = 67_108_864
 
 ///|
+const MAX_SNAPSHOT_BYTES : Int64 = 67_174_400
+
+///|
 const MAX_EVENT_LINE_BYTES : Int32 = 1_048_576
 
 ///|
@@ -36,7 +39,7 @@ fn utf8_byte_length(text : StringView) -> Int64 {
 }
 
 ///|
-async fn read_bounded_text(path : String) -> String {
+async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
   let kind = @fs.kind(path) catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
@@ -46,14 +49,19 @@ async fn read_bounded_text(path : String) -> String {
   let size = @fs.file_size(path) catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
-  if size > MAX_INPUT_BYTES {
+  if size > limit {
     raise Failure::Failure(
-      "\{path}: input exceeds the 67108864-byte limit (actual: \{size} bytes)",
+      "\{path}: input exceeds the \{limit}-byte limit (actual: \{size} bytes)",
     )
   }
   @fs.read_text(path) catch {
     error => raise Failure::Failure("cannot read \{path}: \{error}")
   }
+}
+
+///|
+async fn read_bounded_text(path : String) -> String {
+  read_bounded_text_limit(path, MAX_INPUT_BYTES)
 }
 
 ///|
@@ -350,12 +358,16 @@ async fn roundtrip_file(input_path : String, output_path : String) -> Unit {
 
 ///|
 async fn load_snapshot(path : String) -> @moonlineage.LineageGraph {
-  let text = read_bounded_text(path)
+  let text = read_bounded_text_limit(path, MAX_SNAPSHOT_BYTES)
   match @moonlineage.validate_snapshot_json_nesting(text) {
     Ok(_) => ()
     Err(message) => raise Failure::Failure("invalid snapshot JSON: \{message}")
   }
-  let value = @json.parse(text, reject_duplicate_keys=true) catch {
+  let value = @json.parse(
+    text,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     error =>
       raise Failure::Failure("invalid snapshot JSON: \{error.to_string()}")
   }
@@ -391,7 +403,11 @@ async fn load_schema(path : String) -> SchemaInput {
     Ok(_) => ()
     Err(message) => raise Failure::Failure("invalid schema JSON: \{message}")
   }
-  let value = @json.parse(text, reject_duplicate_keys=true) catch {
+  let value = @json.parse(
+    text,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     error => raise Failure::Failure("invalid schema JSON: \{error.to_string()}")
   }
   let fields = match @moonlineage.decode_schema_json(value) {

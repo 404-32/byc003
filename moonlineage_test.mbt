@@ -2153,3 +2153,22 @@ test "snapshot text preserves a maximum-depth accepted event" {
     Err(message) => assert_true(message.contains("258-level limit"))
   }
 }
+
+///|
+test "snapshot text is compact and preserves numeric literal spellings" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-18T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"11111111-1111-4111-8111-111111111111"},"job":{"namespace":"check","name":"numbers"},"x":[1e9,1e20,1.00e+0]}
+  let event = @moonlineage.decode_openlineage_event_text(source).unwrap()
+  assert_true(
+    @moonlineage.encode_openlineage_event_text(event).contains(
+      "[1e9,1e20,1.00e+0]",
+    ),
+  )
+  let graph = @moonlineage.LineageGraph::new()
+  graph.apply_openlineage_event(event)
+  let snapshot = graph.snapshot_json_text()
+  assert_true(snapshot.contains("[1e9,1e20,1.00e+0]"))
+  assert_false(snapshot.contains("\n"))
+  let replayed = @moonlineage.replay_snapshot_json_text(snapshot).unwrap()
+  assert_eq(replayed.snapshot_json_text(), snapshot)
+}

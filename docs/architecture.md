@@ -81,10 +81,12 @@ job-status reports. `validate-json` emits a machine-readable summary that keeps
 accepted input event lines separate from de-duplicated RunEvents and emits no
 partial JSON on failure.
 It has no dashboard or database dependency, making it useful in CI and local
-development. Input files are bounded to 64 MiB, event lines to 1 MiB of UTF-8
-data, both NDJSON input and snapshot replay to 10,000 events, and text JSON
-nesting to 256 levels for events/schemas (258 for the snapshot envelope) before
-parsing. Human-readable dataset and job labels
+development. Event/schema input files are bounded to 64 MiB, snapshot text to
+67,174,400 bytes, event lines to 1 MiB of UTF-8 data, both NDJSON input and
+snapshot replay to 10,000 events, and text JSON nesting to 256 levels for
+events/schemas (258 for the snapshot envelope) before parsing. Snapshots are
+serialized as compact JSON with preserved number literals. Human-readable
+dataset and job labels
 escape ASCII/C1 controls, Unicode line separators, and bidi formatting
 characters so untrusted names cannot inject terminal escapes or forge report
 lines. Output staging files are created exclusively before writing, then synced

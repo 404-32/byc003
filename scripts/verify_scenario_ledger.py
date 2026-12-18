@@ -43,6 +43,7 @@ CLI_SCENARIOS = [
     "cli/roundtrip-mixed-families",
     "cli/snapshot-replay",
     "cli/snapshot-depth-boundary",
+    "cli/snapshot-compact-budget",
     "cli/snapshot-concurrent-three-writers",
     "cli/snapshot-blocked-target-cleanup",
     "cli/snapshot-corrupt",
@@ -53,6 +54,7 @@ CLI_SCENARIOS = [
     "cli/invalid-utf8",
     "cli/empty-input",
     "cli/oversized-input",
+    "cli/oversized-snapshot",
     "cli/unsupported-cte",
 ]
 
