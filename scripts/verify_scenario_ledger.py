@@ -86,6 +86,7 @@ def entries() -> list[tuple[str, str]]:
     result.extend(
         [
             ("input-matrix", "long-line-limit"),
+            ("input-matrix", "whitespace-padded-line-limit"),
             ("input-matrix", "exact-line-boundary"),
             ("input-matrix", "utf8-byte-line-limit"),
             ("input-matrix", "event-count-limit"),

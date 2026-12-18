@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.4
+
+- Fix a raw-line limit bypass: NDJSON line length was measured after trimming
+  surrounding whitespace, so a line above 1 MiB containing one small valid
+  event could pass. Byte limits now apply to the original line, matching the
+  documented 1 MiB boundary; the CR in a CRLF terminator does not count.
+- Add a whitespace-padded line regression to the input matrix. Expand the
+  exact-line checks to both LF and CRLF. Expand the formal ledger to 250
+  unique executable scenarios.
+
 ## 0.18.3
 
 - Close a verification gap: the MoonFrame adapter documentation claimed native

@@ -282,6 +282,23 @@ def main() -> int:
                 f"long event line was not rejected correctly: {result.stderr}"
             )
 
+        padded_event = root / "whitespace-padded-line.ndjson"
+        compact_baseline = json.dumps(BASE, separators=(",", ":")).encode(
+            "utf-8"
+        )
+        padded_event.write_bytes(
+            b" " * 1_048_576 + compact_baseline + b" \n"
+        )
+        result = run_cli(args.moon, padded_event, mode_args)
+        if (
+            result.returncode != 2
+            or "1048576-byte line limit" not in result.stderr
+        ):
+            raise AssertionError(
+                "whitespace padding bypassed the raw event-line byte limit: "
+                f"{result.stderr}"
+            )
+
         exact_event = copy.deepcopy(BASE)
         exact_event["x-padding"] = ""
         exact_overhead = len(
@@ -301,6 +318,14 @@ def main() -> int:
         if result.returncode != 0:
             raise AssertionError(
                 "a valid event of exactly 1048576 bytes must pass: "
+                f"{result.stderr}"
+            )
+        exact_crlf = root / "exact-line-crlf.ndjson"
+        exact_crlf.write_bytes(exact_payload + b"\r\n")
+        result = run_cli(args.moon, exact_crlf, mode_args)
+        if result.returncode != 0:
+            raise AssertionError(
+                "CRLF must not count against the exact 1048576-byte event line: "
                 f"{result.stderr}"
             )
 
@@ -437,9 +462,9 @@ def main() -> int:
             )
 
     print(
-        f"MoonLineage input matrix: 1 valid baseline, 3 accepted boundary cases, "
+        f"MoonLineage input matrix: 1 valid baseline, 4 accepted boundary cases, "
         f"1 max-scale roundtrip, {len(matrix)} malformed, and "
-        "5 resource-limit failures passed"
+        "6 resource-limit failures passed"
     )
     return 0
 
