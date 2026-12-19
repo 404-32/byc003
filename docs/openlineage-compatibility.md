@@ -40,8 +40,9 @@ MoonLineage currently supports the three OpenLineage core event families:
   distinguished and preserved.
 - Repeated RUNNING and OTHER events are retained when their content differs.
 - Idempotency buckets use an order-independent structural JSON fingerprint and
-  then exact deep equality, so JSON key order and equivalent numeric spellings
-  do not change duplicate classification.
+  canonical exact-decimal number keys followed by exact recursive equality, so
+  JSON key order and equivalent numeric spellings do not change duplicate
+  classification while adjacent large integers remain distinct.
 - Event chronology uses UTC-normalized time and ingestion order only to break
   equal-instant ties; stale events cannot regress a run's current state.
 

@@ -2203,3 +2203,26 @@ test "dedup fingerprints ignore JSON key order and numeric spelling" {
   assert_eq(graph.event_count(), 1)
   assert_eq(graph.source_events().length(), 3)
 }
+
+///|
+test "dedup preserves exact large and underflow numeric values" {
+  let prefix = "{\"eventType\":\"COMPLETE\",\"eventTime\":\"2026-12-19T10:00:00Z\",\"producer\":\"https://example.com/producer\",\"schemaURL\":\"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent\",\"run\":{\"runId\":\"11111111-1111-4111-8111-111111111111\"},\"job\":{\"namespace\":\"check\",\"name\":\"large\"},\"x\":"
+  let values = [
+    "9007199254740992", "9007199254740993", "9007199254740992.0", "1e-400", "0",
+    "-0.00", "1e20", "100000000000000000000",
+  ]
+  let graph = @moonlineage.LineageGraph::new()
+  for value in values {
+    graph.apply_openlineage_event(
+      @moonlineage.decode_openlineage_event_text(prefix + value + "}").unwrap(),
+    )
+  }
+  assert_eq(graph.loaded_event_count(), 5)
+  assert_eq(graph.event_count(), 5)
+  assert_eq(graph.source_events().length(), 5)
+  let snapshot = graph.snapshot_json_text()
+  assert_true(snapshot.contains("\"x\":9007199254740992"))
+  assert_true(snapshot.contains("\"x\":9007199254740993"))
+  assert_true(snapshot.contains("\"x\":1e-400"))
+  assert_true(snapshot.contains("\"x\":1e20"))
+}

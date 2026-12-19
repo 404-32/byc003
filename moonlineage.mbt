@@ -497,18 +497,189 @@ fn dedup_hash_string(state : UInt64, value : StringView) -> UInt64 {
 }
 
 ///|
+fn canonical_json_number_text(raw : String) -> String {
+  let units = raw.code_units()
+  if units.length() == 0 {
+    return raw
+  }
+  let mut index = 0
+  let negative = units[0].to_int() == 45
+  if negative {
+    index = 1
+  }
+  if index >= units.length() {
+    return raw
+  }
+  let digits = StringBuilder()
+  let mut saw_dot = false
+  let mut saw_digit = false
+  let mut fraction_digits = 0
+  while index < units.length() {
+    let code = units[index].to_int()
+    if code >= 48 && code <= 57 {
+      saw_digit = true
+      digits.write_char(code.unsafe_to_char())
+      if saw_dot {
+        fraction_digits += 1
+      }
+      index += 1
+    } else if code == 46 && !saw_dot {
+      saw_dot = true
+      index += 1
+    } else if code == 101 || code == 69 {
+      break
+    } else {
+      return raw
+    }
+  }
+  if !saw_digit {
+    return raw
+  }
+  let exponent_text = StringBuilder()
+  if index < units.length() {
+    index += 1
+    if index >= units.length() {
+      return raw
+    }
+    let exp_code = units[index].to_int()
+    if exp_code == 45 || exp_code == 43 {
+      if exp_code == 45 {
+        exponent_text.write_char('-')
+      }
+      index += 1
+    }
+    let exp_digits = StringBuilder()
+    while index < units.length() {
+      let code = units[index].to_int()
+      if code < 48 || code > 57 {
+        return raw
+      }
+      exp_digits.write_char(code.unsafe_to_char())
+      index += 1
+    }
+    if exp_digits.to_string().is_empty() {
+      return raw
+    }
+    exponent_text.write(exp_digits.to_string())
+  } else {
+    exponent_text.write("0")
+  }
+  let digit_units = digits.to_string().code_units()
+  let mut first = 0
+  while first < digit_units.length() && digit_units[first].to_int() == 48 {
+    first += 1
+  }
+  if first == digit_units.length() {
+    return "0"
+  }
+  let mut last = digit_units.length() - 1
+  while last > first && digit_units[last].to_int() == 48 {
+    last -= 1
+  }
+  let significant = StringBuilder()
+  let mut digit_index = first
+  while digit_index <= last {
+    significant.write_char(digit_units[digit_index].unsafe_to_char())
+    digit_index += 1
+  }
+  let trailing_zeros = digit_units.length() - last - 1
+  let delta = trailing_zeros - fraction_digits
+  let exponent = @string.parse_bigint(exponent_text.to_string()) catch {
+    _ => return raw
+  }
+  let adjusted = exponent + @bigint.BigInt::from_int(delta)
+  let result = StringBuilder()
+  if negative {
+    result.write_char('-')
+  }
+  result.write(significant.to_string())
+  result.write_char('e')
+  result.write(adjusted.to_string())
+  result.to_string()
+}
+
+///|
+fn json_number_hash_key(value : Json) -> String {
+  match value {
+    Number(number, repr~) =>
+      match repr {
+        Some(raw) => canonical_json_number_text(raw)
+        None => canonical_json_number_text(number.to_string())
+      }
+    _ => ""
+  }
+}
+
+///|
+fn json_number_exact_equal(left : Json, right : Json) -> Bool {
+  match (left, right) {
+    (Number(a, ..), Number(b, ..)) =>
+      if !a.is_finite() || !b.is_finite() {
+        a == b
+      } else {
+        json_number_hash_key(left) == json_number_hash_key(right)
+      }
+    _ => false
+  }
+}
+
+///|
+fn json_exact_equal(left : Json, right : Json) -> Bool {
+  match (left, right) {
+    (Null, Null) | (True, True) | (False, False) => true
+    (Number(_, ..), Number(_, ..)) => json_number_exact_equal(left, right)
+    (String(a), String(b)) => a == b
+    (Array(a), Array(b)) => {
+      if a.length() != b.length() {
+        return false
+      }
+      let mut index = 0
+      while index < a.length() {
+        if !json_exact_equal(a[index], b[index]) {
+          return false
+        }
+        index += 1
+      }
+      true
+    }
+    (Object(a), Object(b)) => {
+      if a.length() != b.length() {
+        return false
+      }
+      let mut equal = true
+      for key, value in a {
+        if equal {
+          match b.get(key) {
+            Some(other) => if !json_exact_equal(value, other) { equal = false }
+            None => equal = false
+          }
+        }
+      }
+      equal
+    }
+    _ => false
+  }
+}
+
+///|
+fn openlineage_event_exact_equal(
+  left : OpenLineageEvent,
+  right : OpenLineageEvent,
+) -> Bool {
+  json_exact_equal(
+    encode_openlineage_event(left),
+    encode_openlineage_event(right),
+  )
+}
+
+///|
 fn dedup_hash_json(state : UInt64, value : Json) -> UInt64 {
   match value {
     Null => dedup_hash_mix(state, 0UL)
     True => dedup_hash_mix(state, 1UL)
     False => dedup_hash_mix(state, 2UL)
-    Number(number, ..) => {
-      let normalized = if number == 0.0 { 0.0 } else { number }
-      dedup_hash_mix(
-        dedup_hash_mix(state, 3UL),
-        normalized.reinterpret_as_uint64(),
-      )
-    }
+    Number(_, ..) =>
+      dedup_hash_string(dedup_hash_mix(state, 3UL), json_number_hash_key(value))
     String(text) => dedup_hash_string(dedup_hash_mix(state, 4UL), text)
     Array(values) => {
       let mut hash = dedup_hash_mix(state, 5UL)
@@ -576,7 +747,7 @@ fn contains_source_event(
   match graph.source_event_indices.get(key) {
     Some(indices) => {
       for index in indices {
-        if graph.source_events[index] == event {
+        if openlineage_event_exact_equal(graph.source_events[index], event) {
           return true
         }
       }

@@ -50,6 +50,7 @@ CLI_SCENARIOS = [
     "cli/snapshot-update-merge",
     "cli/snapshot-update-idempotent",
     "cli/snapshot-update-invalid-preserves",
+    "cli/exact-number-dedup",
     "cli/snapshot-depth-boundary",
     "cli/snapshot-compact-budget",
     "cli/snapshot-concurrent-three-writers",

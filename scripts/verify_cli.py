@@ -841,6 +841,79 @@ def main() -> int:
             and updated_snapshot.read_bytes() == updated_before_invalid,
             "failed snapshot update must preserve the destination snapshot",
         )
+        big_number_prefix = (
+            '{"eventType":"COMPLETE","eventTime":"2026-12-19T10:00:00Z",'
+            '"producer":"https://example.com/producer","schemaURL":'
+            '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+            '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+            '"job":{"namespace":"check","name":"large"},"x":'
+        )
+        big_numbers = temp_root / "big-numbers.ndjson"
+        big_numbers.write_text(
+            "\n".join(
+                big_number_prefix + value + "}"
+                for value in (
+                    "9007199254740992",
+                    "9007199254740993",
+                    "9007199254740992.0",
+                    "1e-400",
+                    "0",
+                    "-0.00",
+                    "1e20",
+                    "100000000000000000000",
+                )
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        big_number_validate = run_cli(
+            args.moon,
+            ["validate-json", str(big_numbers)],
+        )
+        expect(
+            big_number_validate.returncode == 0
+            and json.loads(big_number_validate.stdout)
+            == {
+                "schema": "moonlineage.validation-report.v1",
+                "valid": True,
+                "input_events": 8,
+                "run_events": 5,
+                "jobs": 1,
+                "datasets": 0,
+            },
+            "exact numeric values were collapsed during deduplication:\n"
+            f"{big_number_validate.stdout}\n{big_number_validate.stderr}",
+        )
+        big_number_snapshot = temp_root / "big-numbers.snapshot.json"
+        big_number_result = run_cli(
+            args.moon,
+            ["snapshot", str(big_numbers), str(big_number_snapshot)],
+        )
+        expect(
+            big_number_result.returncode == 0,
+            f"big-number snapshot failed:\n"
+            f"{big_number_result.stdout}\n{big_number_result.stderr}",
+        )
+        big_snapshot_text = big_number_snapshot.read_text(encoding="utf-8")
+        expect(
+            len(json.loads(big_snapshot_text)["events"]) == 5
+            and '"x":9007199254740992' in big_snapshot_text
+            and '"x":9007199254740993' in big_snapshot_text
+            and '"x":1e-400' in big_snapshot_text
+            and '"x":1e20' in big_snapshot_text,
+            "snapshot lost exact numeric literals",
+        )
+        big_number_replay = run_cli(
+            args.moon,
+            ["replay", str(big_number_snapshot)],
+        )
+        expect(
+            big_number_replay.returncode == 0
+            and "replayed: 5 events, 1 jobs, 0 datasets"
+            in big_number_replay.stdout,
+            f"big-number replay failed:\n"
+            f"{big_number_replay.stdout}\n{big_number_replay.stderr}",
+        )
         expect(
             not snapshot.with_name(snapshot.name + ".tmp").exists(),
             "snapshot left a temporary output file",
