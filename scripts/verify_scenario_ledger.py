@@ -17,6 +17,7 @@ import verify_schema_oracle
 import verify_schema_scale
 import verify_snapshot_matrix
 import verify_snapshot_budget
+import verify_snapshot_workflow
 
 CLI_SCENARIOS = [
     "cli/demo",
@@ -138,6 +139,9 @@ def entries() -> list[tuple[str, str]]:
         result.append(("snapshot-matrix", f"snapshot/{name}"))
 
     result.append(("snapshot-budget", verify_snapshot_budget.SCENARIO))
+
+    for name in verify_snapshot_workflow.scenario_ids():
+        result.append(("snapshot-workflow", name))
 
     for name in verify_graph_stress.SCENARIO_NAMES:
         result.append(("stress", name))

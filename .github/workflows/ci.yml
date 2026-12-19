@@ -124,6 +124,9 @@ jobs:
       - name: Verify merged snapshot byte budget
         run: python scripts/verify_snapshot_budget.py
 
+      - name: Verify snapshot merge and query workflow oracle
+        run: python scripts/verify_snapshot_workflow.py
+
       - name: Verify formal scenario ledger
         run: python scripts/verify_scenario_ledger.py
 

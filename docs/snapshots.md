@@ -65,3 +65,6 @@ corrupt, version-mismatched, truncated, excessively nested, and nested-invalid
 snapshot cases in CI.
 `scripts/verify_snapshot_budget.py` merges two 5,000-event inputs and proves an
 oversized combined output is rejected without creating a destination file.
+`scripts/verify_snapshot_workflow.py` generates six deterministic DAG/cyclic
+graphs, splits and merges each event stream, then checks 36 independent
+upstream/downstream query pairs plus merged status and event ordering.
