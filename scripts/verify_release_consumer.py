@@ -277,11 +277,11 @@ def main() -> int:
             "replayed: 4 events, 3 jobs, 4 datasets",
         )
         run_installed_cli(
-            "snapshot-impact",
+            "snapshot-upstream",
             [
                 "--snapshot",
                 str(snapshot_path),
-                "impact",
+                "upstream",
                 "ml",
                 "fraud-model-v3",
             ],
