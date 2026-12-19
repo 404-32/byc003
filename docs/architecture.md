@@ -42,10 +42,11 @@ Schema metadata during round-trip output.
 Applying an event is idempotent only when the complete event is a duplicate;
 this applies to RunEvent, DatasetEvent, and JobEvent duplicates. Distinct
 RUNNING and OTHER payloads from the same run remain available. Event candidate
-buckets include an order-independent structural JSON fingerprint and canonical
-exact-decimal number keys, followed by exact recursive equality, so wide
-same-timestamp/same-run payloads do not trigger quadratic comparison scans and
-large integers beyond Double precision are not collapsed. Job/run/dataset
+buckets include an order-independent structural JSON fingerprint and linear
+canonical exact-decimal number keys, followed by exact recursive equality, so
+wide same-timestamp/same-run payloads do not trigger quadratic comparison
+scans and large integers beyond Double precision are not collapsed.
+Job/run/dataset
 indexes and sorted adjacency lists avoid repeated full-graph scans;
 length-prefixed identity keys preserve
 arbitrary namespace and name contents without delimiter collisions.

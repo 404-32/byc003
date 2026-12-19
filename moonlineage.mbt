@@ -497,6 +497,166 @@ fn dedup_hash_string(state : UInt64, value : StringView) -> UInt64 {
 }
 
 ///|
+fn decimal_strip_leading_zeros(value : String) -> String {
+  let units = value.code_units()
+  let mut first = 0
+  while first < units.length() && units[first].to_int() == 48 {
+    first += 1
+  }
+  if first == units.length() {
+    return "0"
+  }
+  let result = StringBuilder()
+  while first < units.length() {
+    result.write_char(units[first].unsafe_to_char())
+    first += 1
+  }
+  result.to_string()
+}
+
+///|
+fn decimal_compare_magnitude(left : String, right : String) -> Int32 {
+  let left_units = left.code_units()
+  let right_units = right.code_units()
+  if left_units.length() != right_units.length() {
+    return if left_units.length() < right_units.length() { -1 } else { 1 }
+  }
+  let mut index = 0
+  while index < left_units.length() {
+    let left_code = left_units[index].to_int()
+    let right_code = right_units[index].to_int()
+    if left_code < right_code {
+      return -1
+    } else if left_code > right_code {
+      return 1
+    }
+    index += 1
+  }
+  0
+}
+
+///|
+fn decimal_add_magnitude(left : String, right : String) -> String {
+  let left_units = left.code_units()
+  let right_units = right.code_units()
+  let mut left_index = left_units.length() - 1
+  let mut right_index = right_units.length() - 1
+  let mut carry = 0
+  let reversed = []
+  while left_index >= 0 || right_index >= 0 || carry > 0 {
+    let left_digit = if left_index >= 0 {
+      left_units[left_index].to_int() - 48
+    } else {
+      0
+    }
+    let right_digit = if right_index >= 0 {
+      right_units[right_index].to_int() - 48
+    } else {
+      0
+    }
+    let total = left_digit + right_digit + carry
+    reversed.push(total % 10)
+    carry = total / 10
+    left_index -= 1
+    right_index -= 1
+  }
+  let result = StringBuilder()
+  let mut index = reversed.length() - 1
+  while index >= 0 {
+    result.write_char((48 + reversed[index]).unsafe_to_char())
+    index -= 1
+  }
+  result.to_string()
+}
+
+///|
+fn decimal_sub_magnitude(left : String, right : String) -> String {
+  let left_units = left.code_units()
+  let right_units = right.code_units()
+  let mut left_index = left_units.length() - 1
+  let mut right_index = right_units.length() - 1
+  let mut borrow = 0
+  let reversed = []
+  while left_index >= 0 {
+    let mut digit = left_units[left_index].to_int() - 48 - borrow
+    if right_index >= 0 {
+      digit -= right_units[right_index].to_int() - 48
+      right_index -= 1
+    }
+    if digit < 0 {
+      digit += 10
+      borrow = 1
+    } else {
+      borrow = 0
+    }
+    reversed.push(digit)
+    left_index -= 1
+  }
+  let mut last = reversed.length() - 1
+  while last > 0 && reversed[last] == 0 {
+    last -= 1
+  }
+  let result = StringBuilder()
+  while last >= 0 {
+    result.write_char((48 + reversed[last]).unsafe_to_char())
+    last -= 1
+  }
+  result.to_string()
+}
+
+///|
+fn decimal_adjust_exponent(
+  negative : Bool,
+  magnitude : String,
+  delta : Int32,
+) -> String {
+  if delta == 0 {
+    if negative && magnitude != "0" {
+      "-" + magnitude
+    } else {
+      magnitude
+    }
+  } else {
+    let small_negative = delta < 0
+    let small_magnitude = (if small_negative { -delta } else { delta }).to_string()
+    if magnitude == "0" {
+      return if small_negative {
+        "-" + small_magnitude
+      } else {
+        small_magnitude
+      }
+    }
+    if negative == small_negative {
+      let sum = decimal_add_magnitude(magnitude, small_magnitude)
+      if negative {
+        "-" + sum
+      } else {
+        sum
+      }
+    } else {
+      let comparison = decimal_compare_magnitude(magnitude, small_magnitude)
+      if comparison == 0 {
+        "0"
+      } else if comparison > 0 {
+        let difference = decimal_sub_magnitude(magnitude, small_magnitude)
+        if negative {
+          "-" + difference
+        } else {
+          difference
+        }
+      } else {
+        let difference = decimal_sub_magnitude(small_magnitude, magnitude)
+        if small_negative {
+          "-" + difference
+        } else {
+          difference
+        }
+      }
+    }
+  }
+}
+
+///|
 fn canonical_json_number_text(raw : String) -> String {
   let units = raw.code_units()
   if units.length() == 0 {
@@ -535,35 +695,6 @@ fn canonical_json_number_text(raw : String) -> String {
   if !saw_digit {
     return raw
   }
-  let exponent_text = StringBuilder()
-  if index < units.length() {
-    index += 1
-    if index >= units.length() {
-      return raw
-    }
-    let exp_code = units[index].to_int()
-    if exp_code == 45 || exp_code == 43 {
-      if exp_code == 45 {
-        exponent_text.write_char('-')
-      }
-      index += 1
-    }
-    let exp_digits = StringBuilder()
-    while index < units.length() {
-      let code = units[index].to_int()
-      if code < 48 || code > 57 {
-        return raw
-      }
-      exp_digits.write_char(code.unsafe_to_char())
-      index += 1
-    }
-    if exp_digits.to_string().is_empty() {
-      return raw
-    }
-    exponent_text.write(exp_digits.to_string())
-  } else {
-    exponent_text.write("0")
-  }
   let digit_units = digits.to_string().code_units()
   let mut first = 0
   while first < digit_units.length() && digit_units[first].to_int() == 48 {
@@ -584,17 +715,42 @@ fn canonical_json_number_text(raw : String) -> String {
   }
   let trailing_zeros = digit_units.length() - last - 1
   let delta = trailing_zeros - fraction_digits
-  let exponent = @string.parse_bigint(exponent_text.to_string()) catch {
-    _ => return raw
+  let mut exponent_negative = false
+  let mut exponent_magnitude = "0"
+  if index < units.length() {
+    index += 1
+    if index >= units.length() {
+      return raw
+    }
+    let exp_code = units[index].to_int()
+    if exp_code == 45 || exp_code == 43 {
+      exponent_negative = exp_code == 45
+      index += 1
+    }
+    let exp_digits = StringBuilder()
+    while index < units.length() {
+      let code = units[index].to_int()
+      if code < 48 || code > 57 {
+        return raw
+      }
+      exp_digits.write_char(code.unsafe_to_char())
+      index += 1
+    }
+    if exp_digits.to_string().is_empty() {
+      return raw
+    }
+    exponent_magnitude = decimal_strip_leading_zeros(exp_digits.to_string())
   }
-  let adjusted = exponent + @bigint.BigInt::from_int(delta)
+  let adjusted = decimal_adjust_exponent(
+    exponent_negative, exponent_magnitude, delta,
+  )
   let result = StringBuilder()
   if negative {
     result.write_char('-')
   }
   result.write(significant.to_string())
   result.write_char('e')
-  result.write(adjusted.to_string())
+  result.write(adjusted)
   result.to_string()
 }
 

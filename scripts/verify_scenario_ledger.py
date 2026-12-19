@@ -10,6 +10,7 @@ import verify_column_lineage
 import verify_column_oracle
 import verify_chronology_oracle
 import verify_dedup_scale
+import verify_decimal_scale
 import verify_graph_oracle
 import verify_graph_stress
 import verify_input_matrix
@@ -148,6 +149,7 @@ def entries() -> list[tuple[str, str]]:
         result.append(("stress", name))
 
     result.append(("dedup-scale", verify_dedup_scale.SCENARIO))
+    result.append(("decimal-scale", verify_decimal_scale.SCENARIO))
 
     for scenario in verify_column_oracle.scenarios():
         result.append(("column-oracle", scenario["name"]))

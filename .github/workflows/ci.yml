@@ -148,6 +148,9 @@ jobs:
       - name: Verify same-bucket dedup scale guard
         run: python scripts/verify_dedup_scale.py
 
+      - name: Verify long decimal exponent scale guard
+        run: python scripts/verify_decimal_scale.py
+
       - name: Verify generated supported SQL against independent oracle
         run: python scripts/verify_column_oracle.py
 
