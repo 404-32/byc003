@@ -281,7 +281,13 @@ fn usage() -> Unit {
     "  moon run cmd/main -- status-json <events.ndjson> <namespace> <job>",
   )
   println("  moon run cmd/main -- snapshot <events.ndjson> <snapshot.json>")
+  println(
+    "  moon run cmd/main -- snapshot-update <snapshot.json> <events.ndjson> <snapshot.json>",
+  )
   println("  moon run cmd/main -- replay <snapshot.json>")
+  println(
+    "  moon run cmd/main -- --snapshot <snapshot.json> <impact|impact-json|upstream|upstream-json|status|status-json> ...",
+  )
   println("  moon run cmd/main -- schema-check <before.json> <after.json>")
   println("  moon run cmd/main -- column-lineage <query.sql>")
   println("")
@@ -342,6 +348,18 @@ async fn load_graph(path : String) -> @moonlineage.LineageGraph {
     graph.apply_openlineage_event(event)
   }
   graph
+}
+
+///|
+async fn load_query_graph(
+  path : String,
+  from_snapshot : Bool,
+) -> @moonlineage.LineageGraph {
+  if from_snapshot {
+    load_snapshot(path)
+  } else {
+    load_graph(path)
+  }
 }
 
 ///|
@@ -431,15 +449,72 @@ async fn load_schema(path : String) -> SchemaInput {
 }
 
 ///|
+async fn write_snapshot_atomic(
+  output_path : String,
+  graph : @moonlineage.LineageGraph,
+) -> Unit {
+  let text = graph.snapshot_json_text()
+  let bytes = utf8_byte_length(text)
+  if bytes > MAX_SNAPSHOT_BYTES {
+    raise Failure::Failure(
+      "snapshot exceeds the 67174400-byte limit (actual: \{bytes} bytes)",
+    )
+  }
+  write_text_atomic(output_path, text)
+}
+
+///|
 async fn snapshot_file(input_path : String, output_path : String) -> Unit {
   let graph = load_graph(input_path)
-  write_text_atomic(output_path, graph.snapshot_json_text())
+  write_snapshot_atomic(output_path, graph)
   println("snapshot: \{graph.loaded_event_count()} OpenLineage events")
 }
 
 ///|
+async fn update_snapshot_file(
+  snapshot_path : String,
+  events_path : String,
+  output_path : String,
+) -> Unit {
+  let graph = load_snapshot(snapshot_path)
+  let events = load_events(events_path)
+  for event in events {
+    graph.apply_openlineage_event(event)
+  }
+  if graph.loaded_event_count() > MAX_INPUT_EVENTS {
+    raise Failure::Failure("combined snapshot exceeds the 10000-event limit")
+  }
+  write_snapshot_atomic(output_path, graph)
+  println(
+    "snapshot updated: \{graph.loaded_event_count()} unique OpenLineage events from \{events.length()} new inputs",
+  )
+}
+
+///|
 async fn main {
-  let args = @env.args()
+  let raw_args = @env.args()
+  let snapshot_query = raw_args.length() > 3 &&
+    raw_args[1] == "--snapshot" &&
+    (
+      raw_args[3] == "impact" ||
+      raw_args[3] == "impact-json" ||
+      raw_args[3] == "upstream" ||
+      raw_args[3] == "upstream-json" ||
+      raw_args[3] == "status" ||
+      raw_args[3] == "status-json"
+    )
+  let args = if snapshot_query {
+    let shifted = [raw_args[0]]
+    let mut index = 3
+    while index < raw_args.length() {
+      shifted.push(raw_args[index])
+      index += 1
+    }
+    shifted.insert(2, raw_args[2])
+    shifted
+  } else {
+    raw_args
+  }
   if args.length() <= 1 {
     demo()
     return
@@ -497,7 +572,7 @@ async fn main {
       }
     "impact" =>
       if args.length() == 5 {
-        let graph = load_graph(args[2]) catch {
+        let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
             eprintln("lineage load failed: \{error}")
             @env.exit(2)
@@ -515,7 +590,7 @@ async fn main {
       }
     "impact-json" =>
       if args.length() == 5 {
-        let graph = load_graph(args[2]) catch {
+        let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
             eprintln("lineage load failed: \{error}")
             @env.exit(2)
@@ -534,7 +609,7 @@ async fn main {
       }
     "upstream" =>
       if args.length() == 5 {
-        let graph = load_graph(args[2]) catch {
+        let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
             eprintln("lineage load failed: \{error}")
             @env.exit(2)
@@ -549,7 +624,7 @@ async fn main {
       }
     "upstream-json" =>
       if args.length() == 5 {
-        let graph = load_graph(args[2]) catch {
+        let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
             eprintln("lineage load failed: \{error}")
             @env.exit(2)
@@ -568,7 +643,7 @@ async fn main {
       }
     "status" =>
       if args.length() == 5 {
-        let graph = load_graph(args[2]) catch {
+        let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
             eprintln("lineage load failed: \{error}")
             @env.exit(2)
@@ -602,7 +677,7 @@ async fn main {
       }
     "status-json" =>
       if args.length() == 5 {
-        let graph = load_graph(args[2]) catch {
+        let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
             eprintln("lineage load failed: \{error}")
             @env.exit(2)
@@ -643,6 +718,18 @@ async fn main {
         snapshot_file(args[2], args[3]) catch {
           error => {
             eprintln("snapshot failed: \{error}")
+            @env.exit(2)
+          }
+        }
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "snapshot-update" =>
+      if args.length() == 5 {
+        update_snapshot_file(args[2], args[3], args[4]) catch {
+          error => {
+            eprintln("snapshot update failed: \{error}")
             @env.exit(2)
           }
         }

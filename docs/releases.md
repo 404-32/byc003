@@ -22,7 +22,8 @@ cached package state.
 8. Executes the installed CLI from the exact downloaded package archive through
    `demo`, `validate`, `validate-json`, `impact`, `impact-json`, `upstream`,
    `upstream-json`, `status`, `status-json`, `roundtrip`, `snapshot`, `replay`,
-   `schema-check`, and `column-lineage`.
+   snapshot-backed `impact`, `snapshot-update`, `schema-check`, and
+   `column-lineage` (sixteen installed CLI workflows).
 9. Emits a machine-readable JSON evidence report with all CLI command results
    and the exact source hashes.
 

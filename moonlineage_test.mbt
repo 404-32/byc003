@@ -2172,3 +2172,34 @@ test "snapshot text is compact and preserves numeric literal spellings" {
   let replayed = @moonlineage.replay_snapshot_json_text(snapshot).unwrap()
   assert_eq(replayed.snapshot_json_text(), snapshot)
 }
+
+///|
+test "dedup fingerprints ignore JSON key order and numeric spelling" {
+  let run_a =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-18T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"11111111-1111-4111-8111-111111111111"},"job":{"namespace":"check","name":"dedup"},"x-number":120,"x-object":{"a":1,"b":2}}
+  let run_b =
+    #|{"x-object":{"b":2.0,"a":1.0},"x-number":120.0,"job":{"name":"dedup","namespace":"check"},"run":{"runId":"11111111-1111-4111-8111-111111111111"},"schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","producer":"https://example.com/producer","eventTime":"2026-12-18T10:00:00Z","eventType":"COMPLETE"}
+  let dataset_a =
+    #|{"eventTime":"2026-12-18T10:01:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"check","name":"dataset","x-meta":{"a":1,"b":2}}}
+  let dataset_b =
+    #|{"dataset":{"x-meta":{"b":2.0,"a":1.0},"name":"dataset","namespace":"check"},"schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","producer":"https://example.com/producer","eventTime":"2026-12-18T10:01:00Z"}
+  let job_a =
+    #|{"eventTime":"2026-12-18T10:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"job","x-meta":{"a":1,"b":2}}}
+  let job_b =
+    #|{"job":{"x-meta":{"b":2.0,"a":1.0},"name":"job","namespace":"check"},"schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","producer":"https://example.com/producer","eventTime":"2026-12-18T10:02:00Z"}
+  let graph = @moonlineage.LineageGraph::new()
+  let events = [
+    @moonlineage.decode_openlineage_event_text(run_a).unwrap(),
+    @moonlineage.decode_openlineage_event_text(run_b).unwrap(),
+    @moonlineage.decode_openlineage_event_text(dataset_a).unwrap(),
+    @moonlineage.decode_openlineage_event_text(dataset_b).unwrap(),
+    @moonlineage.decode_openlineage_event_text(job_a).unwrap(),
+    @moonlineage.decode_openlineage_event_text(job_b).unwrap(),
+  ]
+  for event in events {
+    graph.apply_openlineage_event(event)
+  }
+  assert_eq(graph.loaded_event_count(), 3)
+  assert_eq(graph.event_count(), 1)
+  assert_eq(graph.source_events().length(), 3)
+}

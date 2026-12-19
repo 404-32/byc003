@@ -35,8 +35,12 @@ Replay rejects:
   snapshot envelope contributes one root object and one `events` array, so
   this preserves every accepted event up to the normal 256-level event limit;
 - CLI snapshots containing more than 10,000 events;
+- `snapshot-update` results containing more than 10,000 unique combined
+  events; duplicate incoming events remain idempotent;
 - CLI snapshot files above 67,174,400 bytes (a 64 KiB margin over the 64 MiB
   event input cap for envelope fields and event separators);
+- merged snapshot output above 67,174,400 bytes, rejected before replacing the
+  destination;
 - invalid nested events, with the failing array index in the diagnostic.
 
 ## CLI
@@ -44,13 +48,20 @@ Replay rejects:
 ```bash
 moon run cmd/main -- snapshot examples/orders.ndjson _build/orders.snapshot.json
 moon run cmd/main -- replay _build/orders.snapshot.json
+moon run cmd/main -- --snapshot _build/orders.snapshot.json impact s3 raw/orders
+moon run cmd/main -- snapshot-update _build/orders.snapshot.json examples/orders.ndjson _build/orders.updated.snapshot.json
 ```
 
 The CLI writes each snapshot through a synced, uniquely named temporary file
 created with exclusive create semantics, then same-directory atomic replacement.
-Snapshots provide whole-file replacement; incremental storage, concurrent
+`snapshot-update` loads and verifies both inputs before writing, preserves the
+original ingestion order, de-duplicates exact semantic duplicates, and never
+replaces the destination when validation or the output budget fails. Snapshot
+updates remain whole-file rewrites; incremental database indexes, concurrent
 writers merging, and snapshot compression remain future work.
 
 `scripts/verify_snapshot_matrix.py` exercises 13 deterministic valid, duplicate,
 corrupt, version-mismatched, truncated, excessively nested, and nested-invalid
 snapshot cases in CI.
+`scripts/verify_snapshot_budget.py` merges two 5,000-event inputs and proves an
+oversized combined output is rejected without creating a destination file.

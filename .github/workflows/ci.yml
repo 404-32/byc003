@@ -121,6 +121,9 @@ jobs:
       - name: Verify snapshot corruption and replay matrix
         run: python scripts/verify_snapshot_matrix.py
 
+      - name: Verify merged snapshot byte budget
+        run: python scripts/verify_snapshot_budget.py
+
       - name: Verify formal scenario ledger
         run: python scripts/verify_scenario_ledger.py
 
@@ -138,6 +141,9 @@ jobs:
 
       - name: Verify medium-scale graph stress cases
         run: python scripts/verify_graph_stress.py
+
+      - name: Verify same-bucket dedup scale guard
+        run: python scripts/verify_dedup_scale.py
 
       - name: Verify generated supported SQL against independent oracle
         run: python scripts/verify_column_oracle.py

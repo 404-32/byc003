@@ -277,6 +277,32 @@ def main() -> int:
             "replayed: 4 events, 3 jobs, 4 datasets",
         )
         run_installed_cli(
+            "snapshot-impact",
+            [
+                "--snapshot",
+                str(snapshot_path),
+                "impact",
+                "ml",
+                "fraud-model-v3",
+            ],
+            "s3/raw/orders",
+        )
+        updated_snapshot_path = consumer / "installed-updated.snapshot.json"
+        run_installed_cli(
+            "snapshot-update",
+            [
+                "snapshot-update",
+                str(snapshot_path),
+                "examples/orders.ndjson",
+                str(updated_snapshot_path),
+            ],
+            "snapshot updated: 4 unique OpenLineage events from 4 new inputs",
+        )
+        if not updated_snapshot_path.is_file():
+            raise AssertionError(
+                "published snapshot-update did not create its output"
+            )
+        run_installed_cli(
             "schema-check",
             [
                 "schema-check",

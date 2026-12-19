@@ -664,6 +664,183 @@ def main() -> int:
             "replayed: 4 events, 3 jobs, 4 datasets" in replay.stdout,
             "wrong replay summary",
         )
+        for label, command, expected_stdout in (
+            (
+                "impact",
+                ["impact", "s3", "raw/orders"],
+                impact.stdout,
+            ),
+            (
+                "impact-json",
+                ["impact-json", "s3", "raw/orders"],
+                impact_json.stdout,
+            ),
+            (
+                "upstream",
+                ["upstream", "ml", "fraud-model-v3"],
+                upstream.stdout,
+            ),
+            (
+                "upstream-json",
+                ["upstream-json", "ml", "fraud-model-v3"],
+                upstream_json.stdout,
+            ),
+            (
+                "status",
+                ["status", "orders", "clean"],
+                status.stdout,
+            ),
+            (
+                "status-json",
+                ["status-json", "orders", "clean"],
+                status_json.stdout,
+            ),
+        ):
+            snapshot_query = run_cli(
+                args.moon,
+                ["--snapshot", str(snapshot), *command],
+            )
+            expect(
+                snapshot_query.returncode == 0
+                and snapshot_query.stdout == expected_stdout,
+                f"snapshot-backed {label} query failed or differed:\n"
+                f"{snapshot_query.stdout}\n{snapshot_query.stderr}",
+            )
+        invalid_snapshot_query = run_cli(
+            args.moon,
+            [
+                "--snapshot",
+                str(ROOT / "examples" / "orders.ndjson"),
+                "impact",
+                "s3",
+                "raw/orders",
+            ],
+        )
+        expect(
+            invalid_snapshot_query.returncode == 2
+            and invalid_snapshot_query.stdout == ""
+            and "invalid snapshot JSON" in invalid_snapshot_query.stderr,
+            "invalid snapshot query input must fail cleanly",
+        )
+        first_order = (
+            ROOT / "examples" / "orders.ndjson"
+        ).read_text(encoding="utf-8").splitlines()[0]
+        new_event = {
+            "eventType": "COMPLETE",
+            "eventTime": "2026-12-03T09:00:00Z",
+            "producer": "https://github.com/404-32/byc003",
+            "schemaURL": (
+                "https://openlineage.io/spec/2-0-2/"
+                "OpenLineage.json#/$defs/RunEvent"
+            ),
+            "run": {
+                "runId": "44444444-4444-4444-8444-444444444444",
+            },
+            "job": {"namespace": "orders", "name": "export_daily"},
+            "inputs": [{"namespace": "ml", "name": "fraud-model-v3"}],
+            "outputs": [
+                {"namespace": "s3", "name": "reports/fraud-daily"}
+            ],
+        }
+        new_events = temp_root / "snapshot-update.ndjson"
+        new_events.write_text(
+            first_order
+            + "\n"
+            + json.dumps(new_event, separators=(",", ":"))
+            + "\n",
+            encoding="utf-8",
+        )
+        snapshot_before_update = snapshot.read_bytes()
+        updated_snapshot = temp_root / "updated.snapshot.json"
+        update_result = run_cli(
+            args.moon,
+            [
+                "snapshot-update",
+                str(snapshot),
+                str(new_events),
+                str(updated_snapshot),
+            ],
+        )
+        expect(
+            update_result.returncode == 0
+            and "snapshot updated: 5 unique OpenLineage events from 2 new inputs"
+            in update_result.stdout,
+            f"snapshot update failed:\n"
+            f"{update_result.stdout}\n{update_result.stderr}",
+        )
+        expect(
+            snapshot.read_bytes() == snapshot_before_update,
+            "snapshot update modified its input snapshot",
+        )
+        expect(
+            b"\n" not in updated_snapshot.read_bytes(),
+            "snapshot update emitted indentation-expanded JSON",
+        )
+        updated_replay = run_cli(
+            args.moon,
+            ["replay", str(updated_snapshot)],
+        )
+        expect(
+            updated_replay.returncode == 0
+            and "replayed: 5 events, 4 jobs, 5 datasets" in updated_replay.stdout,
+            f"updated snapshot replay failed:\n"
+            f"{updated_replay.stdout}\n{updated_replay.stderr}",
+        )
+        updated_impact = run_cli(
+            args.moon,
+            [
+                "--snapshot",
+                str(updated_snapshot),
+                "impact",
+                "ml",
+                "fraud-model-v3",
+            ],
+        )
+        expect(
+            updated_impact.returncode == 0
+            and "s3/reports/fraud-daily" in updated_impact.stdout
+            and "orders/export_daily" in updated_impact.stdout,
+            f"updated snapshot query missed appended lineage:\n"
+            f"{updated_impact.stdout}\n{updated_impact.stderr}",
+        )
+        idempotent_snapshot = temp_root / "idempotent.snapshot.json"
+        idempotent_update = run_cli(
+            args.moon,
+            [
+                "snapshot-update",
+                str(updated_snapshot),
+                str(new_events),
+                str(idempotent_snapshot),
+            ],
+        )
+        expect(
+            idempotent_update.returncode == 0
+            and "snapshot updated: 5 unique OpenLineage events from 2 new inputs"
+            in idempotent_update.stdout
+            and idempotent_snapshot.read_bytes()
+            == updated_snapshot.read_bytes(),
+            "reapplying snapshot inputs must be idempotent",
+        )
+        invalid_update_events = temp_root / "invalid-update.ndjson"
+        invalid_update_events.write_text(
+            first_order + "\n{\"broken\":\n",
+            encoding="utf-8",
+        )
+        updated_before_invalid = updated_snapshot.read_bytes()
+        invalid_update = run_cli(
+            args.moon,
+            [
+                "snapshot-update",
+                str(updated_snapshot),
+                str(invalid_update_events),
+                str(updated_snapshot),
+            ],
+        )
+        expect(
+            invalid_update.returncode == 2
+            and updated_snapshot.read_bytes() == updated_before_invalid,
+            "failed snapshot update must preserve the destination snapshot",
+        )
         expect(
             not snapshot.with_name(snapshot.name + ".tmp").exists(),
             "snapshot left a temporary output file",

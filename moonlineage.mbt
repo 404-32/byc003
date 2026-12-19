@@ -477,8 +477,78 @@ fn add_unique_dataset(graph : LineageGraph, id : DatasetId) -> Unit {
 }
 
 ///|
+const DEDUP_HASH_OFFSET : UInt64 = 14695981039346656037UL
+
+///|
+const DEDUP_HASH_PRIME : UInt64 = 1099511628211UL
+
+///|
+fn dedup_hash_mix(state : UInt64, value : UInt64) -> UInt64 {
+  (state ^ value) * DEDUP_HASH_PRIME
+}
+
+///|
+fn dedup_hash_string(state : UInt64, value : StringView) -> UInt64 {
+  let mut hash = dedup_hash_mix(state, value.length().to_uint64())
+  for unit in value.code_units() {
+    hash = dedup_hash_mix(hash, unit.to_uint64())
+  }
+  hash
+}
+
+///|
+fn dedup_hash_json(state : UInt64, value : Json) -> UInt64 {
+  match value {
+    Null => dedup_hash_mix(state, 0UL)
+    True => dedup_hash_mix(state, 1UL)
+    False => dedup_hash_mix(state, 2UL)
+    Number(number, ..) => {
+      let normalized = if number == 0.0 { 0.0 } else { number }
+      dedup_hash_mix(
+        dedup_hash_mix(state, 3UL),
+        normalized.reinterpret_as_uint64(),
+      )
+    }
+    String(text) => dedup_hash_string(dedup_hash_mix(state, 4UL), text)
+    Array(values) => {
+      let mut hash = dedup_hash_mix(state, 5UL)
+      hash = dedup_hash_mix(hash, values.length().to_uint64())
+      for item in values {
+        hash = dedup_hash_json(hash, item)
+      }
+      hash
+    }
+    Object(values) => {
+      let mut xor_value = 0UL
+      let mut sum_value = 0UL
+      let mut count = 0
+      for key, item in values {
+        let entry = dedup_hash_json(
+          dedup_hash_string(DEDUP_HASH_OFFSET, key),
+          item,
+        )
+        xor_value = xor_value ^ entry
+        sum_value += entry
+        count += 1
+      }
+      let mut hash = dedup_hash_mix(state, 6UL)
+      hash = dedup_hash_mix(hash, count.to_uint64())
+      hash = dedup_hash_mix(hash, xor_value)
+      dedup_hash_mix(hash, sum_value)
+    }
+  }
+}
+
+///|
+fn event_fingerprint(event : OpenLineageEvent) -> String {
+  dedup_hash_json(DEDUP_HASH_OFFSET, encode_openlineage_event(event)).to_string(
+    radix=16,
+  )
+}
+
+///|
 fn source_event_bucket_key(event : OpenLineageEvent) -> String {
-  match event {
+  let base = match event {
     Run(value) => {
       let event_time = value.event_time
       let state = value.state.event_type()
@@ -494,14 +564,16 @@ fn source_event_bucket_key(event : OpenLineageEvent) -> String {
       "J\{event_time.length()}:\{event_time}:\{job_lookup_key(value.job)}"
     }
   }
+  "\{base}:\{event_fingerprint(event)}"
 }
 
 ///|
 fn contains_source_event(
   graph : LineageGraph,
   event : OpenLineageEvent,
+  key : String,
 ) -> Bool {
-  match graph.source_event_indices.get(source_event_bucket_key(event)) {
+  match graph.source_event_indices.get(key) {
     Some(indices) => {
       for index in indices {
         if graph.source_events[index] == event {
@@ -515,10 +587,13 @@ fn contains_source_event(
 }
 
 ///|
-fn record_source_event(graph : LineageGraph, event : OpenLineageEvent) -> Unit {
+fn record_source_event(
+  graph : LineageGraph,
+  event : OpenLineageEvent,
+  key : String,
+) -> Unit {
   let index = graph.source_events.length()
   graph.source_events.push(event)
-  let key = source_event_bucket_key(event)
   match graph.source_event_indices.get(key) {
     Some(indices) => indices.push(index)
     None => graph.source_event_indices.set(key, [index])
@@ -682,13 +757,14 @@ fn run_record_precedes_record(left : RunRecord, right : RunRecord) -> Bool {
 ///|
 pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
   let source_event = Run(event)
-  if contains_source_event(self, source_event) {
+  let source_key = source_event_bucket_key(source_event)
+  if contains_source_event(self, source_event, source_key) {
     return false
   }
   let ingestion_order = self.next_event_order
   self.next_event_order += 1
   self.events.push(event)
-  record_source_event(self, source_event)
+  record_source_event(self, source_event, source_key)
   self.loaded_event_count += 1
   update_run_state(self, event, ingestion_order)
   let job_index = find_job(self, event.job)
@@ -743,10 +819,11 @@ pub fn LineageGraph::apply_job_event(
   event : JobEvent,
 ) -> Unit {
   let source_event = Job(event)
-  if contains_source_event(self, source_event) {
+  let source_key = source_event_bucket_key(source_event)
+  if contains_source_event(self, source_event, source_key) {
     return
   }
-  record_source_event(self, source_event)
+  record_source_event(self, source_event, source_key)
   self.loaded_event_count += 1
   let job_index = find_job(self, event.job)
   if job_index >= 0 {
@@ -796,10 +873,11 @@ pub fn LineageGraph::apply_dataset_event(
   event : DatasetEvent,
 ) -> Unit {
   let source_event = Dataset(event)
-  if contains_source_event(self, source_event) {
+  let source_key = source_event_bucket_key(source_event)
+  if contains_source_event(self, source_event, source_key) {
     return
   }
-  record_source_event(self, source_event)
+  record_source_event(self, source_event, source_key)
   self.loaded_event_count += 1
   add_unique_dataset(self, event.dataset.id)
 }

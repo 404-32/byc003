@@ -9,12 +9,14 @@ import json
 import verify_column_lineage
 import verify_column_oracle
 import verify_chronology_oracle
+import verify_dedup_scale
 import verify_graph_oracle
 import verify_graph_stress
 import verify_input_matrix
 import verify_schema_oracle
 import verify_schema_scale
 import verify_snapshot_matrix
+import verify_snapshot_budget
 
 CLI_SCENARIOS = [
     "cli/demo",
@@ -42,6 +44,11 @@ CLI_SCENARIOS = [
     "cli/roundtrip-atomic",
     "cli/roundtrip-mixed-families",
     "cli/snapshot-replay",
+    "cli/snapshot-query-commands",
+    "cli/snapshot-query-invalid",
+    "cli/snapshot-update-merge",
+    "cli/snapshot-update-idempotent",
+    "cli/snapshot-update-invalid-preserves",
     "cli/snapshot-depth-boundary",
     "cli/snapshot-compact-budget",
     "cli/snapshot-concurrent-three-writers",
@@ -96,6 +103,7 @@ def entries() -> list[tuple[str, str]]:
             ("input-matrix", "exact-event-count-boundary"),
             ("input-matrix", "roundtrip-10000-events"),
             ("input-matrix", "snapshot-event-count-limit"),
+            ("input-matrix", "snapshot-update-event-count-limit"),
             ("input-matrix", "exact-snapshot-event-boundary"),
             ("input-matrix", "excessive-json-depth"),
         ]
@@ -129,8 +137,12 @@ def entries() -> list[tuple[str, str]]:
     for name, _, _, _ in verify_snapshot_matrix.cases():
         result.append(("snapshot-matrix", f"snapshot/{name}"))
 
+    result.append(("snapshot-budget", verify_snapshot_budget.SCENARIO))
+
     for name in verify_graph_stress.SCENARIO_NAMES:
         result.append(("stress", name))
+
+    result.append(("dedup-scale", verify_dedup_scale.SCENARIO))
 
     for scenario in verify_column_oracle.scenarios():
         result.append(("column-oracle", scenario["name"]))

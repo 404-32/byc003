@@ -42,9 +42,12 @@ Schema metadata during round-trip output.
 Applying an event is idempotent only when the complete event is a duplicate;
 this applies to RunEvent, DatasetEvent, and JobEvent duplicates. Distinct
 RUNNING and OTHER payloads from the same run remain available. Event candidate
-buckets, job/run/dataset indexes, and sorted adjacency lists avoid repeated
-full-graph scans; length-prefixed identity keys preserve arbitrary namespace and
-name contents without delimiter collisions. `source_events` returns a defensive
+buckets include an order-independent structural JSON fingerprint, followed by
+exact deep equality, so wide same-timestamp/same-run payloads do not trigger
+quadratic comparison scans. Job/run/dataset indexes and sorted adjacency lists
+avoid repeated full-graph scans; length-prefixed identity keys preserve
+arbitrary namespace and name contents without delimiter collisions.
+`source_events` returns a defensive
 copy so callers cannot mutate internal snapshot history. Graph queries are
 breadth-first and use map-backed visited sets, so cycles terminate without
 quadratic membership scans. Output order follows job insertion order, including
@@ -75,9 +78,10 @@ tokenization so malformed input cannot amplify into an unbounded token stream.
 ### CLI layer
 
 The CLI accepts newline-delimited OpenLineage events and exposes validation,
-round-trip, impact, upstream, status, snapshot, replay, schema-check, and
-column-lineage workflows, including JSON validation, impact, upstream, and
-job-status reports. `validate-json` emits a machine-readable summary that keeps
+round-trip, impact, upstream, status, snapshot, `snapshot-update`, replay,
+schema-check, and column-lineage workflows, including JSON validation, impact,
+upstream, and job-status reports. Query commands accept `--snapshot` to read a
+persisted snapshot directly. `validate-json` emits a machine-readable summary that keeps
 accepted input event lines separate from de-duplicated RunEvents and emits no
 partial JSON on failure.
 It has no dashboard or database dependency, making it useful in CI and local

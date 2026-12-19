@@ -450,6 +450,54 @@ def main() -> int:
                 f"exactly 10000 snapshot events must pass: {result.stderr}"
             )
 
+        unique_many = root / "unique-many.ndjson"
+        with unique_many.open("w", encoding="utf-8") as stream:
+            for index in range(10_000):
+                item = copy.deepcopy(BASE)
+                item["run"]["runId"] = (
+                    f"{index + 1:08x}-1111-4111-8111-111111111111"
+                )
+                stream.write(json.dumps(item, separators=(",", ":")) + "\n")
+        unique_snapshot = root / "unique-many.snapshot.json"
+        result = run_cli_args(
+            args.moon,
+            ["snapshot", str(unique_many), str(unique_snapshot)],
+            mode_args,
+        )
+        if result.returncode != 0:
+            raise AssertionError(
+                f"10000 unique snapshot build failed: {result.stderr}"
+            )
+        overflow_event = copy.deepcopy(BASE)
+        overflow_event["run"]["runId"] = (
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        )
+        overflow_path = root / "overflow.ndjson"
+        overflow_path.write_text(
+            json.dumps(overflow_event, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
+        overflow_snapshot = root / "overflow.snapshot.json"
+        result = run_cli_args(
+            args.moon,
+            [
+                "snapshot-update",
+                str(unique_snapshot),
+                str(overflow_path),
+                str(overflow_snapshot),
+            ],
+            mode_args,
+        )
+        if (
+            result.returncode != 2
+            or "10000-event limit" not in result.stderr
+            or overflow_snapshot.exists()
+        ):
+            raise AssertionError(
+                "snapshot update bypassed the combined event-count limit: "
+                f"{result.stderr}"
+            )
+
         deep_event = root / "deep-event.ndjson"
         deep_payload = (
             compact[:-1] + ',"x-deep":' + "[" * 300 + "]" * 300 + "}"
@@ -464,7 +512,7 @@ def main() -> int:
     print(
         f"MoonLineage input matrix: 1 valid baseline, 4 accepted boundary cases, "
         f"1 max-scale roundtrip, {len(matrix)} malformed, and "
-        "6 resource-limit failures passed"
+        "7 resource-limit failures passed"
     )
     return 0
 
