@@ -769,11 +769,18 @@ fn json_number_hash_key(value : Json) -> String {
 ///|
 fn json_number_exact_equal(left : Json, right : Json) -> Bool {
   match (left, right) {
-    (Number(a, ..), Number(b, ..)) =>
-      if !a.is_finite() || !b.is_finite() {
-        a == b
-      } else {
-        json_number_hash_key(left) == json_number_hash_key(right)
+    (Number(a, repr=a_repr), Number(b, repr=b_repr)) =>
+      match (a_repr, b_repr) {
+        // Parsed numeric literals carry exact decimal text. Do not trust a
+        // Double that overflowed or underflowed while parsing that text.
+        (Some(_), _) | (_, Some(_)) =>
+          json_number_hash_key(left) == json_number_hash_key(right)
+        (None, None) =>
+          if !a.is_finite() || !b.is_finite() {
+            a == b
+          } else {
+            json_number_hash_key(left) == json_number_hash_key(right)
+          }
       }
     _ => false
   }

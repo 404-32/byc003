@@ -861,6 +861,9 @@ def main() -> int:
                     "-0.00",
                     "1e20",
                     "100000000000000000000",
+                    "1e400",
+                    "10e399",
+                    "2e400",
                 )
             )
             + "\n",
@@ -876,8 +879,8 @@ def main() -> int:
             == {
                 "schema": "moonlineage.validation-report.v1",
                 "valid": True,
-                "input_events": 8,
-                "run_events": 5,
+                "input_events": 11,
+                "run_events": 7,
                 "jobs": 1,
                 "datasets": 0,
             },
@@ -896,11 +899,13 @@ def main() -> int:
         )
         big_snapshot_text = big_number_snapshot.read_text(encoding="utf-8")
         expect(
-            len(json.loads(big_snapshot_text)["events"]) == 5
+            len(json.loads(big_snapshot_text)["events"]) == 7
             and '"x":9007199254740992' in big_snapshot_text
             and '"x":9007199254740993' in big_snapshot_text
             and '"x":1e-400' in big_snapshot_text
-            and '"x":1e20' in big_snapshot_text,
+            and '"x":1e20' in big_snapshot_text
+            and '"x":1e400' in big_snapshot_text
+            and '"x":2e400' in big_snapshot_text,
             "snapshot lost exact numeric literals",
         )
         big_number_replay = run_cli(
@@ -909,7 +914,7 @@ def main() -> int:
         )
         expect(
             big_number_replay.returncode == 0
-            and "replayed: 5 events, 1 jobs, 0 datasets"
+            and "replayed: 7 events, 1 jobs, 0 datasets"
             in big_number_replay.stdout,
             f"big-number replay failed:\n"
             f"{big_number_replay.stdout}\n{big_number_replay.stderr}",

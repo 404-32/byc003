@@ -2226,3 +2226,51 @@ test "dedup preserves exact large and underflow numeric values" {
   assert_true(snapshot.contains("\"x\":1e-400"))
   assert_true(snapshot.contains("\"x\":1e20"))
 }
+
+///|
+test "dedup handles parsed numbers whose Double approximations overflow" {
+  let prefix = "{\"eventType\":\"COMPLETE\",\"eventTime\":\"2026-12-19T10:00:00Z\",\"producer\":\"https://example.com/producer\",\"schemaURL\":\"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent\",\"run\":{\"runId\":\"11111111-1111-4111-8111-111111111111\"},\"job\":{\"namespace\":\"check\",\"name\":\"overflow\"},\"x\":"
+  let graph = @moonlineage.LineageGraph::new()
+  for value in ["1e400", "2e400", "10e399"] {
+    graph.apply_openlineage_event(
+      @moonlineage.decode_openlineage_event_text(prefix + value + "}").unwrap(),
+    )
+  }
+  assert_eq(graph.loaded_event_count(), 2)
+  assert_eq(graph.event_count(), 2)
+  let snapshot = graph.snapshot_json_text()
+  assert_true(snapshot.contains("\"x\":1e400"))
+  assert_true(snapshot.contains("\"x\":2e400"))
+
+  let raw = StringBuilder()
+  raw.write("0.")
+  let mut index = 0
+  while index < 99_999 {
+    raw.write_char('0')
+    index += 1
+  }
+  raw.write_char('1')
+  raw.write_char('e')
+  raw.write_char('1')
+  index = 0
+  while index < 10_000 {
+    raw.write_char('0')
+    index += 1
+  }
+  let canonical = StringBuilder()
+  canonical.write("1e")
+  index = 0
+  while index < 9_995 {
+    canonical.write_char('9')
+    index += 1
+  }
+  canonical.write("00000")
+  let huge_graph = @moonlineage.LineageGraph::new()
+  for value in [raw.to_string(), canonical.to_string()] {
+    huge_graph.apply_openlineage_event(
+      @moonlineage.decode_openlineage_event_text(prefix + value + "}").unwrap(),
+    )
+  }
+  assert_eq(huge_graph.loaded_event_count(), 1)
+  assert_eq(huge_graph.event_count(), 1)
+}

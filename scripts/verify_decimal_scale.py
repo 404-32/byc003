@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard exact decimal exponent normalization against quadratic BigInt work."""
+"""Guard exact decimal normalization against quadratic work and Double loss."""
 
 from __future__ import annotations
 
@@ -30,7 +30,21 @@ def main() -> int:
     )
     first = prefix + "1e" + exponent + "}"
     second = prefix + "10e" + exponent_minus_one + "}"
-    if len(first.encode("utf-8")) > 1_048_576:
+    overflow_one = prefix + "1e400}"
+    overflow_two = prefix + "2e400}"
+    overflow_equivalent = prefix + "10e399}"
+    fractional = "0." + ("0" * 99_999) + "1e1" + ("0" * 10_000)
+    canonical_adjustment = "1e" + ("9" * 9_995) + "00000"
+    lines = [
+        first,
+        second,
+        overflow_one,
+        overflow_two,
+        overflow_equivalent,
+        prefix + fractional + "}",
+        prefix + canonical_adjustment + "}",
+    ]
+    if any(len(line.encode("utf-8")) > 1_048_576 for line in lines):
         raise AssertionError("decimal scale fixture exceeded the 1 MiB line limit")
 
     with tempfile.TemporaryDirectory(
@@ -38,7 +52,7 @@ def main() -> int:
         dir=r"C:\Users\Public" if Path(r"C:\Users\Public").is_dir() else None,
     ) as temp:
         source = Path(temp) / "events.ndjson"
-        source.write_text(first + "\n" + second + "\n", encoding="utf-8")
+        source.write_text("\n".join(lines) + "\n", encoding="utf-8")
         try:
             result = subprocess.run(
                 [
@@ -68,15 +82,15 @@ def main() -> int:
             )
         report = json.loads(result.stdout)
         if (
-            report.get("input_events") != 2
-            or report.get("run_events") != 1
+            report.get("input_events") != 7
+            or report.get("run_events") != 4
         ):
             raise AssertionError(
-                f"{SCENARIO} did not canonicalize equal exponents: {report!r}"
+                f"{SCENARIO} did not preserve exact decimal equality: {report!r}"
             )
     print(
-        "MoonLineage decimal scale: two equivalent 900,000-digit exponents "
-        "canonicalized linearly and deduplicated"
+        "MoonLineage decimal scale: 900,000-digit exponents canonicalized "
+        "linearly; overflowing Double approximations preserved exact equality"
     )
     return 0
 
