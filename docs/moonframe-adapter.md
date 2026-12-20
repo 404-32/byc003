@@ -98,6 +98,11 @@ workflow on native, validates both emitted events against the official
 OpenLineage schema, and proves a hardlink alias leaves the CSV bytes unchanged
 while publishing a valid detached Parquet file.
 
+The standalone adapter module declares `wasm` and `native` support because its
+atomic filesystem publication uses MoonBit's async filesystem backend. The
+root MoonLineage library remains tested on default, Wasm GC, JS, and native
+targets.
+
 ## Dependencies and licensing
 
 MoonFrame is Apache-2.0 and is resolved from Mooncakes; no source is vendored.

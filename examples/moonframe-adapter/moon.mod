@@ -8,7 +8,7 @@ license = "Apache-2.0"
 
 preferred_target = "wasm"
 
-supported_targets = [ "wasm", "wasm-gc", "js", "native" ]
+supported_targets = [ "wasm", "native" ]
 
 description = "MoonFrame CSV-to-Parquet example that emits MoonLineage events."
 
