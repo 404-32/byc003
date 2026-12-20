@@ -83,7 +83,11 @@ fn parquet_temp_path(path : String) -> String {
     }
     None => ()
   }
-  "\{path}.p\{suffix}"
+  let raw = @path.Path(path)
+  let parent = raw.dirname().to_string()
+  @path.Path(parent)
+  .join(@path.Path(".moonlineage-parquet-\{suffix}.tmp"))
+  .to_string()
 }
 
 ///|

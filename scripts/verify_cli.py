@@ -607,7 +607,7 @@ def main() -> int:
         returned = json.loads(output.read_text(encoding="utf-8"))
         expect(original == returned, "CLI roundtrip changed JSON data")
         expect(
-            not output.with_name(output.name + ".tmp").exists(),
+            list(temp_root.glob(".moonlineage-tmp-*")) == [],
             "roundtrip left a temporary output file",
         )
 
@@ -663,6 +663,30 @@ def main() -> int:
         expect(
             "replayed: 4 events, 3 jobs, 4 datasets" in replay.stdout,
             "wrong replay summary",
+        )
+        long_ext = ".snapshot.json"
+        long_name_len = min(240, 250 - len(str(temp_root)) - 1)
+        expect(
+            long_name_len > len(long_ext) + 20,
+            "test temp directory is too long for the near-limit filename guard",
+        )
+        long_snapshot = temp_root / (
+            "x" * (long_name_len - len(long_ext)) + long_ext
+        )
+        long_snapshot_result = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(ROOT / "examples" / "orders.ndjson"),
+                str(long_snapshot),
+            ],
+        )
+        expect(
+            long_snapshot_result.returncode == 0
+            and long_snapshot.is_file()
+            and list(temp_root.glob(".moonlineage-tmp-*")) == [],
+            "atomic snapshot output failed for a near-limit destination name: "
+            f"{long_snapshot_result.stderr}",
         )
         for label, command, expected_stdout in (
             (
@@ -920,7 +944,7 @@ def main() -> int:
             f"{big_number_replay.stdout}\n{big_number_replay.stderr}",
         )
         expect(
-            not snapshot.with_name(snapshot.name + ".tmp").exists(),
+            list(temp_root.glob(".moonlineage-tmp-*")) == [],
             "snapshot left a temporary output file",
         )
 
@@ -1048,7 +1072,7 @@ def main() -> int:
             f"{concurrent_replay.stdout}\n{concurrent_replay.stderr}",
         )
         expect(
-            list(temp_root.glob(concurrent_snapshot.name + ".tmp.*")) == [],
+            list(temp_root.glob(".moonlineage-tmp-*")) == [],
             "concurrent snapshot left temporary output files",
         )
 
@@ -1067,7 +1091,7 @@ def main() -> int:
             "snapshot rename failure must exit with status 2",
         )
         expect(
-            not blocked_snapshot.with_name(blocked_snapshot.name + ".tmp").exists(),
+            list(temp_root.glob(".moonlineage-tmp-*")) == [],
             "failed snapshot left a temporary output file",
         )
 

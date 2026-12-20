@@ -74,7 +74,9 @@ fn atomic_temp_path(path : String) -> String {
       }
     None => ()
   }
-  "\{path}.tmp.\{suffix}"
+  let raw = @path.Path(path)
+  let parent = raw.dirname().to_string()
+  @path.Path(parent).join(@path.Path(".moonlineage-tmp-\{suffix}")).to_string()
 }
 
 ///|

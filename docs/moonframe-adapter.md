@@ -63,7 +63,8 @@ characters so hostile paths cannot inject terminal sequences or forge lines.
 The CLI requires a regular input file, rejects inputs above 64 MiB before
 MoonFrame reads them, and exits with a diagnostic when the input is a directory
 or another special file. Parquet and lineage event files are each written
-through a uniquely named same-directory temporary file and replaced atomically.
+through a uniquely named short-prefix same-directory temporary file, so
+near-limit output basenames remain usable, and replaced atomically.
 
 It also rejects identical or realpath-equivalent input/Parquet/event paths,
 including existing relative aliases such as `../data/orders.csv`,

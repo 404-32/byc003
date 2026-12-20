@@ -280,8 +280,40 @@ def main() -> int:
             )
         if hardlink_output.read_bytes()[:4] != b"PAR1" or not hardlink_events.is_file():
             raise AssertionError("hardlink Parquet or lineage output is missing")
-        if list(root.glob("hardlink-output.parquet.p*")):
+        if list(root.glob(".moonlineage-parquet-*")):
             raise AssertionError("atomic Parquet publication left a temporary file")
+
+        long_ext = ".parquet"
+        long_name_len = min(240, 250 - len(str(root)) - 1)
+        if long_name_len <= len(long_ext) + 20:
+            raise AssertionError(
+                "adapter test temp directory is too long for near-limit filename guard"
+            )
+        long_parquet = root / (
+            "x" * (long_name_len - len(long_ext)) + long_ext
+        )
+        long_events = root / "long-name.ndjson"
+        long_name = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(long_parquet),
+                str(long_events),
+            ],
+            ADAPTER,
+        )
+        if (
+            long_parquet.read_bytes()[:4] != b"PAR1"
+            or not long_events.is_file()
+            or list(root.glob(".moonlineage-parquet-*"))
+        ):
+            raise AssertionError(
+                "near-limit Parquet destination failed or left staging files: "
+                f"{long_name.stderr}"
+            )
 
         if os.name == "nt":
             case_root = root / "case-alias"

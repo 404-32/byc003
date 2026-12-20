@@ -103,7 +103,9 @@ escape ASCII/C1 controls, Unicode line separators, and all standard
 forge report lines. JSON values use `\uXXXX` escapes inside strings and remain
 semantically identical for consumers. CLI and adapter output staging files are
 created exclusively before writing, then atomically renamed after the event
-stream is synced or the staged Parquet file is reopened and validated. Core
+stream is synced or the staged Parquet file is reopened and validated.
+Staging paths use short fixed-prefix names in the destination directory instead
+of appending long suffixes to near-limit output basenames. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 
