@@ -71,7 +71,11 @@ including existing relative aliases such as `../data/orders.csv`,
 not-yet-created output aliases through `..`, and OS-equivalent aliases discovered
 by a same-directory probe. On Windows and default macOS filesystems this covers
 case and normalization aliases such as `Ä.parquet`/`ä.parquet`; Linux
-case-sensitive filesystems still allow those as distinct names.
+case-sensitive filesystems still allow those as distinct names. When a
+near-limit destination cannot fit an isolated probe component, the checker
+exclusively reserves the nonexistent first destination for an instant, queries
+the second name through the OS, and removes the placeholder before validation
+or data work.
 Destination parent directories must already exist as directories, and existing
 destinations must be regular files, before data work begins. Invalid run IDs or
 timestamps and a completion time that precedes the start time also fail before

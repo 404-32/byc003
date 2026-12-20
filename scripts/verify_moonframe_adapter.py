@@ -375,6 +375,32 @@ def main() -> int:
                 raise AssertionError(
                     "Windows Unicode case alias created an output"
                 )
+            long_alias_stem = (
+                "p" * (long_name_len - len(long_ext) - 1) + "x"
+            )
+            long_alias_output = root / (long_alias_stem + ".parquet")
+            long_alias_events = root / (long_alias_stem.upper() + ".Parquet")
+            long_alias = run(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    str(FIXTURE),
+                    str(long_alias_output),
+                    str(long_alias_events),
+                ],
+                ADAPTER,
+                expected=2,
+            )
+            if (
+                "must be distinct" not in long_alias.stderr
+                or long_alias_output.exists()
+                or list(root.glob(".moonlineage-alias-*"))
+            ):
+                raise AssertionError(
+                    "near-limit Unicode case alias was not rejected cleanly"
+                )
 
         missing_event_parent_output = root / "missing-event-parent.parquet"
         missing_event_parent = root / "missing-event-dir" / "events.ndjson"

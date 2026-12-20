@@ -133,8 +133,22 @@ async fn os_case_alias_probe(left : String, right : String) -> Bool {
   let probe = @path.Path(left_parent)
     .join(@path.Path(".moonlineage-alias-\{random_suffix()}"))
     .to_string()
+  let mut probe_ready = true
   @fs.mkdir(probe, recursive=false, allow_existing=false) catch {
-    _ => return false
+    _ => probe_ready = false
+  }
+  if !probe_ready {
+    // A near-limit valid destination may not fit an extra probe component.
+    // Reserve that otherwise-nonexistent destination itself for an instant.
+    let placeholder = @fs.create(left, allow_existing=false) catch {
+      _ => return false
+    }
+    placeholder.close()
+    let aliases = @fs.exists(right) catch { _ => false }
+    @fs.remove(left, allow_missing=true) catch {
+      _ => ()
+    }
+    return aliases
   }
   let left_probe = @path.Path(probe)
     .join(@path.Path(left_raw.basename().to_owned()))
