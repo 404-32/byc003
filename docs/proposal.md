@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.19.12`
+- 本次申报版本：`0.19.13`
 
 ## 项目定位
 
@@ -70,7 +70,7 @@ MoonFrame CSV→Parquet 适配与 4 个额外集成测试、可复现端到端�
 基于快照的六类查询与幂等 `snapshot-update` 合并、顺序无关去重指纹与
 相同去重桶压力验证、保留大整数与极小数的精确十进制去重、精确整数 ordinal_position 校验、
 CLI/适配器诊断与结构化 JSON 的 Bidi/控制字符转义、线性 SQL 别名/来源去重及高扇入数据集索引、
-Parquet 临时文件原子发布、硬链接输入保护、Windows Unicode 大小写别名防护及近上限输出名短暂存路径、
+Parquet 临时文件原子发布、硬链接输入保护、跨平台文件系统别名探针（Windows/macOS）及近上限输出名短暂存路径、
 内存索引与有序邻接查询、Wasm/Wasm GC/JS/native CI、精确版本发布消费验证，以及官方 Schema、
 独立格式守卫与消费者 CI。核心
 输入限制、静态事件幂等性、乱序生命周期、只读快照访问和 URI 校验均已有坏输入/

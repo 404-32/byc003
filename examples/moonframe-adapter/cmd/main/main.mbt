@@ -109,9 +109,6 @@ async fn same_path(left : String, right : String) -> Bool {
   if path_identity(left) == path_identity(right) {
     return true
   }
-  if @path.sep != '\\' {
-    return false
-  }
   let left_exists = @fs.exists(left) catch { _ => true }
   let right_exists = @fs.exists(right) catch { _ => true }
   if left_exists || right_exists {

@@ -68,8 +68,10 @@ near-limit output basenames remain usable, and replaced atomically.
 
 It also rejects identical or realpath-equivalent input/Parquet/event paths,
 including existing relative aliases such as `../data/orders.csv`,
-not-yet-created output aliases through `..`, and Windows case-only aliases,
-including Unicode forms such as `Ä.parquet`/`ä.parquet`.
+not-yet-created output aliases through `..`, and OS-equivalent aliases discovered
+by a same-directory probe. On Windows and default macOS filesystems this covers
+case and normalization aliases such as `Ä.parquet`/`ä.parquet`; Linux
+case-sensitive filesystems still allow those as distinct names.
 Destination parent directories must already exist as directories, and existing
 destinations must be regular files, before data work begins. Invalid run IDs or
 timestamps and a completion time that precedes the start time also fail before
