@@ -8,9 +8,11 @@ import json
 
 import verify_column_lineage
 import verify_column_oracle
+import verify_column_scale
 import verify_chronology_oracle
 import verify_dedup_scale
 import verify_decimal_scale
+import verify_graph_ingest_scale
 import verify_graph_oracle
 import verify_graph_stress
 import verify_input_matrix
@@ -60,6 +62,8 @@ CLI_SCENARIOS = [
     "cli/status-static-job",
     "cli/directory-input-rejected",
     "cli/output-control-escaping",
+    "cli/error-control-escaping",
+    "cli/schema-ordinal-exact-integers",
     "cli/json-query-failure-clean",
     "cli/invalid-utf8",
     "cli/empty-input",
@@ -83,6 +87,8 @@ ADAPTER_SCENARIOS = [
     "adapter/inverted-time-range-rejected",
     "adapter/directory-input-rejected",
     "adapter/library-invalid-metadata-rejected",
+    "adapter/diagnostic-control-escaping",
+    "adapter/nullable-key-cleaning-values",
     "adapter/missing-column-clean-failure",
     "adapter/oversized-input-clean-failure",
     "adapter/native-module-tests",
@@ -148,11 +154,17 @@ def entries() -> list[tuple[str, str]]:
     for name in verify_graph_stress.SCENARIO_NAMES:
         result.append(("stress", name))
 
+    for name in verify_graph_ingest_scale.SCENARIO_NAMES:
+        result.append(("graph-ingest-scale", name))
+
     result.append(("dedup-scale", verify_dedup_scale.SCENARIO))
     result.append(("decimal-scale", verify_decimal_scale.SCENARIO))
 
     for scenario in verify_column_oracle.scenarios():
         result.append(("column-oracle", scenario["name"]))
+
+    for name in verify_column_scale.SCENARIO_NAMES:
+        result.append(("column-scale", name))
 
     for name, _, _ in verify_column_lineage.CASES:
         result.append(("column-lineage", f"supported/{name}"))

@@ -19,7 +19,7 @@ def make_branch(
     output_names: list[str] | None,
     alias_prefix: str,
 ) -> tuple[str, dict[str, Any]]:
-    source_count = rng.randint(1, 3)
+    source_count = rng.randint(1, 5)
     sources = []
     for index in range(source_count):
         table = f"source_{rng.randint(0, 4)}"
@@ -60,7 +60,7 @@ def make_branch(
     return sql, {"sources": sources, "mappings": mappings}
 
 
-def scenarios(count: int = 12) -> list[dict[str, Any]]:
+def scenarios(count: int = 20) -> list[dict[str, Any]]:
     rng = random.Random(20261216)
     result = []
     for index in range(count):
@@ -68,10 +68,13 @@ def scenarios(count: int = 12) -> list[dict[str, Any]]:
         output_names = [mapping["output"] for mapping in first["mappings"]]
         sql = first_sql
         branches = [first]
-        if rng.random() < 0.5:
-            second_sql, second = make_branch(rng, output_names, "b")
-            sql += " UNION ALL " + second_sql
-            branches.append(second)
+        branch_count = rng.randint(1, 4)
+        for branch_index in range(1, branch_count):
+            next_sql, next_branch = make_branch(
+                rng, output_names, chr(ord("a") + branch_index)
+            )
+            sql += " UNION ALL " + next_sql
+            branches.append(next_branch)
 
         source_tables: list[str] = []
         for branch in branches:

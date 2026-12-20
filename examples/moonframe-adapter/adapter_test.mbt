@@ -83,3 +83,68 @@ async test "invalid run metadata fails before reading the CSV" {
     _ => ()
   }
 }
+
+///|
+async test "nullable key rows are removed and retained values survive Parquet" {
+  let root = "_build/moonframe_adapter"
+  @fs.mkdir(root, recursive=true, allow_existing=true)
+  let input = "\{root}/nullable.csv"
+  let output = "\{root}/nullable.parquet"
+  @moonframe.write_csv(
+    input,
+    @moonframe.DataFrame::DataFrame([
+      @moonframe.Series::from_scalars("order_id", [
+        @moonframe.Scalar::String("A-1"),
+        @moonframe.Scalar::Null,
+        @moonframe.Scalar::String("A-3"),
+        @moonframe.Scalar::String("A-4"),
+      ]),
+      @moonframe.Series::from_scalars("customer_id", [
+        @moonframe.Scalar::Null,
+        @moonframe.Scalar::String("c-2"),
+        @moonframe.Scalar::Null,
+        @moonframe.Scalar::String("c-4"),
+      ]),
+      @moonframe.Series::from_scalars("amount", [
+        @moonframe.Scalar::Int(10L),
+        @moonframe.Scalar::Int(20L),
+        @moonframe.Scalar::Null,
+        @moonframe.Scalar::Int(40L),
+      ]),
+      @moonframe.Series::from_strings("status", [
+        "paid", "paid", "pending", "paid",
+      ]),
+    ]),
+  )
+  let result = @adapter.run_dataframe_adapter(
+    input,
+    output,
+    "33333333-3333-4333-8333-333333333333",
+    "2026-12-20T22:00:00Z",
+    "2026-12-20T22:01:00Z",
+  )
+  let result = match result {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(result.input_rows, 4)
+  assert_eq(result.output_rows, 2)
+  let reopened = @moonframe.read_parquet(output)
+  let rows = reopened.rows()
+  assert_eq(rows.length(), 2)
+  assert_eq(rows[0], [
+    @moonframe.Scalar::String("A-1"),
+    @moonframe.Scalar::Null,
+    @moonframe.Scalar::Int(10L),
+    @moonframe.Scalar::String("paid"),
+  ])
+  assert_eq(rows[1], [
+    @moonframe.Scalar::String("A-4"),
+    @moonframe.Scalar::String("c-4"),
+    @moonframe.Scalar::Int(40L),
+    @moonframe.Scalar::String("paid"),
+  ])
+}

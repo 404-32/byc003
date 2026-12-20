@@ -57,6 +57,8 @@ python scripts/verify_moonframe_adapter.py
 The verifier checks the Parquet magic bytes, event order and shared run ID,
 input/output schema fields, lossless event round trips, official OpenLineage
 `2.0.2` validation, and reconstruction through `openlineage-python 1.55.0`.
+Error diagnostics escape untrusted control and bidirectional formatting
+characters so hostile paths cannot inject terminal sequences or forge lines.
 
 The CLI requires a regular input file, rejects inputs above 64 MiB before
 MoonFrame reads them, and exits with a diagnostic when the input is a directory
@@ -82,11 +84,15 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
 
-`scripts/verify_moonframe_adapter_module.py` runs the nested module's three
+`scripts/verify_moonframe_adapter_module.py` runs the nested module's four
 tests on both the default target and native in Windows/Linux CI, where a
-platform C compiler is available. `scripts/verify_moonframe_adapter.py` also
-runs one full CSV-to-Parquet CLI workflow on native and validates both emitted
-events against the official OpenLineage schema.
+platform C compiler is available. The nullable-data test contains missing
+`order_id` and `amount` keys plus a missing non-key `customer_id`; it verifies
+that only key-null rows are dropped, the retained rows and values survive
+Parquet write/reopen, and the remaining non-key null is preserved.
+`scripts/verify_moonframe_adapter.py` also runs one full CSV-to-Parquet CLI
+workflow on native and validates both emitted events against the official
+OpenLineage schema.
 
 ## Dependencies and licensing
 

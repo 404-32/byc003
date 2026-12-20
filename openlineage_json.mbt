@@ -322,11 +322,10 @@ fn decode_schema_field_values(
     }
     match field.get("ordinal_position") {
       None => ()
-      Some(Number(value, ..)) =>
-        if !value.is_finite() || value.trunc() != value {
+      Some(value) =>
+        if !json_number_is_exact_integer(value) {
           return Err("\{field_path}.ordinal_position: expected integer")
         }
-      Some(_) => return Err("\{field_path}.ordinal_position: expected integer")
     }
     let nullable = match field.get("nullable") {
       None => None
@@ -460,6 +459,9 @@ pub fn decode_run_event(value : Json) -> Result[LineageEvent, String] {
   let object = match expect_object(value, "$") {
     Ok(value) => value
     Err(message) => return Err(message)
+  }
+  if object.contains("dataset") {
+    return Err("$: event cannot contain both run and dataset")
   }
   let event_type = match required_string(object, "eventType", "$") {
     Ok(value) => value

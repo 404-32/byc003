@@ -212,6 +212,40 @@ def cases() -> list[tuple[str, str, str]]:
                 diagnostic,
             )
         )
+    precision_document = copy.deepcopy(BASE)
+    precision_document["outputs"] = [
+        {
+            "namespace": "matrix",
+            "name": "output",
+            "facets": {
+                "schema": {
+                    "_producer": "https://example.com/producer",
+                    "_schemaURL": (
+                        "https://openlineage.io/spec/facets/1-2-0/"
+                        "SchemaDatasetFacet.json#/$defs/"
+                        "SchemaDatasetFacet"
+                    ),
+                    "fields": [
+                        {
+                            "name": "id",
+                            "type": "LONG",
+                            "ordinal_position": "ORDINAL_PRECISION_SENTINEL",
+                        }
+                    ],
+                }
+            },
+        }
+    ]
+    precision_payload = json.dumps(
+        precision_document, separators=(",", ":")
+    ).replace('"ORDINAL_PRECISION_SENTINEL"', "9007199254740992.5")
+    values.append(
+        (
+            "schema-field-ordinal-precision",
+            precision_payload,
+            "ordinal_position",
+        )
+    )
     return values
 
 

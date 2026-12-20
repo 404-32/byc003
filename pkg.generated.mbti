@@ -194,6 +194,7 @@ pub struct JobRecord {
   outputs : Array[DatasetId]
   run_ids : Array[String]
   mut last_ingested_state : RunState
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

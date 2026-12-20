@@ -327,6 +327,8 @@ pub struct JobRecord {
   id : JobId
   inputs : Array[DatasetId]
   outputs : Array[DatasetId]
+  priv input_indices : Map[String, Bool]
+  priv output_indices : Map[String, Bool]
   run_ids : Array[String]
   mut last_ingested_state : RunState
 }
@@ -767,6 +769,25 @@ fn json_number_hash_key(value : Json) -> String {
 }
 
 ///|
+fn json_number_is_exact_integer(value : Json) -> Bool {
+  // Canonical nonzero decimals are "<significant digits>e<exponent>".
+  // They are integers exactly when the adjusted exponent is non-negative.
+  let canonical = json_number_hash_key(value)
+  if canonical == "0" {
+    return true
+  }
+  let units = canonical.code_units()
+  let mut index = 0
+  while index < units.length() && units[index].to_int() != 101 {
+    index += 1
+  }
+  if index + 1 >= units.length() {
+    return false
+  }
+  units[index + 1].to_int() != 45
+}
+
+///|
 fn json_number_exact_equal(left : Json, right : Json) -> Bool {
   match (left, right) {
     (Number(a, repr=a_repr), Number(b, repr=b_repr)) =>
@@ -960,8 +981,14 @@ fn register_job_edge(
 }
 
 ///|
-fn add_unique_dataset_id(ids : Array[DatasetId], id : DatasetId) -> Unit {
-  if !ids.contains(id) {
+fn add_unique_dataset_id(
+  ids : Array[DatasetId],
+  indices : Map[String, Bool],
+  id : DatasetId,
+) -> Unit {
+  let key = dataset_lookup_key(id)
+  if indices.get(key) is None {
+    indices.set(key, true)
     ids.push(id)
   }
 }
@@ -1105,12 +1132,12 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
   if job_index >= 0 {
     let record = self.jobs[job_index]
     for input in event.inputs {
-      add_unique_dataset_id(record.inputs, input.id)
+      add_unique_dataset_id(record.inputs, record.input_indices, input.id)
       add_unique_dataset(self, input.id)
       register_job_edge(self.input_jobs, input.id, job_index)
     }
     for output in event.outputs {
-      add_unique_dataset_id(record.outputs, output.id)
+      add_unique_dataset_id(record.outputs, record.output_indices, output.id)
       add_unique_dataset(self, output.id)
       register_job_edge(self.output_jobs, output.id, job_index)
     }
@@ -1118,13 +1145,15 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
     record.last_ingested_state = event.state
   } else {
     let inputs = []
+    let input_indices : Map[String, Bool] = Map([])
     for input in event.inputs {
-      add_unique_dataset_id(inputs, input.id)
+      add_unique_dataset_id(inputs, input_indices, input.id)
       add_unique_dataset(self, input.id)
     }
     let outputs = []
+    let output_indices : Map[String, Bool] = Map([])
     for output in event.outputs {
-      add_unique_dataset_id(outputs, output.id)
+      add_unique_dataset_id(outputs, output_indices, output.id)
       add_unique_dataset(self, output.id)
     }
     let run_ids = [event.run_id]
@@ -1133,6 +1162,8 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       id: event.job,
       inputs,
       outputs,
+      input_indices,
+      output_indices,
       run_ids,
       last_ingested_state: event.state,
     })
@@ -1163,24 +1194,26 @@ pub fn LineageGraph::apply_job_event(
   if job_index >= 0 {
     let record = self.jobs[job_index]
     for input in event.inputs {
-      add_unique_dataset_id(record.inputs, input.id)
+      add_unique_dataset_id(record.inputs, record.input_indices, input.id)
       add_unique_dataset(self, input.id)
       register_job_edge(self.input_jobs, input.id, job_index)
     }
     for output in event.outputs {
-      add_unique_dataset_id(record.outputs, output.id)
+      add_unique_dataset_id(record.outputs, record.output_indices, output.id)
       add_unique_dataset(self, output.id)
       register_job_edge(self.output_jobs, output.id, job_index)
     }
   } else {
     let inputs = []
+    let input_indices : Map[String, Bool] = Map([])
     for input in event.inputs {
-      add_unique_dataset_id(inputs, input.id)
+      add_unique_dataset_id(inputs, input_indices, input.id)
       add_unique_dataset(self, input.id)
     }
     let outputs = []
+    let output_indices : Map[String, Bool] = Map([])
     for output in event.outputs {
-      add_unique_dataset_id(outputs, output.id)
+      add_unique_dataset_id(outputs, output_indices, output.id)
       add_unique_dataset(self, output.id)
     }
     let new_job_index = self.jobs.length()
@@ -1188,6 +1221,8 @@ pub fn LineageGraph::apply_job_event(
       id: event.job,
       inputs,
       outputs,
+      input_indices,
+      output_indices,
       run_ids: [],
       last_ingested_state: Other,
     })

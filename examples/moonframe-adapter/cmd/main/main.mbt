@@ -37,6 +37,41 @@ fn normalize_path_case(value : String) -> String {
 }
 
 ///|
+fn diagnostic_needs_escape(code : Int32) -> Bool {
+  code < 32 ||
+  (code >= 127 && code <= 159) ||
+  code == 1564 ||
+  code == 8206 ||
+  code == 8207 ||
+  code == 8232 ||
+  code == 8233 ||
+  (code >= 8234 && code <= 8238) ||
+  (code >= 8294 && code <= 8297)
+}
+
+///|
+fn diagnostic_label(value : String) -> String {
+  let output = StringBuilder()
+  for char in value {
+    let code = char.to_int()
+    if diagnostic_needs_escape(code) {
+      output.write("\\u{")
+      let mut shift = 12
+      while shift >= 0 {
+        let nibble = (code >> shift) & 15
+        let unit = if nibble < 10 { 48 + nibble } else { 87 + nibble }
+        output.write_char(unit.unsafe_to_char())
+        shift -= 4
+      }
+      output.write_char('}')
+    } else {
+      output.write_char(char)
+    }
+  }
+  output.to_string()
+}
+
+///|
 async fn path_identity(path : String) -> String {
   let real = @fs.realpath(path) catch {
     _ => {
@@ -111,7 +146,7 @@ async fn main {
     match validate_destination_path(destination.0, destination.1) {
       Ok(_) => ()
       Err(message) => {
-        eprintln("adapter failed: \{message}")
+        eprintln("adapter failed: \{diagnostic_label(message)}")
         @env.exit(2)
       }
     }
@@ -134,13 +169,15 @@ async fn main {
   match @adapter.validate_run_metadata(run_id, start_time, complete_time) {
     Ok(_) => ()
     Err(message) => {
-      eprintln("adapter failed: \{message}")
+      eprintln("adapter failed: \{diagnostic_label(message)}")
       @env.exit(2)
     }
   }
   let input_kind = @fs.kind(args[1]) catch {
     error => {
-      eprintln("adapter failed: cannot inspect input: \{error}")
+      eprintln(
+        "adapter failed: cannot inspect input: \{diagnostic_label(error.to_string())}",
+      )
       @env.exit(2)
     }
   }
@@ -150,7 +187,9 @@ async fn main {
   }
   let input_size = @fs.file_size(args[1]) catch {
     error => {
-      eprintln("adapter failed: cannot inspect input: \{error}")
+      eprintln(
+        "adapter failed: cannot inspect input: \{diagnostic_label(error.to_string())}",
+      )
       @env.exit(2)
     }
   }
@@ -170,7 +209,7 @@ async fn main {
     ) {
     Ok(value) => value
     Err(message) => {
-      eprintln("adapter failed: \{message}")
+      eprintln("adapter failed: \{diagnostic_label(message)}")
       @env.exit(2)
     }
   }
@@ -180,7 +219,9 @@ async fn main {
   }
   write_text_atomic(args[3], lines) catch {
     error => {
-      eprintln("adapter failed: cannot write event output: \{error}")
+      eprintln(
+        "adapter failed: cannot write event output: \{diagnostic_label(error.to_string())}",
+      )
       @env.exit(2)
     }
   }

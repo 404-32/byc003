@@ -104,6 +104,29 @@ test "published parsed JSON schema API" {
   let fields = @moonlineage.decode_schema_json(@json.parse(schema)).unwrap()
   assert_eq(fields.length(), 1)
 }
+
+///|
+test "published exact-number and mixed-family guards" {
+  let schema =
+    #|{"fields":[{"name":"huge","type":"LONG","ordinal_position":1e400}]}
+  assert_eq(@moonlineage.decode_schema_text(schema).unwrap().length(), 1)
+  let fractional =
+    #|{"fields":[{"name":"bad","type":"LONG","ordinal_position":9007199254740992.5}]}
+  match @moonlineage.decode_schema_text(fractional) {
+    Ok(_) => fail("fractional ordinal_position was accepted")
+    Err(_) => ()
+  }
+  let mixed =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"88888888-8888-4888-8888-888888888888"},"job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"bad"}}
+  match @moonlineage.decode_run_event_text(mixed) {
+    Ok(_) => fail("mixed RunEvent/DatasetEvent payload was accepted")
+    Err(_) => ()
+  }
+  match @moonlineage.decode_run_event(@json.parse(mixed)) {
+    Ok(_) => fail("parsed mixed payload was accepted")
+    Err(_) => ()
+  }
+}
 """
 
 
@@ -173,7 +196,7 @@ def main() -> int:
         )
         run([args.moon, "check", "--deny-warn"], consumer)
         test_result = run([args.moon, "test"], consumer)
-        if "Total tests: 3, passed: 3, failed: 0." not in test_result.stdout:
+        if "Total tests: 4, passed: 4, failed: 0." not in test_result.stdout:
             raise AssertionError(
                 f"published consumer tests did not all pass:\n{test_result.stdout}"
             )
@@ -182,7 +205,7 @@ def main() -> int:
             consumer,
         )
         if (
-            "Total tests: 3, passed: 3, failed: 0."
+            "Total tests: 4, passed: 4, failed: 0."
             not in native_test_result.stdout
         ):
             raise AssertionError(

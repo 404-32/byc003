@@ -575,6 +575,38 @@ test "ambiguous runs with dataset payload are rejected" {
 }
 
 ///|
+test "direct RunEvent decoding rejects dataset payloads" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"88888888-8888-4888-8888-888888888888"},"job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"bad"}}
+  match @moonlineage.decode_run_event_text(source) {
+    Ok(_) => fail("expected direct text decoding to reject dataset payload")
+    Err(message) => assert_true(message.contains("both run and dataset"))
+  }
+  match @moonlineage.decode_run_event(@json.parse(source)) {
+    Ok(_) => fail("expected direct parsed decoding to reject dataset payload")
+    Err(message) => assert_true(message.contains("both run and dataset"))
+  }
+}
+
+///|
+test "schema ordinal_position checks exact decimal integers" {
+  let valid =
+    #|{"fields":[{"name":"scaled","type":"LONG","ordinal_position":1.2e1},{"name":"integer","type":"LONG","ordinal_position":100.00},{"name":"zero","type":"LONG","ordinal_position":-0.0},{"name":"zero-exp","type":"LONG","ordinal_position":0e-999},{"name":"neg-zero-exp","type":"LONG","ordinal_position":-1e-0},{"name":"huge","type":"LONG","ordinal_position":1e400}]}
+  let fields = @moonlineage.decode_schema_text(valid).unwrap()
+  assert_eq(fields.length(), 6)
+  for invalid in ["9007199254740992.5", "1e-400", "1.00000000000000000001"] {
+    let source = "{\"fields\":[{\"name\":\"id\",\"type\":\"LONG\",\"ordinal_position\":" +
+      invalid +
+      "}]}"
+    match @moonlineage.decode_schema_text(source) {
+      Ok(_) =>
+        fail("expected non-integer ordinal_position '\{invalid}' to fail")
+      Err(message) => assert_true(message.contains("ordinal_position"))
+    }
+  }
+}
+
+///|
 test "declared RunEvent does not fall back to JobEvent decoding" {
   let source =
     #|{"eventType":"COMPLETE","eventTime":"2026-12-13T23:30:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","job":{"namespace":"orders","name":"clean"}}

@@ -57,6 +57,13 @@ policy does not invent a default when OpenLineage omits the optional value.
 Nested struct fields are compared recursively and reported with dotted paths
 such as `address.geo.lng`.
 
+`ordinal_position` is validated as an exact JSON decimal integer rather than a
+rounded `Double`. Fractional values such as `9007199254740992.5` and
+`1.00000000000000000001` are rejected, while `1.2e1`, `-0.0`, and `1e400` are
+accepted as mathematically integral values. Programmatic `Json` callers should
+parse with `preserve_number_repr=true` when exact decimal text beyond `Double`
+precision must be retained.
+
 ## Output and exit codes
 
 The report schema is `moonlineage.schema-compatibility.v1`:

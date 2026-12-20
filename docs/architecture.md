@@ -47,7 +47,8 @@ canonical exact-decimal number keys, followed by exact recursive equality, so
 wide same-timestamp/same-run payloads do not trigger quadratic comparison
 scans and large integers beyond Double precision are not collapsed.
 Job/run/dataset
-indexes and sorted adjacency lists avoid repeated full-graph scans;
+indexes, private per-job input/output membership sets, and sorted adjacency lists
+avoid repeated full-graph or per-dataset membership scans;
 length-prefixed identity keys preserve
 arbitrary namespace and name contents without delimiter collisions.
 `source_events` returns a defensive
@@ -77,6 +78,9 @@ clauses may combine equalities with `AND`, and combines matching `UNION ALL`
 outputs. Any construct outside that grammar becomes an error; the parser never
 emits a partial lineage map. SQL text above 1 MiB is rejected before
 tokenization so malformed input cannot amplify into an unbounded token stream.
+Alias, output, source-table, and union-source validation uses hash indexes so
+near-limit valid queries remain linear instead of rescanning prior projections
+or joined sources.
 
 ### CLI layer
 
@@ -93,10 +97,12 @@ development. Event/schema input files are bounded to 64 MiB, snapshot text to
 snapshot replay to 10,000 events, and text JSON nesting to 256 levels for
 events/schemas (258 for the snapshot envelope) before parsing. Snapshots are
 serialized as compact JSON with preserved number literals. Human-readable
-dataset and job labels
-escape ASCII/C1 controls, Unicode line separators, and bidi formatting
-characters so untrusted names cannot inject terminal escapes or forge report
-lines. Output staging files are created exclusively before writing, then synced
+dataset and job labels, error diagnostics, and JSON string values
+escape ASCII/C1 controls, Unicode line separators, and all standard
+`Bidi_Control` characters so untrusted names cannot inject terminal escapes or
+forge report lines. JSON values use `\uXXXX` escapes inside strings and remain
+semantically identical for consumers. Output staging files are created
+exclusively before writing, then synced
 and atomically renamed. Core tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

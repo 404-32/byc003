@@ -67,6 +67,8 @@ Failure never produces a partial lineage report.
 
 - SQL input is limited to 1 MiB (`1_048_576` bytes) before tokenization; larger
   inputs fail explicitly with exit status `2`.
+- Alias, output-name, source-table, and `UNION ALL` source deduplication use
+  hash-indexed lookups so near-limit valid queries do not degrade quadratically.
 - Join keys validate table aliases but do not become inputs of every projected
   column.
 - Nested fields and computed expressions are not represented.
@@ -75,6 +77,9 @@ Failure never produces a partial lineage report.
 ## Independent verification
 
 `scripts/verify_column_lineage.py` checks documented supported and rejected
-fixtures. `scripts/verify_column_oracle.py` additionally generates 12
-multi-join and `UNION ALL` queries with deterministic aliases and independently
-derives expected ordered source tables, outputs, and merged column inputs.
+fixtures. `scripts/verify_column_oracle.py` additionally generates 20
+multi-branch, multi-join `UNION ALL` queries with deterministic aliases and
+independently derives expected ordered source tables, outputs, and merged
+column inputs. `scripts/verify_column_scale.py` runs 80,000 projections, a
+20,000-JOIN chain, and 28,000 union branches under a combined release-mode
+time guard.

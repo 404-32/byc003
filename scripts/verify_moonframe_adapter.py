@@ -448,6 +448,44 @@ def main() -> int:
         if oversized_events.exists():
             raise AssertionError("oversized input must not emit lineage events")
 
+        hostile_parent = root / (
+            "missing\x1b[31m\nFORGED\x9b32m"
+            "\u061c\u200e\u200f\u202e"
+        )
+        hostile = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(hostile_parent / "out.parquet"),
+                str(root / "hostile.ndjson"),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "\x1b" in hostile.stderr
+            or "\x9b" in hostile.stderr
+            or "\u061c" in hostile.stderr
+            or "\u200e" in hostile.stderr
+            or "\u200f" in hostile.stderr
+            or "\u202e" in hostile.stderr
+            or hostile.stderr.count("\n") != 1
+            or (
+                "\\u{001b}[31m\\u{000a}FORGED\\u{009b}32m"
+                "\\u{061c}\\u{200e}\\u{200f}\\u{202e}"
+            )
+            not in hostile.stderr
+        ):
+            raise AssertionError(
+                "adapter diagnostics must escape untrusted path characters: "
+                f"{hostile.stderr!r}"
+            )
+        if (hostile_parent / "out.parquet").exists():
+            raise AssertionError("hostile output path must not create a file")
+
     print("MoonFrame adapter: CSV, Parquet, OpenLineage, and failure checks passed")
     return 0
 

@@ -145,6 +145,9 @@ jobs:
       - name: Verify medium-scale graph stress cases
         run: python scripts/verify_graph_stress.py
 
+      - name: Verify high-fanin graph ingestion scale guard
+        run: python scripts/verify_graph_ingest_scale.py
+
       - name: Verify same-bucket dedup scale guard
         run: python scripts/verify_dedup_scale.py
 
@@ -153,6 +156,9 @@ jobs:
 
       - name: Verify generated supported SQL against independent oracle
         run: python scripts/verify_column_oracle.py
+
+      - name: Verify large valid SQL alias and source scale guards
+        run: python scripts/verify_column_scale.py
 
       - name: Verify bounded column-lineage CLI
         run: python scripts/verify_column_lineage.py

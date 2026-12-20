@@ -30,7 +30,8 @@ MoonLineage currently supports the three OpenLineage core event families:
 - Dataset facets, input facets, and output facets.
 - Required BaseFacet `_producer` and `_schemaURL` metadata.
 - SchemaDatasetFacet `1.2.0`, including optional field descriptions, ordinal
-  positions, nested fields, and the MoonLineage nullability extension.
+  positions with exact decimal-integer validation, nested fields, and the
+  MoonLineage nullability extension.
 - Boolean `_deleted` metadata on Job/Dataset facets; deleted schema facets stay
   lossless in events but are not projected as active schema fields.
 - Unknown facet payloads and extension properties are retained.
@@ -45,6 +46,8 @@ MoonLineage currently supports the three OpenLineage core event families:
   classification while adjacent large integers remain distinct.
 - Event chronology uses UTC-normalized time and ingestion order only to break
   equal-instant ties; stale events cannot regress a run's current state.
+- Direct RunEvent decoders reject a top-level `dataset` payload with the same
+  mixed-family policy as the event dispatcher.
 
 For normalized events created by MoonLineage, generated SchemaDatasetFacets
 automatically receive `_producer`, `_schemaURL`, and field metadata.

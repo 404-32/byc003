@@ -91,6 +91,9 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
 fn cli_needs_escape(code : Int32) -> Bool {
   code < 32 ||
   (code >= 127 && code <= 159) ||
+  code == 1564 ||
+  code == 8206 ||
+  code == 8207 ||
   code == 8232 ||
   code == 8233 ||
   (code >= 8234 && code <= 8238) ||
@@ -125,6 +128,46 @@ fn cli_label(value : String) -> String {
         shift -= 4
       }
       output.write_char('}')
+    } else {
+      output.write_char(char)
+    }
+  }
+  output.to_string()
+}
+
+///|
+/// Escape unsafe characters inside already-serialized JSON with JSON unicode
+/// escapes. Consumers decode the exact same string while terminals cannot
+/// interpret control or bidirectional formatting characters.
+fn json_cli_safe(value : String) -> String {
+  let output = StringBuilder()
+  let mut in_string = false
+  let mut escaped = false
+  for char in value {
+    let code = char.to_int()
+    if !in_string {
+      if char == '"' {
+        in_string = true
+      }
+      output.write_char(char)
+    } else if escaped {
+      escaped = false
+      output.write_char(char)
+    } else if char == '\\' {
+      escaped = true
+      output.write_char(char)
+    } else if char == '"' {
+      in_string = false
+      output.write_char(char)
+    } else if cli_needs_escape(code) {
+      output.write("\\u")
+      let mut shift = 12
+      while shift >= 0 {
+        let nibble = (code >> shift) & 15
+        let unit = if nibble < 10 { 48 + nibble } else { 87 + nibble }
+        output.write_char(unit.unsafe_to_char())
+        shift -= 4
+      }
     } else {
       output.write_char(char)
     }
@@ -197,7 +240,7 @@ fn print_query_json(
     "datasets": Json::array(dataset_values),
     "jobs": Json::array(job_values),
   })
-  println(report.stringify(indent=2))
+  println(json_cli_safe(report.stringify(indent=2)))
 }
 
 ///|
@@ -213,7 +256,7 @@ fn print_validation_json(
     "jobs": Json::number(graph.job_count().to_double()),
     "datasets": Json::number(graph.dataset_count().to_double()),
   })
-  println(report.stringify(indent=2))
+  println(json_cli_safe(report.stringify(indent=2)))
 }
 
 ///|
@@ -526,7 +569,7 @@ async fn main {
       if args.length() == 3 {
         let events = load_events(args[2]) catch {
           error => {
-            eprintln("validation failed: \{error}")
+            eprintln("validation failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -545,7 +588,7 @@ async fn main {
       if args.length() == 3 {
         let events = load_events(args[2]) catch {
           error => {
-            eprintln("validation failed: \{error}")
+            eprintln("validation failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -562,7 +605,7 @@ async fn main {
       if args.length() == 4 {
         roundtrip_file(args[2], args[3]) catch {
           error => {
-            eprintln("roundtrip failed: \{error}")
+            eprintln("roundtrip failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -574,7 +617,7 @@ async fn main {
       if args.length() == 5 {
         let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
-            eprintln("lineage load failed: \{error}")
+            eprintln("lineage load failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -592,7 +635,7 @@ async fn main {
       if args.length() == 5 {
         let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
-            eprintln("lineage load failed: \{error}")
+            eprintln("lineage load failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -611,7 +654,7 @@ async fn main {
       if args.length() == 5 {
         let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
-            eprintln("lineage load failed: \{error}")
+            eprintln("lineage load failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -626,7 +669,7 @@ async fn main {
       if args.length() == 5 {
         let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
-            eprintln("lineage load failed: \{error}")
+            eprintln("lineage load failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -645,7 +688,7 @@ async fn main {
       if args.length() == 5 {
         let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
-            eprintln("lineage load failed: \{error}")
+            eprintln("lineage load failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -679,7 +722,7 @@ async fn main {
       if args.length() == 5 {
         let graph = load_query_graph(args[2], snapshot_query) catch {
           error => {
-            eprintln("lineage load failed: \{error}")
+            eprintln("lineage load failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -706,7 +749,7 @@ async fn main {
                 status.latest_event_time,
               ),
             })
-            println(report.stringify(indent=2))
+            println(json_cli_safe(report.stringify(indent=2)))
           }
         }
       } else {
@@ -717,7 +760,7 @@ async fn main {
       if args.length() == 4 {
         snapshot_file(args[2], args[3]) catch {
           error => {
-            eprintln("snapshot failed: \{error}")
+            eprintln("snapshot failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -729,7 +772,7 @@ async fn main {
       if args.length() == 5 {
         update_snapshot_file(args[2], args[3], args[4]) catch {
           error => {
-            eprintln("snapshot update failed: \{error}")
+            eprintln("snapshot update failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -741,7 +784,7 @@ async fn main {
       if args.length() == 3 {
         let graph = load_snapshot(args[2]) catch {
           error => {
-            eprintln("snapshot replay failed: \{error}")
+            eprintln("snapshot replay failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -756,13 +799,13 @@ async fn main {
       if args.length() == 4 {
         let before = load_schema(args[2]) catch {
           error => {
-            eprintln("before schema failed: \{error}")
+            eprintln("before schema failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
         let after = load_schema(args[3]) catch {
           error => {
-            eprintln("after schema failed: \{error}")
+            eprintln("after schema failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
@@ -780,7 +823,7 @@ async fn main {
           before.fields,
           after.fields,
         )
-        println(report.to_json().stringify(indent=2))
+        println(json_cli_safe(report.to_json().stringify(indent=2)))
         if !report.compatible() {
           @env.exit(3)
         }
@@ -792,18 +835,18 @@ async fn main {
       if args.length() == 3 {
         let sql = read_bounded_text(args[2]) catch {
           error => {
-            eprintln("column lineage failed: \{error}")
+            eprintln("column lineage failed: \{cli_label(error.to_string())}")
             @env.exit(2)
           }
         }
         let report = match @moonlineage.parse_column_lineage_sql(sql) {
           Ok(value) => value
           Err(message) => {
-            eprintln("column lineage failed: \{message}")
+            eprintln("column lineage failed: \{cli_label(message)}")
             @env.exit(2)
           }
         }
-        println(report.to_json().stringify(indent=2))
+        println(json_cli_safe(report.to_json().stringify(indent=2)))
       } else {
         usage()
         @env.exit(2)

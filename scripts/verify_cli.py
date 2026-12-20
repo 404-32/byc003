@@ -1242,6 +1242,29 @@ def main() -> int:
             and "deleted schema facet" in shorthand_result.stderr,
             "schema shorthand must honor supplied deletion metadata",
         )
+        exact_ordinal_schema = temp_root / "exact-ordinal-schema.json"
+        exact_ordinal_schema.write_text(
+            '{"fields":['
+            '{"name":"scaled","type":"LONG","ordinal_position":1.2e1},'
+            '{"name":"zero","type":"LONG","ordinal_position":-0.0},'
+            '{"name":"huge","type":"LONG","ordinal_position":1e400}'
+            ']}',
+            encoding="utf-8",
+        )
+        exact_ordinal_result = run_cli(
+            args.moon,
+            [
+                "schema-check",
+                str(exact_ordinal_schema),
+                str(exact_ordinal_schema),
+            ],
+        )
+        expect(
+            exact_ordinal_result.returncode == 0
+            and json.loads(exact_ordinal_result.stdout)["compatible"] is True,
+            "exact decimal integer ordinal values must be accepted: "
+            f"{exact_ordinal_result.stdout}\n{exact_ordinal_result.stderr}",
+        )
 
         control_payload = (
             '{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z",'
@@ -1251,7 +1274,8 @@ def main() -> int:
             '"job":{"namespace":"matrix","name":"inject"},'
             '"inputs":[{"namespace":"matrix","name":"input"}],'
             '"outputs":[{"namespace":"matrix","name":'
-            '"evil\\n  - s3/forged\\u001b[31m\\u009b32m\\u202e"}]}'
+            '"evil\\n  - s3/forged\\\" slash\\\\ \\u001b[31m\\u009b32m'
+            '\\u061c\\u200e\\u200f\\u202e"}]}'
         )
         control_input = temp_root / "control-label.ndjson"
         control_input.write_text(control_payload + "\n", encoding="utf-8")
@@ -1267,8 +1291,15 @@ def main() -> int:
         expect(
             "\x1b" not in control_result.stdout
             and "\x9b" not in control_result.stdout
+            and "\u061c" not in control_result.stdout
+            and "\u200e" not in control_result.stdout
+            and "\u200f" not in control_result.stdout
             and "\u202e" not in control_result.stdout
-            and "\\u{000a}  - s3/forged\\u{001b}[31m\\u{009b}32m\\u{202e}"
+            and (
+                "\\u{000a}  - s3/forged\" slash\\ "
+                "\\u{001b}[31m\\u{009b}32m"
+                "\\u{061c}\\u{200e}\\u{200f}\\u{202e}"
+            )
             in control_result.stdout,
             "CLI output did not escape control characters safely",
         )
@@ -1281,14 +1312,105 @@ def main() -> int:
             "impact-json must preserve control characters as valid JSON data",
         )
         expect(
+            "\x1b" not in control_json.stdout
+            and "\x9b" not in control_json.stdout
+            and "\u061c" not in control_json.stdout
+            and "\u200e" not in control_json.stdout
+            and "\u200f" not in control_json.stdout
+            and "\u202e" not in control_json.stdout
+            and "\\u061c\\u200e\\u200f\\u202e" in control_json.stdout,
+            "structured JSON output must escape control and bidi characters",
+        )
+        expect(
             json.loads(control_json.stdout)["datasets"]
             == [
                 {
                     "namespace": "matrix",
-                    "name": "evil\n  - s3/forged\x1b[31m\x9b32m\u202e",
+                    "name": (
+                        "evil\n  - s3/forged\" slash\\ \x1b[31m\x9b32m"
+                        "\u061c\u200e\u200f\u202e"
+                    ),
                 }
             ],
             "impact-json changed structured names",
+        )
+
+        hostile_field = (
+            "dup\x1b[31m\nFORGED\x9b32m"
+            "\u061c\u200e\u200f\u202e"
+        )
+        error_control_event = {
+            "eventType": "COMPLETE",
+            "eventTime": "2026-12-20T10:00:00Z",
+            "producer": "https://example.com/producer",
+            "schemaURL": (
+                "https://openlineage.io/spec/2-0-2/"
+                "OpenLineage.json#/$defs/RunEvent"
+            ),
+            "run": {"runId": "11111111-1111-4111-8111-111111111111"},
+            "job": {"namespace": "matrix", "name": "hostile-error"},
+            "outputs": [
+                {
+                    "namespace": "matrix",
+                    "name": "output",
+                    "facets": {
+                        "schema": {
+                            "_producer": "https://example.com/producer",
+                            "_schemaURL": (
+                                "https://openlineage.io/spec/facets/1-2-0/"
+                                "SchemaDatasetFacet.json#/$defs/"
+                                "SchemaDatasetFacet"
+                            ),
+                            "fields": [
+                                {"name": hostile_field, "type": "LONG"},
+                                {"name": hostile_field, "type": "LONG"},
+                            ],
+                        }
+                    },
+                }
+            ],
+        }
+        error_control_input = temp_root / "error-control.ndjson"
+        error_control_input.write_text(
+            json.dumps(error_control_event, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
+        error_control = run_cli(
+            args.moon,
+            ["validate", str(error_control_input)],
+        )
+        expect(
+            error_control.returncode == 2
+            and error_control.stdout == ""
+            and "\x1b" not in error_control.stderr
+            and "\x9b" not in error_control.stderr
+            and "\u061c" not in error_control.stderr
+            and "\u200e" not in error_control.stderr
+            and "\u200f" not in error_control.stderr
+            and "\u202e" not in error_control.stderr
+            and error_control.stderr.count("\n") == 1
+            and (
+                "\\u{001b}[31m\\u{000a}FORGED\\u{009b}32m"
+                "\\u{061c}\\u{200e}\\u{200f}\\u{202e}"
+            )
+            in error_control.stderr,
+            "error diagnostics must escape untrusted control characters: "
+            f"{error_control.stderr!r}",
+        )
+        hostile_sql = temp_root / "error-control.sql"
+        hostile_sql.write_text("SELECT a FROM t \x1b[31m", encoding="utf-8")
+        hostile_sql_result = run_cli(
+            args.moon,
+            ["column-lineage", str(hostile_sql)],
+        )
+        expect(
+            hostile_sql_result.returncode == 2
+            and "\x1b" not in hostile_sql_result.stderr
+            and hostile_sql_result.stderr.count("\n") == 1
+            and "unsupported SQL character '\\u{001b}'"
+            in hostile_sql_result.stderr,
+            "column-lineage errors must escape untrusted SQL characters: "
+            f"{hostile_sql_result.stderr!r}",
         )
 
     print("MoonLineage CLI end-to-end checks: passed")

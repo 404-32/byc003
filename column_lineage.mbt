@@ -34,20 +34,8 @@ pub struct ColumnLineageReport {
 }
 
 ///|
-fn add_unique_source(
-  sources : Array[ColumnSource],
-  source : ColumnSource,
-) -> Unit {
-  if !sources.contains(source) {
-    sources.push(source)
-  }
-}
-
-///|
-fn add_unique_table(tables : Array[String], table : String) -> Unit {
-  if !tables.contains(table) {
-    tables.push(table)
-  }
+fn column_source_key(source : ColumnSource) -> String {
+  "\{source.table.length()}:\{source.table}:\{source.column}"
 }
 
 ///|
@@ -320,6 +308,8 @@ fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
     Ok(value) => value
     Err(message) => return Err(message)
   }
+  let aliases : Map[String, Bool] = Map([])
+  aliases.set(first_source.source_alias, true)
   sources.push(first_source)
   while self.consume_word("inner") {
     if !self.consume_word("join") {
@@ -329,21 +319,22 @@ fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
       Ok(value) => value
       Err(message) => return Err(message)
     }
-    if source_alias_exists(sources, second_source.source_alias) {
+    if aliases.get(second_source.source_alias) is Some(_) {
       return Err(
         "duplicate source alias '\{second_source.source_alias}' in INNER JOIN",
       )
     }
+    aliases.set(second_source.source_alias, true)
     sources.push(second_source)
     if !self.consume_word("on") {
       return Err("expected ON after INNER JOIN source")
     }
-    match self.parse_join_condition(sources) {
+    match self.parse_join_condition(aliases) {
       Ok(_) => ()
       Err(message) => return Err(message)
     }
     while self.consume_word("and") {
-      match self.parse_join_condition(sources) {
+      match self.parse_join_condition(aliases) {
         Ok(_) => ()
         Err(message) => return Err(message)
       }
@@ -355,7 +346,7 @@ fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
 ///|
 fn SqlParser::parse_join_condition(
   self : SqlParser,
-  sources : Array[SourceTable],
+  aliases : Map[String, Bool],
 ) -> Result[Unit, String] {
   let left_table = match self.take_word("left join column qualifier") {
     Ok(value) => value
@@ -382,59 +373,34 @@ fn SqlParser::parse_join_condition(
     Ok(_) => ()
     Err(message) => return Err(message)
   }
-  if !source_alias_exists(sources, left_table) ||
-    !source_alias_exists(sources, right_table) {
+  if aliases.get(left_table) is None || aliases.get(right_table) is None {
     return Err("JOIN condition references an unknown source alias")
   }
   Ok(())
 }
 
 ///|
-fn source_alias_exists(
-  sources : Array[SourceTable],
-  expected_alias : String,
-) -> Bool {
-  for source in sources {
-    if source.source_alias == expected_alias {
-      return true
-    }
-  }
-  false
-}
-
-///|
-fn output_exists(mappings : Array[ColumnMapping], output : String) -> Bool {
-  for mapping in mappings {
-    if mapping.output == output {
-      return true
-    }
-  }
-  false
-}
-
-///|
 fn compile_select(parsed : ParsedSelect) -> Result[ColumnMappings, String] {
+  let tables_by_alias : Map[String, String] = Map([])
+  for source in parsed.sources {
+    tables_by_alias.set(source.source_alias, source.name)
+  }
+  let output_names : Map[String, Bool] = Map([])
   let mappings : ColumnMappings = []
   for projection in parsed.projections {
-    if output_exists(mappings, projection.output) {
+    if output_names.get(projection.output) is Some(_) {
       return Err("duplicate output column '\{projection.output}'")
     }
+    output_names.set(projection.output, true)
     let table = match projection.qualifier {
-      Some(qualifier) => {
-        let mut found = None
-        for source in parsed.sources {
-          if source.source_alias == qualifier {
-            found = Some(source.name)
-          }
-        }
-        match found {
+      Some(qualifier) =>
+        match tables_by_alias.get(qualifier) {
           Some(value) => value
           None =>
             return Err(
               "output '\{projection.output}' references unknown table alias '\{qualifier}'",
             )
         }
-      }
       None =>
         if parsed.sources.length() == 1 {
           parsed.sources[0].name
@@ -521,16 +487,26 @@ pub fn parse_column_lineage_sql(
   }
   let outputs = []
   let source_tables = []
+  let source_table_seen : Map[String, Bool] = Map([])
   let first = match compile_select(branches[0]) {
     Ok(value) => value
     Err(message) => return Err(message)
   }
+  let input_seen : Array[Map[String, Bool]] = []
   for mapping in first {
     outputs.push(mapping)
+    let seen : Map[String, Bool] = Map([])
+    for source in mapping.inputs {
+      seen.set(column_source_key(source), true)
+    }
+    input_seen.push(seen)
   }
   for parsed in branches {
     for source in parsed.sources {
-      add_unique_table(source_tables, source.name)
+      if source_table_seen.get(source.name) is None {
+        source_table_seen.set(source.name, true)
+        source_tables.push(source.name)
+      }
     }
   }
   let mut branch_index = 1
@@ -550,7 +526,11 @@ pub fn parse_column_lineage_sql(
         )
       }
       for source in branch[output_index].inputs {
-        add_unique_source(outputs[output_index].inputs, source)
+        let key = column_source_key(source)
+        if input_seen[output_index].get(key) is None {
+          input_seen[output_index].set(key, true)
+          outputs[output_index].inputs.push(source)
+        }
       }
       output_index += 1
     }
