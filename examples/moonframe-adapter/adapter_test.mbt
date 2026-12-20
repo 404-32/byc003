@@ -117,10 +117,7 @@ async test "nullable key rows are removed and retained values survive Parquet" {
     ]),
   )
   let result = @adapter.run_dataframe_adapter(
-    input,
-    output,
-    "33333333-3333-4333-8333-333333333333",
-    "2026-12-20T22:00:00Z",
+    input, output, "33333333-3333-4333-8333-333333333333", "2026-12-20T22:00:00Z",
     "2026-12-20T22:01:00Z",
   )
   let result = match result {

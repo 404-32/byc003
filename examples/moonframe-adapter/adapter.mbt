@@ -72,7 +72,52 @@ pub fn validate_run_metadata(
 }
 
 ///|
-fn run_inner(
+fn parquet_temp_path(path : String) -> String {
+  let mut suffix = @env.now().to_string()
+  match @env.rand(8) {
+    Some(bytes) => {
+      suffix = ""
+      for byte in bytes {
+        suffix += byte.to_hex()
+      }
+    }
+    None => ()
+  }
+  "\{path}.p\{suffix}"
+}
+
+///|
+async fn write_parquet_atomic(
+  curated : @moonframe.DataFrame,
+  output_path : String,
+) -> @moonframe.DataFrame raise @moonframe.DataError {
+  let temporary = parquet_temp_path(output_path)
+  let placeholder = @fs.create(temporary, allow_existing=false) catch {
+    error =>
+      raise @types.InvalidOperation(
+        "cannot reserve temporary Parquet output: \{error}",
+      )
+  }
+  placeholder.close()
+  errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
+  @moonframe.write_parquet(curated, temporary)
+  let reopened = @moonframe.read_parquet(temporary)
+  if reopened.nrows() != curated.nrows() || reopened.ncols() != curated.ncols() {
+    raise @types.InvalidOperation(
+      "Parquet round-trip changed the DataFrame shape",
+    )
+  }
+  @fs.rename(temporary, output_path, replace=true) catch {
+    error =>
+      raise @types.InvalidOperation(
+        "cannot publish Parquet output atomically: \{error}",
+      )
+  }
+  reopened
+}
+
+///|
+async fn run_inner(
   input_path : String,
   output_path : String,
   run_id : String,
@@ -83,14 +128,7 @@ fn run_inner(
   let curated = raw
     .drop_nulls(subset=[@moonframe.col("order_id"), @moonframe.col("amount")])
     .select(@moonframe.cols(["order_id", "customer_id", "amount", "status"]))
-  @moonframe.write_parquet(curated, output_path)
-
-  let reopened = @moonframe.read_parquet(output_path)
-  if reopened.nrows() != curated.nrows() || reopened.ncols() != curated.ncols() {
-    raise @types.InvalidOperation(
-      "Parquet round-trip changed the DataFrame shape",
-    )
-  }
+  let reopened = write_parquet_atomic(curated, output_path)
 
   let input_id = @moonlineage.DatasetId::new("file", input_path)
   let output_id = @moonlineage.DatasetId::new("file", output_path)
@@ -130,7 +168,7 @@ fn run_inner(
 }
 
 ///|
-pub fn run_dataframe_adapter(
+pub async fn run_dataframe_adapter(
   input_path : String,
   output_path : String,
   run_id : String,

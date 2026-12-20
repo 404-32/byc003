@@ -81,6 +81,7 @@ ADAPTER_SCENARIOS = [
     "adapter/duplicate-output-path-rejected",
     "adapter/alias-path-collision-rejected",
     "adapter/nonexistent-leaf-alias-rejected",
+    "adapter/hardlink-output-atomic",
     "adapter/event-parent-preflight",
     "adapter/parquet-parent-preflight",
     "adapter/invalid-run-id-rejected",

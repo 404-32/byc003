@@ -101,9 +101,10 @@ dataset and job labels, error diagnostics, and JSON string values
 escape ASCII/C1 controls, Unicode line separators, and all standard
 `Bidi_Control` characters so untrusted names cannot inject terminal escapes or
 forge report lines. JSON values use `\uXXXX` escapes inside strings and remain
-semantically identical for consumers. Output staging files are created
-exclusively before writing, then synced
-and atomically renamed. Core tests and CLI demos run on native in addition to
+semantically identical for consumers. CLI and adapter output staging files are
+created exclusively before writing, then atomically renamed after the event
+stream is synced or the staged Parquet file is reopened and validated. Core
+tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 
 ## Design boundaries

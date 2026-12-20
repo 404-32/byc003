@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -250,6 +251,37 @@ def main() -> int:
             raise AssertionError(
                 "nonexistent output alias collision created an output"
             )
+
+        hardlink_input = root / "hardlink-input.csv"
+        hardlink_output = root / "hardlink-output.parquet"
+        hardlink_events = root / "hardlink-events.ndjson"
+        shutil.copyfile(FIXTURE, hardlink_input)
+        hardlink_before = hardlink_input.read_bytes()
+        os.link(hardlink_input, hardlink_output)
+        hardlink = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(hardlink_input),
+                str(hardlink_output),
+                str(hardlink_events),
+            ],
+            ADAPTER,
+        )
+        if "adapter: 4 input rows, 4 output rows, 4 columns" not in hardlink.stdout:
+            raise AssertionError("hardlink-safe Parquet output summary is missing")
+        if hardlink_input.read_bytes() != hardlink_before:
+            raise AssertionError("hardlink Parquet output overwrote the CSV input")
+        if os.path.samefile(hardlink_input, hardlink_output):
+            raise AssertionError(
+                "atomic Parquet publication did not detach the output hardlink"
+            )
+        if hardlink_output.read_bytes()[:4] != b"PAR1" or not hardlink_events.is_file():
+            raise AssertionError("hardlink Parquet or lineage output is missing")
+        if list(root.glob("hardlink-output.parquet.p*")):
+            raise AssertionError("atomic Parquet publication left a temporary file")
 
         if os.name == "nt":
             case_root = root / "case-alias"

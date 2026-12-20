@@ -62,8 +62,8 @@ characters so hostile paths cannot inject terminal sequences or forge lines.
 
 The CLI requires a regular input file, rejects inputs above 64 MiB before
 MoonFrame reads them, and exits with a diagnostic when the input is a directory
-or another special file. Lineage event files are written through a synced,
-uniquely named temporary file and replaced atomically.
+or another special file. Parquet and lineage event files are each written
+through a uniquely named same-directory temporary file and replaced atomically.
 
 It also rejects identical or realpath-equivalent input/Parquet/event paths,
 including existing relative aliases such as `../data/orders.csv`,
@@ -73,10 +73,12 @@ Destination parent directories must already exist as directories, and existing
 destinations must be regular files, before data work begins. Invalid run IDs or
 timestamps and a completion time that precedes the start time also fail before
 creating outputs. The public `validate_run_metadata` and
-`run_dataframe_adapter` APIs enforce the same metadata contract for direct
-library callers. The Parquet writer still targets its destination directly;
-atomic lineage-event publication does not make the Parquet file transactional
-with the event file.
+async `run_dataframe_adapter` APIs enforce the same metadata contract for direct
+library callers. Parquet staging prevents a hardlink alias to the CSV input
+from overwriting that input under the output name; atomic replacement detaches
+the output directory entry from the input inode. Parquet and lineage events
+remain two separate atomic outputs, so failure between their renames is not a
+single cross-file transaction.
 
 It also runs the adapter against a CSV missing `customer_id` and requires:
 
@@ -91,8 +93,9 @@ platform C compiler is available. The nullable-data test contains missing
 that only key-null rows are dropped, the retained rows and values survive
 Parquet write/reopen, and the remaining non-key null is preserved.
 `scripts/verify_moonframe_adapter.py` also runs one full CSV-to-Parquet CLI
-workflow on native and validates both emitted events against the official
-OpenLineage schema.
+workflow on native, validates both emitted events against the official
+OpenLineage schema, and proves a hardlink alias leaves the CSV bytes unchanged
+while publishing a valid detached Parquet file.
 
 ## Dependencies and licensing
 
