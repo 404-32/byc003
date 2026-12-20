@@ -81,6 +81,7 @@ ADAPTER_SCENARIOS = [
     "adapter/explicit-run-metadata",
     "adapter/duplicate-output-path-rejected",
     "adapter/alias-path-collision-rejected",
+    "adapter/unicode-case-alias-rejected",
     "adapter/nonexistent-leaf-alias-rejected",
     "adapter/hardlink-output-atomic",
     "adapter/near-limit-parquet-name",

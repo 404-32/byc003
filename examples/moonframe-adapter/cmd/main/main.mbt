@@ -2,7 +2,7 @@
 const MAX_INPUT_BYTES : Int64 = 67_108_864
 
 ///|
-fn atomic_temp_path(path : String) -> String {
+fn random_suffix() -> String {
   let mut suffix = @env.now().to_string()
   match @env.rand(8) {
     Some(bytes) =>
@@ -11,7 +11,16 @@ fn atomic_temp_path(path : String) -> String {
       }
     None => ()
   }
-  "\{path}.tmp.\{suffix}"
+  suffix
+}
+
+///|
+fn atomic_temp_path(path : String) -> String {
+  let raw = @path.Path(path)
+  let parent = raw.dirname().to_string()
+  @path.Path(parent)
+  .join(@path.Path(".moonlineage-tmp-\{random_suffix()}"))
+  .to_string()
 }
 
 ///|
@@ -97,7 +106,59 @@ async fn same_path(left : String, right : String) -> Bool {
   if left == right {
     return true
   }
-  path_identity(left) == path_identity(right)
+  if path_identity(left) == path_identity(right) {
+    return true
+  }
+  if @path.sep != '\\' {
+    return false
+  }
+  let left_exists = @fs.exists(left) catch { _ => true }
+  let right_exists = @fs.exists(right) catch { _ => true }
+  if left_exists || right_exists {
+    return false
+  }
+  os_case_alias_probe(left, right)
+}
+
+///|
+async fn os_case_alias_probe(left : String, right : String) -> Bool {
+  let left_raw = @path.Path(left).resolve() catch { _ => return false }
+  let right_raw = @path.Path(right).resolve() catch { _ => return false }
+  let left_parent = @fs.realpath(left_raw.dirname().to_string()) catch {
+    _ => return false
+  }
+  let right_parent = @fs.realpath(right_raw.dirname().to_string()) catch {
+    _ => return false
+  }
+  if normalize_path_case(left_parent) != normalize_path_case(right_parent) {
+    return false
+  }
+  let probe = @path.Path(left_parent)
+    .join(@path.Path(".moonlineage-alias-\{random_suffix()}"))
+    .to_string()
+  @fs.mkdir(probe, recursive=false, allow_existing=false) catch {
+    _ => return false
+  }
+  let left_probe = @path.Path(probe)
+    .join(@path.Path(left_raw.basename().to_owned()))
+    .to_string()
+  let placeholder = @fs.create(left_probe, allow_existing=false) catch {
+    _ => {
+      @fs.remove(probe, recursive=true, allow_missing=true) catch {
+        _ => ()
+      }
+      return false
+    }
+  }
+  placeholder.close()
+  let right_probe = @path.Path(probe)
+    .join(@path.Path(right_raw.basename().to_owned()))
+    .to_string()
+  let aliases = @fs.exists(right_probe) catch { _ => false }
+  @fs.remove(probe, recursive=true, allow_missing=true) catch {
+    _ => ()
+  }
+  aliases
 }
 
 ///|

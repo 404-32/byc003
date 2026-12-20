@@ -68,8 +68,8 @@ near-limit output basenames remain usable, and replaced atomically.
 
 It also rejects identical or realpath-equivalent input/Parquet/event paths,
 including existing relative aliases such as `../data/orders.csv`,
-not-yet-created output aliases through `..`, and Windows ASCII case-only
-aliases.
+not-yet-created output aliases through `..`, and Windows case-only aliases,
+including Unicode forms such as `Ä.parquet`/`ä.parquet`.
 Destination parent directories must already exist as directories, and existing
 destinations must be regular files, before data work begins. Invalid run IDs or
 timestamps and a completion time that precedes the start time also fail before

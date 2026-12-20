@@ -282,6 +282,11 @@ def main() -> int:
             raise AssertionError("hardlink Parquet or lineage output is missing")
         if list(root.glob(".moonlineage-parquet-*")):
             raise AssertionError("atomic Parquet publication left a temporary file")
+        if (
+            list(root.glob(".moonlineage-tmp-*"))
+            or list(root.glob(".moonlineage-alias-*"))
+        ):
+            raise AssertionError("adapter check left an event temp or alias probe")
 
         long_ext = ".parquet"
         long_name_len = min(240, 250 - len(str(root)) - 1)
@@ -290,9 +295,11 @@ def main() -> int:
                 "adapter test temp directory is too long for near-limit filename guard"
             )
         long_parquet = root / (
-            "x" * (long_name_len - len(long_ext)) + long_ext
+            "p" * (long_name_len - len(long_ext)) + long_ext
         )
-        long_events = root / "long-name.ndjson"
+        long_events = root / (
+            "e" * (long_name_len - len(".ndjson")) + ".ndjson"
+        )
         long_name = run(
             [
                 args.moon,
@@ -309,6 +316,8 @@ def main() -> int:
             long_parquet.read_bytes()[:4] != b"PAR1"
             or not long_events.is_file()
             or list(root.glob(".moonlineage-parquet-*"))
+            or list(root.glob(".moonlineage-tmp-*"))
+            or list(root.glob(".moonlineage-alias-*"))
         ):
             raise AssertionError(
                 "near-limit Parquet destination failed or left staging files: "
@@ -340,6 +349,31 @@ def main() -> int:
             if case_output.exists():
                 raise AssertionError(
                     "Windows case-insensitive alias created an output"
+                )
+            unicode_case_root = root / "unicode-case-alias"
+            unicode_case_root.mkdir()
+            unicode_case_output = unicode_case_root / "Ä.parquet"
+            unicode_case_events = unicode_case_root / "ä.parquet"
+            unicode_case_alias = run(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    str(FIXTURE),
+                    str(unicode_case_output),
+                    str(unicode_case_events),
+                ],
+                ADAPTER,
+                expected=2,
+            )
+            if "must be distinct" not in unicode_case_alias.stderr:
+                raise AssertionError(
+                    "Windows Unicode case-insensitive output alias was not rejected"
+                )
+            if list(unicode_case_root.iterdir()):
+                raise AssertionError(
+                    "Windows Unicode case alias created an output"
                 )
 
         missing_event_parent_output = root / "missing-event-parent.parquet"
@@ -549,6 +583,13 @@ def main() -> int:
             )
         if (hostile_parent / "out.parquet").exists():
             raise AssertionError("hostile output path must not create a file")
+
+        if (
+            list(root.glob(".moonlineage-parquet-*"))
+            or list(root.glob(".moonlineage-tmp-*"))
+            or list(root.glob(".moonlineage-alias-*"))
+        ):
+            raise AssertionError("adapter checks left staging or alias probes")
 
     print("MoonFrame adapter: CSV, Parquet, OpenLineage, and failure checks passed")
     return 0
