@@ -1005,7 +1005,10 @@ fn encoded_schema_field(
   let object = clone_map(existing)
   object.set("name", Json::string(field.name))
   if field.data_type.is_empty() {
-    object.remove("type")
+    match object.get("type") {
+      Some(String(value)) => if !value.is_empty() { object.remove("type") }
+      _ => object.remove("type")
+    }
   } else {
     object.set("type", Json::string(field.data_type))
   }

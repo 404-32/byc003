@@ -355,9 +355,9 @@ test "nullability changes are reported" {
 }
 
 ///|
-test "absent nullability stays absent during round trip" {
+test "absent nullability and explicit empty types stay intact during round trip" {
   let source =
-    #|{"eventType":"COMPLETE","eventTime":"2026-12-03T13:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"},"job":{"namespace":"jobs","name":"clean"},"outputs":[{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG"}]}}}]}
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-03T13:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"},"job":{"namespace":"jobs","name":"clean"},"outputs":[{"namespace":"s3","name":"curated/orders","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"id","type":"LONG"},{"name":"empty_type","type":""}]}}}]}
   let event = match @moonlineage.decode_run_event_text(source) {
     Ok(value) => value
     Err(message) => {
