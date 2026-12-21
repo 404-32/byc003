@@ -14,6 +14,7 @@ import verify_dedup_scale
 import verify_decimal_scale
 import verify_graph_ingest_scale
 import verify_graph_oracle
+import verify_graph_run_scale
 import verify_graph_stress
 import verify_input_matrix
 import verify_schema_oracle
@@ -28,6 +29,7 @@ CLI_SCENARIOS = [
     "cli/validate-json",
     "cli/impact-downstream",
     "cli/impact-json",
+    "cli/unknown-dataset-rejected",
     "cli/upstream-ancestry",
     "cli/upstream-json",
     "cli/status-complete",
@@ -56,6 +58,7 @@ CLI_SCENARIOS = [
     "cli/snapshot-update-invalid-preserves",
     "cli/snapshot-update-events-output-rejected",
     "cli/snapshot-update-inputs-identical-rejected",
+    "cli/max-path-atomic-output",
     "cli/exact-number-dedup",
     "cli/snapshot-depth-boundary",
     "cli/snapshot-compact-budget",
@@ -88,6 +91,7 @@ ADAPTER_SCENARIOS = [
     "adapter/nonexistent-leaf-alias-rejected",
     "adapter/hardlink-output-atomic",
     "adapter/near-limit-parquet-name",
+    "adapter/max-path-atomic-outputs",
     "adapter/event-parent-preflight",
     "adapter/parquet-parent-preflight",
     "adapter/invalid-run-id-rejected",
@@ -114,6 +118,7 @@ def entries() -> list[tuple[str, str]]:
         [
             ("input-matrix", "long-line-limit"),
             ("input-matrix", "whitespace-padded-line-limit"),
+            ("input-matrix", "blank-whitespace-line-limit"),
             ("input-matrix", "exact-line-boundary"),
             ("input-matrix", "utf8-byte-line-limit"),
             ("input-matrix", "event-count-limit"),
@@ -165,6 +170,7 @@ def entries() -> list[tuple[str, str]]:
     for name in verify_graph_ingest_scale.SCENARIO_NAMES:
         result.append(("graph-ingest-scale", name))
 
+    result.append(("graph-run-scale", verify_graph_run_scale.SCENARIO))
     result.append(("dedup-scale", verify_dedup_scale.SCENARIO))
     result.append(("decimal-scale", verify_decimal_scale.SCENARIO))
 

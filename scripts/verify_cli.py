@@ -155,6 +155,39 @@ def main() -> int:
         },
         "impact-json report differs from structured oracle",
     )
+    leaf_impact = run_cli(
+        args.moon,
+        [
+            "impact-json",
+            str(ROOT / "examples" / "orders.ndjson"),
+            "ml",
+            "fraud-model-v3",
+        ],
+    )
+    expect(
+        leaf_impact.returncode == 0
+        and json.loads(leaf_impact.stdout)["datasets"] == []
+        and json.loads(leaf_impact.stdout)["jobs"] == [],
+        f"known leaf impact must return an empty successful report:\n"
+        f"{leaf_impact.stdout}\n{leaf_impact.stderr}",
+    )
+    for query in ("impact", "impact-json", "upstream", "upstream-json"):
+        missing_dataset = run_cli(
+            args.moon,
+            [
+                query,
+                str(ROOT / "examples" / "orders.ndjson"),
+                "s3",
+                "does-not-exist",
+            ],
+        )
+        expect(
+            missing_dataset.returncode == 2
+            and missing_dataset.stdout == ""
+            and "dataset not found" in missing_dataset.stderr,
+            f"{query} must reject an unknown dataset target without partial "
+            f"stdout: {missing_dataset.stderr}",
+        )
 
     upstream = run_cli(
         args.moon,
@@ -773,6 +806,52 @@ def main() -> int:
             "atomic snapshot output failed for a near-limit destination name: "
             f"{long_snapshot_result.stderr}",
         )
+        long_parent_length = 257
+        long_component = long_parent_length - len(str(temp_root)) - 1
+        expect(
+            1 <= long_component <= 255,
+            "test temp directory cannot fit the max-path parent guard",
+        )
+        long_parent = temp_root / ("d" * long_component)
+        long_parent.mkdir()
+        max_path_output = long_parent / "0"
+        max_path_roundtrip = run_cli(
+            args.moon,
+            [
+                "roundtrip",
+                str(ROOT / "compat" / "run-event.json"),
+                str(max_path_output),
+            ],
+        )
+        expect(
+            max_path_roundtrip.returncode == 0
+            and max_path_output.is_file()
+            and len(str(max_path_output)) == 259
+            and json.loads(max_path_output.read_text(encoding="utf-8"))
+            == json.loads(
+                (ROOT / "compat" / "run-event.json").read_text(encoding="utf-8")
+            ),
+            "atomic roundtrip failed at the Windows max-path boundary or "
+            "collided with its output name: "
+            f"{max_path_roundtrip.stderr}",
+        )
+        max_path_snapshot = long_parent / "x"
+        max_path_snapshot_result = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(ROOT / "examples" / "orders.ndjson"),
+                str(max_path_snapshot),
+            ],
+        )
+        expect(
+            max_path_snapshot_result.returncode == 0
+            and max_path_snapshot.is_file()
+            and sorted(path.name for path in long_parent.iterdir())
+            == ["0", "x"],
+            "atomic snapshot failed at the Windows max-path boundary: "
+            f"{max_path_snapshot_result.stderr}",
+        )
         for label, command, expected_stdout in (
             (
                 "impact",
@@ -830,6 +909,22 @@ def main() -> int:
             and invalid_snapshot_query.stdout == ""
             and "invalid snapshot JSON" in invalid_snapshot_query.stderr,
             "invalid snapshot query input must fail cleanly",
+        )
+        unknown_snapshot_query = run_cli(
+            args.moon,
+            [
+                "--snapshot",
+                str(snapshot),
+                "impact",
+                "s3",
+                "does-not-exist",
+            ],
+        )
+        expect(
+            unknown_snapshot_query.returncode == 2
+            and unknown_snapshot_query.stdout == ""
+            and "dataset not found" in unknown_snapshot_query.stderr,
+            "snapshot-backed query must reject an unknown dataset target",
         )
         first_order = (
             ROOT / "examples" / "orders.ndjson"

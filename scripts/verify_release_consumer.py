@@ -143,6 +143,13 @@ test "published graph views detach mutable event containers" {
   )
   let graph = @moonlineage.LineageGraph::new()
   ignore(graph.ingest([event]))
+  assert_true(graph.contains_dataset(input))
+  assert_true(graph.contains_dataset(output))
+  assert_false(
+    graph.contains_dataset(
+      @moonlineage.DatasetId::new("check", "missing"),
+    ),
+  )
   let before = graph.snapshot_json_text()
   event.inputs.clear()
   event.outputs.clear()
@@ -285,6 +292,28 @@ def main() -> int:
             ],
             '"direction": "downstream"',
         )
+        missing_dataset = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "impact-json",
+                "examples/orders.ndjson",
+                "s3",
+                "missing-from-installed-release",
+            ],
+            installed_root,
+        )
+        if (
+            missing_dataset.returncode != 2
+            or missing_dataset.stdout != ""
+            or "dataset not found" not in missing_dataset.stderr
+        ):
+            raise AssertionError(
+                "installed CLI did not reject an unknown dataset target:\n"
+                f"{missing_dataset.stdout}\n{missing_dataset.stderr}"
+            )
         run_installed_cli(
             "upstream",
             ["upstream", "examples/orders.ndjson", "ml", "fraud-model-v3"],

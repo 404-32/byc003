@@ -25,7 +25,9 @@ MoonLineage currently supports the three OpenLineage core event families:
   and `job.name` fields.
 - RFC 3339 event timestamps and canonical UUID run identifiers.
 - RFC 3986 ASCII URI syntax for `producer`, `_producer`, and `_schemaURL`
-  values, including well-formed percent escapes and scheme validation.
+  values, including component-specific character classes, userinfo/host/port
+  structure, bracketed IPv6/IPvFuture literals, a single fragment delimiter,
+  well-formed percent escapes, and scheme validation.
 - Run facets and Job facets.
 - Dataset facets, input facets, and output facets.
 - Required BaseFacet `_producer` and `_schemaURL` metadata.

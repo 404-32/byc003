@@ -1,7 +1,9 @@
 ///|
 /// UTC-normalized event time used for deterministic chronology comparisons.
 /// RFC 3339 inputs with more than nine fractional digits are truncated to
-/// nanosecond precision; ingestion order resolves the remaining tie.
+/// nanosecond precision. A leap second (`:60`) carries a fractional offset
+/// into the following billion nanoseconds so it sorts after `:59` and before
+/// the next minute; ingestion order resolves any remaining tie.
 #derive(Eq, Compare, @debug.Debug)
 pub(all) enum EventTimeKey {
   Invalid
@@ -174,9 +176,11 @@ pub fn parse_event_time(value : StringView) -> EventTimeKey {
     offset_seconds = sign *
       (offset_hour.unwrap() * 3600 + offset_minute.unwrap() * 60)
   }
+  let leap_nanos = if second_value == 60 { 1_000_000_000 } else { 0 }
+  let comparable_second = if second_value == 60 { 59 } else { second_value }
   let seconds = event_time_days_from_civil(year_value, month_value, day_value) *
     86400L +
-    (hour_value * 3600 + minute_value * 60 + second_value).to_int64() -
+    (hour_value * 3600 + minute_value * 60 + comparable_second).to_int64() -
     offset_seconds.to_int64()
-  Instant(seconds, nanos)
+  Instant(seconds, nanos + leap_nanos)
 }

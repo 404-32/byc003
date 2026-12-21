@@ -148,6 +148,9 @@ jobs:
       - name: Verify high-fanin graph ingestion scale guard
         run: python scripts/verify_graph_ingest_scale.py
 
+      - name: Verify shared-job 10000-run status scale guard
+        run: python scripts/verify_graph_run_scale.py
+
       - name: Verify same-bucket dedup scale guard
         run: python scripts/verify_dedup_scale.py
 

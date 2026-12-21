@@ -129,6 +129,29 @@ pub async fn paths_are_equivalent(left : String, right : String) -> Bool {
 }
 
 ///|
+async fn validate_parquet_destination(
+  output_path : String,
+) -> Result[Unit, String] {
+  let resolved = @path.Path(output_path).resolve() catch {
+    _ => return Err("Parquet output path cannot be resolved: \{output_path}")
+  }
+  let parent = resolved.dirname().to_string()
+  let parent_kind = @fs.kind(parent) catch {
+    _ => return Err("Parquet output parent directory is unavailable: \{parent}")
+  }
+  if parent_kind != @fs.FileKind::Directory {
+    return Err("Parquet output parent is not a directory: \{parent}")
+  }
+  let existing_kind = @fs.kind(resolved.to_string()) catch {
+    _ => return Ok(())
+  }
+  if existing_kind != @fs.FileKind::Regular {
+    return Err("Parquet output must be a regular file path: \{output_path}")
+  }
+  Ok(())
+}
+
+///|
 fn dataframe_schema(
   frame : @moonframe.DataFrame,
 ) -> Array[@moonlineage.SchemaField] {
@@ -143,6 +166,23 @@ fn dataframe_schema(
     )
   }
   fields
+}
+
+///|
+fn adapter_event_time(value : StringView) -> @moonlineage.EventTimeKey {
+  let key = @moonlineage.parse_event_time(value)
+  let units = value.code_units()
+  let is_leap_second = units.length() >= 20 &&
+    units[17].to_int() == 54 &&
+    units[18].to_int() == 48
+  if !is_leap_second {
+    return key
+  }
+  match key {
+    @moonlineage.Instant(seconds, nanos) =>
+      @moonlineage.Instant(seconds - 1L, nanos + 1_000_000_000)
+    @moonlineage.Invalid => @moonlineage.Invalid
+  }
 }
 
 ///|
@@ -183,20 +223,69 @@ pub fn validate_run_metadata(
       Err(message) => return Err("invalid run metadata: \{message}")
     }
   }
-  if @moonlineage.parse_event_time(start_time) >
-    @moonlineage.parse_event_time(complete_time) {
+  if adapter_event_time(start_time) > adapter_event_time(complete_time) {
     return Err("invalid run metadata: complete time precedes start time")
   }
   Ok(())
 }
 
 ///|
-fn parquet_temp_path(path : String) -> String {
+const ATOMIC_TEMP_ALPHABET : String = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+///|
+fn parquet_short_basename(attempt : Int32, width : Int32) -> String {
+  let digits : Array[Int32] = []
+  let mut index = 0
+  while index < width {
+    digits.push(0)
+    index += 1
+  }
+  let mut value = attempt
+  let mut position = width - 1
+  while position >= 0 {
+    digits[position] = value % 36
+    value /= 36
+    position -= 1
+  }
+  let result = StringBuilder()
+  for digit in digits {
+    result.write_char(ATOMIC_TEMP_ALPHABET.code_unit_at(digit).unsafe_to_char())
+  }
+  result.to_string()
+}
+
+///|
+fn parquet_temp_path(path : String, attempt : Int32) -> String {
   let raw = @path.Path(path)
   let parent = raw.dirname().to_string()
-  @path.Path(parent)
-  .join(@path.Path(".moonlineage-parquet-\{random_suffix()}.tmp"))
-  .to_string()
+  let mut basename = ""
+  let mut constrained = false
+  if @path.sep == '\\' {
+    let resolved = raw.resolve() catch { _ => raw }
+    let resolved_parent = resolved.dirname().to_string()
+    let available = 258 - resolved_parent.length()
+    if available > 0 && available < 64 {
+      let width = if available < 4 { available } else { 4 }
+      basename = parquet_short_basename(attempt, width)
+      constrained = true
+    }
+  }
+  if !constrained {
+    basename = ".moonlineage-parquet-\{random_suffix()}.tmp"
+  }
+  @path.Path(parent).join(@path.Path(basename)).to_string()
+}
+
+///|
+async fn reserve_parquet_placeholder(
+  path : String,
+) -> Bool raise @types.DataError {
+  let placeholder = @fs.create(path, allow_existing=false) catch {
+    error =>
+      raise @types.InvalidOperation("cannot reserve temporary output: \{error}")
+  }
+  placeholder.close()
+  true
 }
 
 ///|
@@ -204,14 +293,32 @@ async fn write_parquet_atomic(
   curated : @moonframe.DataFrame,
   output_path : String,
 ) -> @moonframe.DataFrame raise @moonframe.DataError {
-  let temporary = parquet_temp_path(output_path)
-  let placeholder = @fs.create(temporary, allow_existing=false) catch {
-    error =>
-      raise @types.InvalidOperation(
-        "cannot reserve temporary Parquet output: \{error}",
-      )
+  let output_name = @path.Path(output_path).basename().to_owned()
+  let mut attempt = 0
+  let mut temporary = ""
+  let mut last_error = "no atomic staging path was available"
+  while attempt < 128 {
+    let candidate = parquet_temp_path(output_path, attempt)
+    let candidate_name = @path.Path(candidate).basename().to_owned()
+    if normalize_path_case(candidate_name) != normalize_path_case(output_name) {
+      let reserved = reserve_parquet_placeholder(candidate) catch {
+        error => {
+          last_error = error.to_string()
+          false
+        }
+      }
+      if reserved {
+        temporary = candidate
+        break
+      }
+    }
+    attempt += 1
   }
-  placeholder.close()
+  if temporary.is_empty() {
+    raise @types.InvalidOperation(
+      "cannot reserve temporary Parquet output: \{last_error}",
+    )
+  }
   errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
   @moonframe.write_parquet(curated, temporary)
   let reopened = @moonframe.read_parquet(temporary)
@@ -245,10 +352,13 @@ async fn run_inner(
 
   let input_id = @moonlineage.DatasetId::new("file", input_path)
   let output_id = @moonlineage.DatasetId::new("file", output_path)
-  let inputs = [
+  let start_inputs = [
     @moonlineage.DatasetRef::with_schema(input_id, dataframe_schema(raw)),
   ]
-  let outputs = [
+  let complete_inputs = [
+    @moonlineage.DatasetRef::with_schema(input_id, dataframe_schema(raw)),
+  ]
+  let complete_outputs = [
     @moonlineage.DatasetRef::with_schema(output_id, dataframe_schema(reopened)),
   ]
   let job = @moonlineage.JobId::new("moonframe", "csv_to_parquet")
@@ -259,7 +369,7 @@ async fn run_inner(
       @moonlineage.Start,
       run_id,
       job,
-      inputs,
+      start_inputs,
       [],
     ),
     @moonlineage.LineageEvent::new(
@@ -268,8 +378,8 @@ async fn run_inner(
       @moonlineage.Complete,
       run_id,
       job,
-      inputs,
-      outputs,
+      complete_inputs,
+      complete_outputs,
     ),
   ]
   {
@@ -294,6 +404,10 @@ pub async fn run_dataframe_adapter(
   }
   if paths_are_equivalent(input_path, output_path) {
     return Err("input and Parquet output paths must be distinct")
+  }
+  match validate_parquet_destination(output_path) {
+    Ok(_) => ()
+    Err(message) => return Err(message)
   }
   Ok(
     run_inner(input_path, output_path, run_id, start_time, complete_time) catch {

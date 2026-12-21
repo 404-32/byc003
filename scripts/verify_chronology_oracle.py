@@ -46,6 +46,8 @@ def timestamp_key(value: str) -> tuple[int, int]:
         offset_seconds = sign * (
             int(match.group(9)) * 3600 + int(match.group(10)) * 60
         )
+    leap_nanos = 1_000_000_000 if second == 60 else 0
+    comparable_second = 59 if second == 60 else second
     adjusted_year = year - (1 if month <= 2 else 0)
     era = adjusted_year // 400
     year_of_era = adjusted_year - era * 400
@@ -62,11 +64,11 @@ def timestamp_key(value: str) -> tuple[int, int]:
         days * 86400
         + hour * 3600
         + minute * 60
-        + second
+        + comparable_second
         - offset_seconds
     )
     fraction = (match.group(7) or "")[:9].ljust(9, "0")
-    return seconds, int(fraction or "0")
+    return seconds, int(fraction or "0") + leap_nanos
 
 
 @dataclass
@@ -349,6 +351,13 @@ def scenarios() -> list[dict[str, Any]]:
             [
                 ("RUNNING", "0000-03-01T12:00:00Z", 20),
                 ("COMPLETE", "0000-02-29T12:00:00Z", 20),
+            ],
+        ),
+        make_case(
+            "leap-second-before-next-minute",
+            [
+                ("COMPLETE", "2027-01-01T00:00:00Z", 21),
+                ("RUNNING", "2026-12-31T23:59:60Z", 21),
             ],
         ),
     ]

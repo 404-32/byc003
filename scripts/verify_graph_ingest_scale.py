@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENARIO_NAMES = [
     "two-event-job-dataset-fanin",
     "duplicate-dataset-lists",
+    "shared-dataset-10000-jobs",
 ]
-TOTAL_SECONDS = 6.0
+TOTAL_SECONDS = 8.0
 
 
 def make_event(
@@ -24,6 +25,8 @@ def make_event(
     event_time: str,
     inputs: list[dict[str, str]],
     outputs: list[dict[str, str]],
+    job_name: str = "fanin",
+    run_id: str = "11111111-1111-4111-8111-111111111111",
 ) -> dict[str, Any]:
     return {
         "eventType": state,
@@ -33,8 +36,8 @@ def make_event(
             "https://openlineage.io/spec/2-0-2/"
             "OpenLineage.json#/$defs/RunEvent"
         ),
-        "run": {"runId": "11111111-1111-4111-8111-111111111111"},
-        "job": {"namespace": "scale", "name": "fanin"},
+        "run": {"runId": run_id},
+        "job": {"namespace": "scale", "name": job_name},
         "inputs": inputs,
         "outputs": outputs,
     }
@@ -107,6 +110,20 @@ def fixture_lines() -> list[tuple[str, list[str], dict[str, int]]]:
             separators=(",", ":"),
         ),
     ]
+    shared_job_lines = [
+        json.dumps(
+            make_event(
+                "COMPLETE",
+                "2026-12-20T10:00:00Z",
+                [{"namespace": "scale", "name": "shared-input"}],
+                [{"namespace": "scale", "name": f"shared-output-{index}"}],
+                job_name=f"shared-job-{index}",
+                run_id=f"{index + 1:08x}-1111-4111-8111-111111111111",
+            ),
+            separators=(",", ":"),
+        )
+        for index in range(10_000)
+    ]
     return [
         (
             SCENARIO_NAMES[0],
@@ -117,6 +134,16 @@ def fixture_lines() -> list[tuple[str, list[str], dict[str, int]]]:
             SCENARIO_NAMES[1],
             dup_lines,
             {"input_events": 2, "run_events": 2, "jobs": 1, "datasets": 10_000},
+        ),
+        (
+            SCENARIO_NAMES[2],
+            shared_job_lines,
+            {
+                "input_events": 10_000,
+                "run_events": 10_000,
+                "jobs": 10_000,
+                "datasets": 10_001,
+            },
         ),
     ]
 

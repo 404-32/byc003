@@ -392,25 +392,18 @@ pub fn LineageEvent::new(
   inputs : Array[DatasetRef],
   outputs : Array[DatasetRef],
 ) -> LineageEvent {
-  {
+  LineageEvent::from_owned_facets(
     event_time,
     producer,
-    schema_url: RUN_EVENT_SCHEMA_URL,
+    RUN_EVENT_SCHEMA_URL,
     state,
     run_id,
     job,
-    inputs: inputs.copy(),
-    outputs: outputs.copy(),
-    run_facets: Map([]),
-    job_facets: Map([]),
-    extensions: Map([]),
-    run_extensions: Map([]),
-    job_extensions: Map([]),
-    has_run_facets: false,
-    has_job_facets: false,
-    has_inputs: true,
-    has_outputs: true,
-  }
+    Map([]),
+    Map([]),
+    inputs,
+    outputs,
+  )
 }
 
 ///|
@@ -450,6 +443,7 @@ pub struct JobRecord {
   priv input_indices : Map[String, Bool]
   priv output_indices : Map[String, Bool]
   run_ids : Array[String]
+  priv run_indices : Map[String, Bool]
   mut last_ingested_state : RunState
 }
 
@@ -1090,14 +1084,25 @@ fn register_job_edge(
       value
     }
   }
-  if indices.contains(job_index) {
+  let length = indices.length()
+  if length == 0 || indices[length - 1] < job_index {
+    indices.push(job_index)
     return
   }
-  let mut position = 0
-  while position < indices.length() && indices[position] < job_index {
-    position += 1
+  let mut low = 0
+  let mut high = length
+  while low < high {
+    let middle = low + (high - low) / 2
+    if indices[middle] < job_index {
+      low = middle + 1
+    } else {
+      high = middle
+    }
   }
-  indices.insert(position, job_index)
+  if low < length && indices[low] == job_index {
+    return
+  }
+  indices.insert(low, job_index)
 }
 
 ///|
@@ -1114,9 +1119,10 @@ fn add_unique_dataset_id(
 }
 
 ///|
-fn add_unique_string(values : Array[String], value : String) -> Unit {
-  if !values.contains(value) {
-    values.push(value)
+fn add_unique_run_id(record : JobRecord, run_id : String) -> Unit {
+  if record.run_indices.get(run_id) is None {
+    record.run_indices.set(run_id, true)
+    record.run_ids.push(run_id)
   }
 }
 
@@ -1263,7 +1269,7 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       add_unique_dataset(self, output.id)
       register_job_edge(self.output_jobs, output.id, job_index)
     }
-    add_unique_string(record.run_ids, event.run_id)
+    add_unique_run_id(record, event.run_id)
     record.last_ingested_state = event.state
   } else {
     let inputs = []
@@ -1279,6 +1285,8 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       add_unique_dataset(self, output.id)
     }
     let run_ids = [event.run_id]
+    let run_indices : Map[String, Bool] = Map([])
+    run_indices.set(event.run_id, true)
     let new_job_index = self.jobs.length()
     self.jobs.push({
       id: event.job,
@@ -1287,6 +1295,7 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       input_indices,
       output_indices,
       run_ids,
+      run_indices,
       last_ingested_state: event.state,
     })
     self.job_indices.set(job_lookup_key(event.job), new_job_index)
@@ -1348,6 +1357,7 @@ pub fn LineageGraph::apply_job_event(
       input_indices,
       output_indices,
       run_ids: [],
+      run_indices: Map([]),
       last_ingested_state: Other,
     })
     self.job_indices.set(job_lookup_key(event.job), new_job_index)
@@ -1412,10 +1422,16 @@ pub fn LineageGraph::run_status(
 
 ///|
 pub fn LineageGraph::job_status(self : LineageGraph, job : JobId) -> JobStatus? {
+  let job_index = find_job(self, job)
+  if job_index < 0 {
+    return None
+  }
   let mut current : RunRecord? = None
   let mut active_runs = 0
-  for run in self.runs {
-    if run.job == job {
+  for run_id in self.jobs[job_index].run_ids {
+    let run_index = find_run(self, run_id, job)
+    if run_index >= 0 {
+      let run = self.runs[run_index]
       if run.lifecycle_state == Active {
         active_runs += 1
       }
@@ -1430,18 +1446,14 @@ pub fn LineageGraph::job_status(self : LineageGraph, job : JobId) -> JobStatus? 
   }
   match current {
     None =>
-      if find_job(self, job) >= 0 {
-        Some({
-          job,
-          current_run_id: None,
-          latest_event_time: None,
-          latest_event_type: None,
-          lifecycle_state: Unknown,
-          active_runs: 0,
-        })
-      } else {
-        None
-      }
+      Some({
+        job,
+        current_run_id: None,
+        latest_event_time: None,
+        latest_event_type: None,
+        lifecycle_state: Unknown,
+        active_runs: 0,
+      })
     Some(run) =>
       Some({
         job,
@@ -1497,6 +1509,16 @@ pub fn LineageGraph::job_count(self : LineageGraph) -> Int32 {
 ///|
 pub fn LineageGraph::dataset_count(self : LineageGraph) -> Int32 {
   self.datasets.length()
+}
+
+///|
+/// Returns true when the graph has observed the dataset through a RunEvent,
+/// JobEvent, or DatasetEvent.
+pub fn LineageGraph::contains_dataset(
+  self : LineageGraph,
+  dataset : DatasetId,
+) -> Bool {
+  self.dataset_indices.get(dataset_lookup_key(dataset)) is Some(_)
 }
 
 ///|
@@ -1654,6 +1676,28 @@ pub fn diff_schema(
 }
 
 ///|
+fn escape_schema_path_component(name : String) -> String {
+  let output = StringBuilder()
+  for char in name {
+    if char == '\\' || char == '.' {
+      output.write_char('\\')
+    }
+    output.write_char(char)
+  }
+  output.to_string()
+}
+
+///|
+fn schema_path(prefix : String, name : String) -> String {
+  let component = escape_schema_path_component(name)
+  if prefix.is_empty() {
+    component
+  } else {
+    "\{prefix}.\{component}"
+  }
+}
+
+///|
 fn diff_schema_fields(
   before : Array[SchemaField],
   after : Array[SchemaField],
@@ -1669,11 +1713,7 @@ fn diff_schema_fields(
     before_names.set(field.name, true)
   }
   for old_field in before {
-    let path = if prefix.is_empty() {
-      old_field.name
-    } else {
-      "\{prefix}.\{old_field.name}"
-    }
+    let path = schema_path(prefix, old_field.name)
     match after_by_name.get(old_field.name) {
       Some(new_field) => {
         if old_field.data_type != new_field.data_type {
@@ -1699,11 +1739,7 @@ fn diff_schema_fields(
     }
   }
   for new_field in after {
-    let path = if prefix.is_empty() {
-      new_field.name
-    } else {
-      "\{prefix}.\{new_field.name}"
-    }
+    let path = schema_path(prefix, new_field.name)
     if before_names.get(new_field.name) is None {
       changes.push(Added(path, new_field.data_type))
     }

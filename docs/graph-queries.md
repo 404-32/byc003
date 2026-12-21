@@ -25,6 +25,12 @@ moon run cmd/main -- impact-json examples/orders.ndjson s3 raw/orders
 Machine-readable reports use schema `moonlineage.impact-report.v1` with a
 `direction`, structured `target` object, and ordered `datasets` and `jobs`
 arrays. Each identity carries separate `namespace` and `name` strings.
+The CLI requires the target dataset to exist in the loaded graph; a mistyped or
+unknown target exits with status `2` and no partial stdout instead of appearing
+to succeed with an empty impact report. A known leaf dataset still returns a
+successful empty report. Library callers can make the same distinction with
+the O(1) `LineageGraph::contains_dataset` method; direct traversal methods keep
+their empty-result behavior for unknown identities.
 
 ## Upstream ancestry
 
@@ -62,7 +68,10 @@ python scripts/verify_graph_oracle.py
 python scripts/verify_graph_stress.py
 ```
 
-The oracle does not import MoonBit code. The stress suite additionally checks a
+The oracle does not import MoonBit code. The run-scale guard also builds 10,000
+unique runs for one job and verifies current-run selection plus active-run
+count, while the ingestion scale suite checks 10,000 jobs sharing one input
+dataset. The stress suite additionally checks a
 deterministic 800-job layered graph and 120-node ring; timing is recorded as an
 observation without asserting a hardware-dependent threshold.
 

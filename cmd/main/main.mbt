@@ -65,25 +65,94 @@ async fn read_bounded_text(path : String) -> String {
 }
 
 ///|
-fn atomic_temp_path(path : String) -> String {
-  let mut suffix = @env.now().to_string()
-  match @env.rand(8) {
-    Some(bytes) =>
-      for byte in bytes {
-        suffix = suffix + byte.to_hex()
-      }
-    None => ()
+const ATOMIC_TEMP_ALPHABET : String = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+///|
+fn atomic_short_basename(attempt : Int32, width : Int32) -> String {
+  let digits : Array[Int32] = []
+  let mut index = 0
+  while index < width {
+    digits.push(0)
+    index += 1
   }
+  let mut value = attempt
+  let mut position = width - 1
+  while position >= 0 {
+    digits[position] = value % 36
+    value /= 36
+    position -= 1
+  }
+  let result = StringBuilder()
+  for digit in digits {
+    result.write_char(ATOMIC_TEMP_ALPHABET.code_unit_at(digit).unsafe_to_char())
+  }
+  result.to_string()
+}
+
+///|
+fn atomic_temp_path(path : String, attempt : Int32) -> String {
   let raw = @path.Path(path)
   let parent = raw.dirname().to_string()
-  @path.Path(parent).join(@path.Path(".moonlineage-tmp-\{suffix}")).to_string()
+  let mut basename = ""
+  let mut constrained = false
+  if @path.sep == '\\' {
+    let resolved = raw.resolve() catch { _ => raw }
+    let resolved_parent = resolved.dirname().to_string()
+    let available = 258 - resolved_parent.length()
+    if available > 0 && available < 48 {
+      let width = if available < 4 { available } else { 4 }
+      basename = atomic_short_basename(attempt, width)
+      constrained = true
+    }
+  }
+  if !constrained {
+    let mut suffix = @env.now().to_string()
+    match @env.rand(8) {
+      Some(bytes) =>
+        for byte in bytes {
+          suffix = suffix + byte.to_hex()
+        }
+      None => ()
+    }
+    basename = ".moonlineage-tmp-\{suffix}"
+  }
+  @path.Path(parent).join(@path.Path(basename)).to_string()
+}
+
+///|
+async fn reserve_atomic_placeholder(path : String) -> String? {
+  let placeholder = @fs.create(path, allow_existing=false) catch {
+    error => return Some(error.to_string())
+  }
+  placeholder.close()
+  None
 }
 
 ///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
-  let temporary = atomic_temp_path(path)
-  let placeholder = @fs.create(temporary, allow_existing=false)
-  placeholder.close()
+  let output_name = @path.Path(path).basename().to_owned()
+  let mut attempt = 0
+  let mut temporary = ""
+  let mut last_error = "no atomic staging path was available"
+  while attempt < 128 {
+    let candidate = atomic_temp_path(path, attempt)
+    let candidate_name = @path.Path(candidate).basename().to_owned()
+    if normalize_path_case(candidate_name) != normalize_path_case(output_name) {
+      match reserve_atomic_placeholder(candidate) {
+        None => {
+          temporary = candidate
+          break
+        }
+        Some(message) => last_error = message
+      }
+    }
+    attempt += 1
+  }
+  if temporary.is_empty() {
+    raise Failure::Failure(
+      "cannot reserve temporary output for \{path}: \{last_error}",
+    )
+  }
   errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
   @fs.write_text(temporary, text, sync=@fs.Full)
   @fs.rename(temporary, path, replace=true)
@@ -246,6 +315,19 @@ fn print_query_json(
 }
 
 ///|
+fn require_known_dataset(
+  graph : @moonlineage.LineageGraph,
+  target : @moonlineage.DatasetId,
+) -> Unit {
+  if !graph.contains_dataset(target) {
+    eprintln(
+      "lineage query failed: dataset not found: \{cli_label(target.qualified_name())}",
+    )
+    @env.exit(2)
+  }
+}
+
+///|
 fn print_validation_json(
   input_events : Int32,
   graph : @moonlineage.LineageGraph,
@@ -357,16 +439,16 @@ async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
   for part in text.split("\n") {
     line_number += 1
     let line = part.trim()
+    let measured_line = match part.strip_suffix("\r") {
+      Some(value) => value
+      None => part
+    }
+    if utf8_byte_length(measured_line) > MAX_EVENT_LINE_BYTES.to_int64() {
+      raise Failure::Failure(
+        "line \{line_number}: exceeds the 1048576-byte line limit",
+      )
+    }
     if !line.is_empty() {
-      let measured_line = match part.strip_suffix("\r") {
-        Some(value) => value
-        None => part
-      }
-      if utf8_byte_length(measured_line) > MAX_EVENT_LINE_BYTES.to_int64() {
-        raise Failure::Failure(
-          "line \{line_number}: exceeds the 1048576-byte line limit",
-        )
-      }
       event_count += 1
       if event_count > MAX_INPUT_EVENTS {
         raise Failure::Failure(
@@ -662,6 +744,7 @@ async fn main {
           }
         }
         let target = @moonlineage.DatasetId::new(args[3], args[4])
+        require_known_dataset(graph, target)
         print_dataset_list(
           "Downstream impact",
           graph.downstream_datasets(target),
@@ -680,6 +763,7 @@ async fn main {
           }
         }
         let target = @moonlineage.DatasetId::new(args[3], args[4])
+        require_known_dataset(graph, target)
         print_query_json(
           "downstream",
           target,
@@ -699,6 +783,7 @@ async fn main {
           }
         }
         let target = @moonlineage.DatasetId::new(args[3], args[4])
+        require_known_dataset(graph, target)
         print_dataset_list("Upstream datasets", graph.upstream_datasets(target))
         print_job_list("Upstream jobs", graph.upstream_jobs(target))
       } else {
@@ -714,6 +799,7 @@ async fn main {
           }
         }
         let target = @moonlineage.DatasetId::new(args[3], args[4])
+        require_known_dataset(graph, target)
         print_query_json(
           "upstream",
           target,
@@ -873,7 +959,10 @@ async fn main {
       }
     "column-lineage" =>
       if args.length() == 3 {
-        let sql = read_bounded_text(args[2]) catch {
+        let sql = read_bounded_text_limit(
+          args[2],
+          @moonlineage.MAX_COLUMN_LINEAGE_SQL_BYTES.to_int64(),
+        ) catch {
           error => {
             eprintln("column lineage failed: \{cli_label(error.to_string())}")
             @env.exit(2)

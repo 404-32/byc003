@@ -55,7 +55,10 @@ CLI uses the parsed form to avoid duplicate parsing.
 Nullability is compared only when both snapshots explicitly provide it. The
 policy does not invent a default when OpenLineage omits the optional value.
 Nested struct fields are compared recursively and reported with dotted paths
-such as `address.geo.lng`.
+such as `address.geo.lng`. Literal `.` and `\` characters inside a field name
+are escaped with a backslash, so a top-level field named `a.b` is reported as
+`a\.b` and cannot be confused with nested field `a` → `b` (`a.b`). Ordinary
+unqualified and nested names are unchanged.
 
 `ordinal_position` is validated as an exact JSON decimal integer rather than a
 rounded `Double`. Fractional values such as `9007199254740992.5` and

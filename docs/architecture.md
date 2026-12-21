@@ -47,10 +47,13 @@ canonical exact-decimal number keys, followed by exact recursive equality, so
 wide same-timestamp/same-run payloads do not trigger quadratic comparison
 scans and large integers beyond Double precision are not collapsed.
 Job/run/dataset
-indexes, private per-job input/output membership sets, and sorted adjacency lists
-avoid repeated full-graph or per-dataset membership scans;
+indexes, private per-job input/output membership sets, per-job run membership
+sets, and sorted adjacency lists with an increasing-index append path and
+binary insertion avoid repeated full-graph or per-dataset membership scans;
 length-prefixed identity keys preserve
 arbitrary namespace and name contents without delimiter collisions.
+`contains_dataset` resolves target existence directly through the dataset index,
+and `job_status` examines only the requested job's indexed runs.
 All graph internal fields are private. `apply`, `apply_job_event`, and
 `apply_dataset_event` deep-copy event containers, `source_events` returns
 deep-copied views, and event/dataset constructors recursively detach schema and
@@ -107,7 +110,10 @@ semantically identical for consumers. CLI and adapter output staging files are
 created exclusively before writing, then atomically renamed after the event
 stream is synced or the staged Parquet file is reopened and validated.
 Staging paths use short fixed-prefix names in the destination directory instead
-of appending long suffixes to near-limit output basenames. Core
+of appending long suffixes to near-limit output basenames. When a Windows
+destination parent is near `MAX_PATH`, root CLI and adapter staging switch to
+exclusive 1-4 character base36 candidates with bounded retries and never reuse
+the output basename. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

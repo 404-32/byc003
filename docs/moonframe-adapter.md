@@ -65,6 +65,10 @@ MoonFrame reads them, and exits with a diagnostic when the input is a directory
 or another special file. Parquet and lineage event files are each written
 through a uniquely named short-prefix same-directory temporary file, so
 near-limit output basenames remain usable, and replaced atomically.
+At the Windows max-path boundary, including long parent directories with
+one-character output names, the library and CLI choose exclusive 1-4 character
+base36 staging names, retry collisions, and never use an output path itself as
+staging.
 
 It also rejects identical or realpath-equivalent input/Parquet/event paths,
 including existing relative aliases such as `../data/orders.csv`,
@@ -80,9 +84,13 @@ Destination parent directories must already exist as directories, and existing
 destinations must be regular files, before data work begins. Invalid run IDs or
 timestamps and a completion time that precedes the start time also fail before
 creating outputs. The public `validate_run_metadata`, `paths_are_equivalent`,
-and async `run_dataframe_adapter` APIs enforce the same metadata and path
-contracts for direct library callers; identical or OS-equivalent input/output
-paths fail before CSV data is read. Parquet staging prevents a hardlink alias to the CSV input
+and async `run_dataframe_adapter` APIs enforce the same metadata, path, and
+destination-parent/regular-file contracts for direct library callers;
+identical or OS-equivalent input/output paths fail before CSV data is read.
+Run-time ordering resolves RFC 3339 `:60` leap seconds between `:59` and the
+next minute even though this standalone module remains pinned to MoonLineage
+`0.14.1`.
+Parquet staging prevents a hardlink alias to the CSV input
 from overwriting that input under the output name; atomic replacement detaches
 the output directory entry from the input inode. Parquet and lineage events
 remain two separate atomic outputs, so failure between their renames is not a
@@ -94,9 +102,13 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
 
-`scripts/verify_moonframe_adapter_module.py` runs the nested module's five
+`scripts/verify_moonframe_adapter_module.py` runs the nested module's eight
 tests on both the default target and native in Windows/Linux CI, where a
-platform C compiler is available. The nullable-data test contains missing
+platform C compiler is available. The event-ownership test verifies that
+clearing one returned event's Schema cannot mutate the other event. The
+destination-preflight test proves missing parents and directory destinations
+fail before an absent input CSV is read. The leap-second test rejects a
+completion at `:60` when the start is the next minute. The nullable-data test contains missing
 `order_id` and `amount` keys plus a missing non-key `customer_id`; it verifies
 that only key-null rows are dropped, the retained rows and values survive
 Parquet write/reopen, and the remaining non-key null is preserved.

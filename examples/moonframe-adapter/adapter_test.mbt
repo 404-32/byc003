@@ -171,3 +171,82 @@ async test "library run rejects identical input and Parquet paths" {
   }
   assert_eq(@fs.read_binary(input), before)
 }
+
+///|
+async test "adapter events do not share mutable schema containers" {
+  let root = "_build/moonframe_adapter"
+  @fs.mkdir(root, recursive=true, allow_existing=true)
+  let input = "\{root}/detached-events.csv"
+  let output = "\{root}/detached-events.parquet"
+  @moonframe.write_csv(
+    input,
+    @moonframe.DataFrame::DataFrame([
+      @moonframe.Series::from_strings("order_id", ["A-1"]),
+      @moonframe.Series::from_strings("customer_id", ["c-1"]),
+      @moonframe.Series::from_ints("amount", [10L]),
+      @moonframe.Series::from_strings("status", ["paid"]),
+    ]),
+  )
+  let result = @adapter.run_dataframe_adapter(
+    input, output, "55555555-5555-4555-8555-555555555555", "2026-12-20T22:00:00Z",
+    "2026-12-20T22:01:00Z",
+  )
+  let result = match result {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(result.events.length(), 2)
+  let complete = result.events[1]
+  let input_fields = complete.inputs[0].schema.length()
+  let output_fields = complete.outputs[0].schema.length()
+  assert_true(input_fields > 0 && output_fields > 0)
+  result.events[0].inputs[0].schema.clear()
+  result.events[0].inputs.clear()
+  assert_eq(complete.inputs.length(), 1)
+  assert_eq(complete.inputs[0].schema.length(), input_fields)
+  assert_eq(complete.outputs[0].schema.length(), output_fields)
+}
+
+///|
+async test "library run validates Parquet destination before reading CSV" {
+  let root = "_build/moonframe_adapter"
+  @fs.mkdir(root, recursive=true, allow_existing=true)
+  let missing_input = "\{root}/destination-preflight-missing.csv"
+  let missing_parent_output = "\{root}/definitely-missing-output-parent/out.parquet"
+  let result = @adapter.run_dataframe_adapter(
+    missing_input, missing_parent_output, "66666666-6666-4666-8666-666666666666",
+    "2026-12-20T22:00:00Z", "2026-12-20T22:01:00Z",
+  )
+  match result {
+    Ok(_) => fail("missing Parquet parent must fail before CSV I/O")
+    Err(message) => assert_true(message.contains("parent directory"))
+  }
+  let directory_output = "\{root}/destination-is-directory.parquet"
+  @fs.mkdir(directory_output, recursive=true, allow_existing=true)
+  let result = @adapter.run_dataframe_adapter(
+    missing_input, directory_output, "66666666-6666-4666-8666-666666666666", "2026-12-20T22:00:00Z",
+    "2026-12-20T22:01:00Z",
+  )
+  match result {
+    Ok(_) => fail("directory Parquet destination must fail before CSV I/O")
+    Err(message) => assert_true(message.contains("regular file"))
+  }
+}
+
+///|
+async test "run metadata orders leap seconds before the next minute" {
+  let invalid = @adapter.validate_run_metadata(
+    "77777777-7777-4777-8777-777777777777", "2027-01-01T00:00:00Z", "2026-12-31T23:59:60Z",
+  )
+  match invalid {
+    Ok(_) => fail("a completion at :60 must precede a start at the next minute")
+    Err(message) => assert_true(message.contains("precedes start time"))
+  }
+  let valid = @adapter.validate_run_metadata(
+    "77777777-7777-4777-8777-777777777777", "2026-12-31T23:59:60Z", "2027-01-01T00:00:00Z",
+  )
+  assert_true(valid is Ok(_))
+}

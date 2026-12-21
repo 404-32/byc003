@@ -32,7 +32,7 @@ def run(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def checked(moon: str, args: list[str]) -> None:
+def checked(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
     result = run(moon, args)
     print(f"$ moon {' '.join(args)}")
     if result.stdout:
@@ -44,6 +44,7 @@ def checked(moon: str, args: list[str]) -> None:
         raise AssertionError(
             f"moon {' '.join(args)} failed: {result.returncode}\n{details}"
         )
+    return result
 
 
 def verify(moon: str) -> None:
@@ -60,8 +61,18 @@ def verify(moon: str) -> None:
 
     checked(moon, ["tree"])
     checked(moon, ["check", "--deny-warn"])
-    checked(moon, ["test"])
-    checked(moon, ["test", "--target", "native"])
+    tests = checked(moon, ["test"])
+    if "Total tests: 8, passed: 8, failed: 0." not in tests.stdout:
+        raise AssertionError(
+            "MoonFrame adapter module tests did not report 8/8 passing:\n"
+            f"{tests.stdout}"
+        )
+    native_tests = checked(moon, ["test", "--target", "native"])
+    if "Total tests: 8, passed: 8, failed: 0." not in native_tests.stdout:
+        raise AssertionError(
+            "MoonFrame adapter native tests did not report 8/8 passing:\n"
+            f"{native_tests.stdout}"
+        )
 
 
 def main() -> int:

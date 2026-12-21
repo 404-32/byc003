@@ -131,41 +131,355 @@ fn uri_is_ascii_hex(unit : UInt16) -> Bool {
 }
 
 ///|
-fn uri_is_allowed_character(unit : UInt16) -> Bool {
-  if uri_is_ascii_alpha(unit) || uri_is_ascii_digit(unit) {
-    return true
-  }
-  // RFC 3986 unreserved, gen-delims, and sub-delims.
+fn uri_is_unreserved(unit : UInt16) -> Bool {
+  uri_is_ascii_alpha(unit) ||
+  uri_is_ascii_digit(unit) ||
+  unit == 45 ||
+  unit == 46 ||
+  unit == 95 ||
+  unit == 126
+}
+
+///|
+fn uri_is_sub_delim(unit : UInt16) -> Bool {
   match unit {
-    33
-    | 35
-    | 36
-    | 38
-    | 39
-    | 40
-    | 41
-    | 42
-    | 43
-    | 44
-    | 45
-    | 46
-    | 47
-    | 58
-    | 59
-    | 61
-    | 63
-    | 64
-    | 91
-    | 93
-    | 95
-    | 126 => true
+    33 | 36 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 59 | 61 => true
     _ => false
   }
 }
 
 ///|
-/// RFC 3986 URI syntax guard for OpenLineage producer and facet URLs.
-/// Accepts ASCII URIs with a valid scheme and well-formed percent escapes.
+priv enum UriComponent {
+  UserInfo
+  Host
+  Path
+  Query
+}
+
+///|
+fn uri_component_accepts(kind : UriComponent, unit : UInt16) -> Bool {
+  let pchar = uri_is_unreserved(unit) ||
+    uri_is_sub_delim(unit) ||
+    unit == 58 ||
+    unit == 64
+  match kind {
+    UserInfo => uri_is_unreserved(unit) || uri_is_sub_delim(unit) || unit == 58
+    Host => uri_is_unreserved(unit) || uri_is_sub_delim(unit)
+    Path => pchar || unit == 47
+    Query => pchar || unit == 47 || unit == 63
+  }
+}
+
+///|
+fn uri_validate_component(
+  units : ArrayView[UInt16],
+  start : Int32,
+  end : Int32,
+  kind : UriComponent,
+) -> Bool {
+  let mut index = start
+  while index < end {
+    let unit = units[index]
+    if unit == 37 {
+      if index + 2 >= end ||
+        !uri_is_ascii_hex(units[index + 1]) ||
+        !uri_is_ascii_hex(units[index + 2]) {
+        return false
+      }
+      index += 3
+    } else if uri_component_accepts(kind, unit) {
+      index += 1
+    } else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn uri_validate_zone_id(
+  units : ArrayView[UInt16],
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  if start >= end {
+    return false
+  }
+  let mut index = start
+  while index < end {
+    let unit = units[index]
+    if unit == 37 {
+      if index + 2 >= end ||
+        !uri_is_ascii_hex(units[index + 1]) ||
+        !uri_is_ascii_hex(units[index + 2]) {
+        return false
+      }
+      index += 3
+    } else if uri_is_unreserved(unit) {
+      index += 1
+    } else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn uri_is_ipv4_group(
+  units : ArrayView[UInt16],
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  let mut parts = 0
+  let mut digits = 0
+  let mut value = 0
+  let mut index = start
+  while index < end {
+    let unit = units[index]
+    if uri_is_ascii_digit(unit) {
+      value = value * 10 + unit.to_int() - 48
+      digits += 1
+      if digits > 3 || value > 255 {
+        return false
+      }
+    } else if unit == 46 {
+      if digits == 0 || parts >= 3 {
+        return false
+      }
+      parts += 1
+      digits = 0
+      value = 0
+    } else {
+      return false
+    }
+    index += 1
+  }
+  digits > 0 && parts == 3
+}
+
+///|
+fn uri_validate_ipv6_address(
+  units : ArrayView[UInt16],
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  if start >= end {
+    return false
+  }
+  let mut index = start
+  let mut groups = 0
+  let mut compression = false
+  let mut ipv4 = false
+  while index < end {
+    if units[index] == 58 {
+      if index + 1 < end && units[index + 1] == 58 && !compression {
+        compression = true
+        index += 2
+        if index == end {
+          break
+        }
+        continue
+      }
+      return false
+    }
+    let group_start = index
+    while index < end && units[index] != 58 {
+      index += 1
+    }
+    let group_length = index - group_start
+    if group_length == 0 {
+      return false
+    }
+    let mut has_dot = false
+    let mut scan = group_start
+    while scan < index {
+      if units[scan] == 46 {
+        has_dot = true
+        break
+      }
+      scan += 1
+    }
+    if has_dot {
+      if index != end || ipv4 || !uri_is_ipv4_group(units, group_start, index) {
+        return false
+      }
+      ipv4 = true
+      groups += 2
+    } else {
+      if group_length > 4 {
+        return false
+      }
+      let mut hex_index = group_start
+      while hex_index < index {
+        if !uri_is_ascii_hex(units[hex_index]) {
+          return false
+        }
+        hex_index += 1
+      }
+      groups += 1
+    }
+    if index == end {
+      break
+    }
+    if index + 1 < end && units[index + 1] == 58 {
+      if compression {
+        return false
+      }
+      compression = true
+      index += 2
+      if index == end {
+        break
+      }
+    } else {
+      index += 1
+      if index == end {
+        return false
+      }
+    }
+  }
+  if compression {
+    groups < 8
+  } else {
+    groups == 8
+  }
+}
+
+///|
+fn uri_validate_ip_literal(
+  units : ArrayView[UInt16],
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  if start >= end {
+    return false
+  }
+  if units[start] == 118 || units[start] == 86 {
+    let mut index = start + 1
+    let version_start = index
+    while index < end && uri_is_ascii_hex(units[index]) {
+      index += 1
+    }
+    if index == version_start || index >= end || units[index] != 46 {
+      return false
+    }
+    index += 1
+    let tail_start = index
+    while index < end {
+      let unit = units[index]
+      if uri_is_unreserved(unit) || uri_is_sub_delim(unit) || unit == 58 {
+        index += 1
+      } else {
+        return false
+      }
+    }
+    return index > tail_start
+  }
+  let mut address_end = end
+  let mut zone_start = -1
+  let mut index = start
+  while index < end {
+    if units[index] == 37 {
+      if index + 3 >= end || units[index + 1] != 50 || units[index + 2] != 53 {
+        return false
+      }
+      address_end = index
+      zone_start = index + 3
+      break
+    }
+    index += 1
+  }
+  if !uri_validate_ipv6_address(units, start, address_end) {
+    return false
+  }
+  if zone_start >= 0 {
+    uri_validate_zone_id(units, zone_start, end)
+  } else {
+    true
+  }
+}
+
+///|
+fn uri_all_digits(
+  units : ArrayView[UInt16],
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  let mut index = start
+  while index < end {
+    if !uri_is_ascii_digit(units[index]) {
+      return false
+    }
+    index += 1
+  }
+  true
+}
+
+///|
+fn uri_validate_authority(
+  units : ArrayView[UInt16],
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  let mut at = -1
+  let mut index = start
+  while index < end {
+    if units[index] == 64 {
+      if at >= 0 {
+        return false
+      }
+      at = index
+    }
+    index += 1
+  }
+  let host_start = if at >= 0 {
+    if !uri_validate_component(units, start, at, UserInfo) {
+      return false
+    }
+    at + 1
+  } else {
+    start
+  }
+  if host_start < end && units[host_start] == 91 {
+    let mut close = host_start + 1
+    while close < end && units[close] != 93 {
+      close += 1
+    }
+    if close >= end || !uri_validate_ip_literal(units, host_start + 1, close) {
+      return false
+    }
+    if close + 1 == end {
+      return true
+    }
+    if units[close + 1] != 58 {
+      return false
+    }
+    return uri_all_digits(units, close + 2, end)
+  }
+  let mut colon = -1
+  index = host_start
+  while index < end {
+    if units[index] == 58 {
+      if colon >= 0 {
+        return false
+      }
+      colon = index
+    }
+    index += 1
+  }
+  let host_end = if colon >= 0 { colon } else { end }
+  if !uri_validate_component(units, host_start, host_end, Host) {
+    return false
+  }
+  if colon >= 0 && !uri_all_digits(units, colon + 1, end) {
+    return false
+  }
+  true
+}
+
+///|
+/// RFC 3986 ASCII URI syntax guard for OpenLineage producer and facet URLs.
+/// Validates component character classes, userinfo/host/port structure,
+/// bracketed IP literals, percent escapes, and at most one fragment delimiter.
 fn looks_like_uri(value : String) -> Bool {
   let units = value.code_units()
   if units.length() < 2 || !uri_is_ascii_alpha(units[0]) {
@@ -186,23 +500,61 @@ fn looks_like_uri(value : String) -> Bool {
   if index >= units.length() || units[index] != 58 {
     return false
   }
-  index += 1
+  let rest_start = index + 1
+  let mut fragment_start = -1
+  index = rest_start
   while index < units.length() {
-    let unit = units[index]
-    if unit == 37 {
-      if index + 2 >= units.length() ||
-        !uri_is_ascii_hex(units[index + 1]) ||
-        !uri_is_ascii_hex(units[index + 2]) {
-        return false
-      }
-      index += 3
-    } else if uri_is_allowed_character(unit) {
-      index += 1
-    } else {
+    if units[index] == 35 {
+      fragment_start = index
+      break
+    }
+    index += 1
+  }
+  let before_fragment = if fragment_start >= 0 {
+    fragment_start
+  } else {
+    units.length()
+  }
+  let mut query_start = -1
+  index = rest_start
+  while index < before_fragment {
+    if units[index] == 63 {
+      query_start = index
+      break
+    }
+    index += 1
+  }
+  let hierarchy_end = if query_start >= 0 {
+    query_start
+  } else {
+    before_fragment
+  }
+  if query_start >= 0 &&
+    !uri_validate_component(units, query_start + 1, before_fragment, Query) {
+    return false
+  }
+  if fragment_start >= 0 &&
+    !uri_validate_component(units, fragment_start + 1, units.length(), Query) {
+    return false
+  }
+  if hierarchy_end - rest_start >= 2 &&
+    units[rest_start] == 47 &&
+    units[rest_start + 1] == 47 {
+    let authority_start = rest_start + 2
+    let mut slash = authority_start
+    while slash < hierarchy_end && units[slash] != 47 {
+      slash += 1
+    }
+    if !uri_validate_authority(units, authority_start, slash) {
       return false
     }
+    if slash < hierarchy_end &&
+      !uri_validate_component(units, slash, hierarchy_end, Path) {
+      return false
+    }
+    return true
   }
-  true
+  uri_validate_component(units, rest_start, hierarchy_end, Path)
 }
 
 ///|
@@ -609,6 +961,38 @@ pub fn decode_run_event_text(
 }
 
 ///|
+fn existing_schema_fields_by_name(
+  existing_fields : Array[Json],
+) -> Map[String, Map[String, Json]] {
+  let existing_by_name : Map[String, Map[String, Json]] = Map([])
+  for candidate in existing_fields {
+    if candidate is Object(candidate) {
+      if candidate.get("name") is Some(String(name)) {
+        existing_by_name.set(name, candidate)
+      }
+    }
+  }
+  existing_by_name
+}
+
+///|
+fn encode_schema_field_values(
+  fields : Array[SchemaField],
+  existing_fields : Array[Json],
+) -> Array[Json] {
+  let existing_by_name = existing_schema_fields_by_name(existing_fields)
+  let encoded : Array[Json] = []
+  for field in fields {
+    let existing = match existing_by_name.get(field.name) {
+      Some(value) => value
+      None => Map([])
+    }
+    encoded.push(encoded_schema_field(field, existing))
+  }
+  encoded
+}
+
+///|
 fn encoded_schema_field(
   field : SchemaField,
   existing : Map[String, Json],
@@ -624,6 +1008,21 @@ fn encoded_schema_field(
     Some(value) => object.set("nullable", Json::boolean(value))
     None => object.remove("nullable")
   }
+  if field.children.is_empty() {
+    match object.get("fields") {
+      Some(Array(_)) => object.set("fields", Json::array([]))
+      _ => object.remove("fields")
+    }
+  } else {
+    let existing_children = match object.get("fields") {
+      Some(Array(value)) => value
+      _ => []
+    }
+    object.set(
+      "fields",
+      Json::array(encode_schema_field_values(field.children, existing_children)),
+    )
+  }
   Json::object(object)
 }
 
@@ -637,22 +1036,7 @@ fn encode_schema_facet(dataset : DatasetRef, producer : String) -> Json {
     Some(Array(value)) => value
     _ => []
   }
-  let existing_by_name : Map[String, Map[String, Json]] = Map([])
-  for candidate in existing_fields {
-    if candidate is Object(candidate) {
-      if candidate.get("name") is Some(String(name)) {
-        existing_by_name.set(name, candidate)
-      }
-    }
-  }
-  let fields : Array[Json] = []
-  for field in dataset.schema {
-    let existing = match existing_by_name.get(field.name) {
-      Some(value) => value
-      None => Map([])
-    }
-    fields.push(encoded_schema_field(field, existing))
-  }
+  let fields = encode_schema_field_values(dataset.schema, existing_fields)
   let facet = clone_map(existing_facet)
   if !facet.contains("_producer") {
     facet.set("_producer", Json::string(producer))

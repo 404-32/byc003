@@ -1531,6 +1531,24 @@ test "RunEvent producer requires a valid URI scheme and characters" {
     (
       #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/\nnext","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
     ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com:abc","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://example.com/#a#b","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://[2001:db8::1/path","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://user@host@example.com/path","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://[1:2]/","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://[1:2:3:4:5:6:7:8:9]/","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
   ]
   for source in sources {
     match @moonlineage.decode_run_event_text(source) {
@@ -1559,6 +1577,26 @@ test "valid URN producer round trips unchanged" {
     @json.parse(@moonlineage.encode_openlineage_event_text(event)),
     @json.parse(source),
   )
+  let producers = [
+    "https://user:pass@[2001:db8::1]:443/a%20b?x=1&y=2#frag", "https://[v1.fe80::a+en1]:8443/path",
+    "https://[::ffff:192.168.1.1]/", "https://[fe80::1%25eth0]/", "file:///tmp/a",
+    "git+ssh://git@example.com/repo.git", "mailto:user@example.com",
+  ]
+  for producer in producers {
+    let constructed = @moonlineage.LineageEvent::new(
+      "2026-12-15T23:00:00Z",
+      producer,
+      @moonlineage.Complete,
+      "93333333-3333-4333-8333-333333333333",
+      @moonlineage.JobId::new("jobs", "uri"),
+      [],
+      [],
+    )
+    let decoded = @moonlineage.decode_run_event_text(
+      @moonlineage.encode_run_event_text(constructed),
+    ).unwrap()
+    assert_eq(decoded.producer, producer)
+  }
 }
 
 ///|
@@ -2393,4 +2431,188 @@ test "public event and snapshot views cannot mutate graph state" {
   let ref_before = graph_with_ref.snapshot_json_text()
   mutable_ref.facets.set("late", Json::string("reference-mutation"))
   assert_eq(graph_with_ref.snapshot_json_text(), ref_before)
+}
+
+///|
+test "LineageEvent::new detaches caller-owned nested datasets" {
+  let producer = "https://example.com/producer"
+  let input = @moonlineage.DatasetRef::new(
+    @moonlineage.DatasetId::new("check", "new-input"),
+  )
+  let struct_field = @moonlineage.SchemaField::new("payload", "STRUCT", false)
+  struct_field.children.push(@moonlineage.SchemaField::new("id", "LONG", false))
+  let schema_input = @moonlineage.DatasetRef::with_schema(input.id, [
+    struct_field,
+  ])
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-21T10:00:00Z",
+    producer,
+    @moonlineage.Complete,
+    "74444444-4444-4444-8444-444444444444",
+    @moonlineage.JobId::new("check", "new-detach"),
+    [schema_input],
+    [input],
+  )
+  schema_input.schema.clear()
+  schema_input.facets.set("late", Json::string("input-mutation"))
+  input.facets.set("late", Json::string("output-mutation"))
+  assert_eq(event.inputs.length(), 1)
+  assert_eq(event.inputs[0].schema.length(), 1)
+  assert_eq(event.inputs[0].schema[0].children.length(), 1)
+  assert_eq(event.inputs[0].schema[0].children[0].name, "id")
+  assert_true(event.inputs[0].facets.get("late") is None)
+  assert_true(event.outputs[0].facets.get("late") is None)
+}
+
+///|
+test "programmatic nested schema fields survive OpenLineage round trip" {
+  let struct_field = @moonlineage.SchemaField::new("address", "STRUCT", false)
+  let geo = @moonlineage.SchemaField::new("geo", "STRUCT", true)
+  geo.children.push(@moonlineage.SchemaField::new("lat", "DECIMAL", false))
+  struct_field.children.push(
+    @moonlineage.SchemaField::new("zip", "STRING", true),
+  )
+  struct_field.children.push(geo)
+  let output = @moonlineage.DatasetRef::with_schema(
+    @moonlineage.DatasetId::new("check", "nested-schema"),
+    [struct_field],
+  )
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-21T10:01:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "75555555-5555-4555-8555-555555555555",
+    @moonlineage.JobId::new("check", "nested-roundtrip"),
+    [],
+    [output],
+  )
+  let decoded = @moonlineage.decode_run_event_text(
+    @moonlineage.encode_run_event_text(event),
+  ).unwrap()
+  let address = decoded.outputs[0].schema[0]
+  assert_eq(address.name, "address")
+  assert_eq(address.children.length(), 2)
+  assert_eq(address.children[0].name, "zip")
+  assert_eq(address.children[0].nullable, Some(true))
+  assert_eq(address.children[1].name, "geo")
+  assert_eq(address.children[1].children.length(), 1)
+  assert_eq(address.children[1].children[0].name, "lat")
+}
+
+///|
+test "updated nested schema children replace stale raw facet fields" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-21T10:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"76666666-6666-4666-8666-666666666666"},"job":{"namespace":"check","name":"nested-update"},"outputs":[{"namespace":"check","name":"nested-update","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"payload","type":"STRUCT","description":"top-meta","ordinal_position":1,"fields":[{"name":"keep","type":"LONG","description":"keep-meta","ordinal_position":1},{"name":"retired","type":"STRING","description":"retired-meta","ordinal_position":2}]}]}}}]}
+  let event = @moonlineage.decode_run_event_text(source).unwrap()
+  let children = event.outputs[0].schema[0].children
+  children.clear()
+  children.push(@moonlineage.SchemaField::new("keep", "LONG", false))
+  children.push(@moonlineage.SchemaField::new("replace", "DECIMAL", true))
+  let encoded = @moonlineage.encode_run_event_text(event)
+  assert_true(encoded.contains("\"description\":\"top-meta\""))
+  assert_true(encoded.contains("\"description\":\"keep-meta\""))
+  assert_false(encoded.contains("retired-meta"))
+  let decoded = @moonlineage.decode_run_event_text(encoded).unwrap()
+  let payload = decoded.outputs[0].schema[0]
+  assert_eq(payload.children.length(), 2)
+  assert_eq(payload.children[0].name, "keep")
+  assert_eq(payload.children[1].name, "replace")
+  assert_eq(payload.children[1].data_type, "DECIMAL")
+  assert_eq(payload.children[1].nullable, Some(true))
+}
+
+///|
+test "contains_dataset distinguishes referenced and unknown datasets" {
+  let graph = @moonlineage.LineageGraph::new()
+  let raw = @moonlineage.DatasetId::new("s3", "raw/orders")
+  let curated = @moonlineage.DatasetId::new("s3", "curated/orders")
+  let unknown = @moonlineage.DatasetId::new("s3", "unknown")
+  assert_false(graph.contains_dataset(raw))
+  ignore(graph.apply(sample_event()))
+  assert_true(graph.contains_dataset(raw))
+  assert_true(graph.contains_dataset(curated))
+  assert_false(graph.contains_dataset(unknown))
+  let dataset_event = @moonlineage.decode_dataset_event(
+    @json.parse(
+      (
+        #|{"eventTime":"2026-12-21T10:03:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog-only"}}
+      ),
+    ),
+  ).unwrap()
+  graph.apply_dataset_event(dataset_event)
+  assert_true(
+    graph.contains_dataset(@moonlineage.DatasetId::new("s3", "catalog-only")),
+  )
+}
+
+///|
+test "schema diff escapes literal dots and backslashes in field names" {
+  let literal_dot_before = @moonlineage.SchemaField::new("a.b", "LONG", false)
+  let literal_backslash_before = @moonlineage.SchemaField::new(
+    "a\\b", "LONG", false,
+  )
+  let parent_before = @moonlineage.SchemaField::new("a", "STRUCT", false)
+  parent_before.children.push(@moonlineage.SchemaField::new("b", "LONG", false))
+  let literal_dot_after = @moonlineage.SchemaField::new("a.b", "STRING", false)
+  let literal_backslash_after = @moonlineage.SchemaField::new(
+    "a\\b", "STRING", false,
+  )
+  let parent_after = @moonlineage.SchemaField::new("a", "STRUCT", false)
+  parent_after.children.push(
+    @moonlineage.SchemaField::new("b", "STRING", false),
+  )
+  let changes = @moonlineage.diff_schema(
+    [literal_dot_before, literal_backslash_before, parent_before],
+    [literal_dot_after, literal_backslash_after, parent_after],
+  )
+  let paths = []
+  for change in changes {
+    match change {
+      @moonlineage.TypeChanged(path, _, _) => paths.push(path)
+      _ => fail("expected only type changes")
+    }
+  }
+  assert_eq(paths, ["a\\.b", "a\\\\b", "a.b"])
+}
+
+///|
+test "leap-second timestamps sort before the following minute" {
+  let before = @moonlineage.parse_event_time("2026-12-31T23:59:59Z")
+  let leap = @moonlineage.parse_event_time("2026-12-31T23:59:60Z")
+  let after = @moonlineage.parse_event_time("2027-01-01T00:00:00Z")
+  assert_true(before < leap)
+  assert_true(leap < after)
+  let graph = @moonlineage.LineageGraph::new()
+  let job = @moonlineage.JobId::new("check", "leap-second")
+  ignore(
+    graph.apply(
+      @moonlineage.LineageEvent::new(
+        "2027-01-01T00:00:00Z",
+        "https://example.com/producer",
+        @moonlineage.Complete,
+        "77777777-7777-4777-8777-777777777777",
+        job,
+        [],
+        [],
+      ),
+    ),
+  )
+  ignore(
+    graph.apply(
+      @moonlineage.LineageEvent::new(
+        "2026-12-31T23:59:60Z",
+        "https://example.com/producer",
+        @moonlineage.Running,
+        "77777777-7777-4777-8777-777777777777",
+        job,
+        [],
+        [],
+      ),
+    ),
+  )
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.lifecycle_state, @moonlineage.Succeeded)
+  assert_eq(status.active_runs, 0)
+  assert_eq(status.latest_event_type, Some(@moonlineage.Complete))
+  assert_eq(status.latest_event_time, Some("2027-01-01T00:00:00Z"))
 }

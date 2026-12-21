@@ -238,6 +238,7 @@ pub fn LineageGraph::apply(Self, LineageEvent) -> Bool
 pub fn LineageGraph::apply_dataset_event(Self, DatasetEvent) -> Unit
 pub fn LineageGraph::apply_job_event(Self, JobEvent) -> Unit
 pub fn LineageGraph::apply_openlineage_event(Self, OpenLineageEvent) -> Unit
+pub fn LineageGraph::contains_dataset(Self, DatasetId) -> Bool
 pub fn LineageGraph::dataset_count(Self) -> Int32
 pub fn LineageGraph::direct_downstream_datasets(Self, DatasetId) -> Array[DatasetId]
 pub fn LineageGraph::direct_upstream_datasets(Self, DatasetId) -> Array[DatasetId]

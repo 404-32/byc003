@@ -2,6 +2,9 @@
 const MAX_INPUT_BYTES : Int64 = 67_108_864
 
 ///|
+const ATOMIC_TEMP_ALPHABET : String = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+///|
 fn random_suffix() -> String {
   let mut suffix = @env.now().to_string()
   match @env.rand(8) {
@@ -15,19 +18,95 @@ fn random_suffix() -> String {
 }
 
 ///|
-fn atomic_temp_path(path : String) -> String {
+fn normalize_temp_case(value : String) -> String {
+  if @path.sep != '\\' {
+    return value
+  }
+  let lowered = StringBuilder()
+  for char in value {
+    lowered.write_char(char.to_ascii_lowercase())
+  }
+  lowered.to_string()
+}
+
+///|
+fn atomic_short_basename(attempt : Int32, width : Int32) -> String {
+  let digits : Array[Int32] = []
+  let mut index = 0
+  while index < width {
+    digits.push(0)
+    index += 1
+  }
+  let mut value = attempt
+  let mut position = width - 1
+  while position >= 0 {
+    digits[position] = value % 36
+    value /= 36
+    position -= 1
+  }
+  let result = StringBuilder()
+  for digit in digits {
+    result.write_char(ATOMIC_TEMP_ALPHABET.code_unit_at(digit).unsafe_to_char())
+  }
+  result.to_string()
+}
+
+///|
+fn atomic_temp_path(path : String, attempt : Int32) -> String {
   let raw = @path.Path(path)
   let parent = raw.dirname().to_string()
-  @path.Path(parent)
-  .join(@path.Path(".moonlineage-tmp-\{random_suffix()}"))
-  .to_string()
+  let mut basename = ""
+  let mut constrained = false
+  if @path.sep == '\\' {
+    let resolved = raw.resolve() catch { _ => raw }
+    let resolved_parent = resolved.dirname().to_string()
+    let available = 258 - resolved_parent.length()
+    if available > 0 && available < 48 {
+      let width = if available < 4 { available } else { 4 }
+      basename = atomic_short_basename(attempt, width)
+      constrained = true
+    }
+  }
+  if !constrained {
+    basename = ".moonlineage-tmp-\{random_suffix()}"
+  }
+  @path.Path(parent).join(@path.Path(basename)).to_string()
+}
+
+///|
+async fn reserve_atomic_placeholder(path : String) -> String? {
+  let placeholder = @fs.create(path, allow_existing=false) catch {
+    error => return Some(error.to_string())
+  }
+  placeholder.close()
+  None
 }
 
 ///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
-  let temporary = atomic_temp_path(path)
-  let placeholder = @fs.create(temporary, allow_existing=false)
-  placeholder.close()
+  let output_name = @path.Path(path).basename().to_owned()
+  let mut attempt = 0
+  let mut temporary = ""
+  let mut last_error = "no atomic staging path was available"
+  while attempt < 128 {
+    let candidate = atomic_temp_path(path, attempt)
+    let candidate_name = @path.Path(candidate).basename().to_owned()
+    if normalize_temp_case(candidate_name) != normalize_temp_case(output_name) {
+      match reserve_atomic_placeholder(candidate) {
+        None => {
+          temporary = candidate
+          break
+        }
+        Some(message) => last_error = message
+      }
+    }
+    attempt += 1
+  }
+  if temporary.is_empty() {
+    raise Failure::Failure(
+      "cannot reserve temporary event output for \{path}: \{last_error}",
+    )
+  }
   errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
   @fs.write_text(temporary, text, sync=@fs.Full)
   @fs.rename(temporary, path, replace=true)

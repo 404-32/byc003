@@ -57,6 +57,9 @@ moon run cmd/main -- snapshot-update _build/orders.snapshot.json examples/orders
 
 The CLI writes each snapshot through a synced, uniquely named temporary file
 created with exclusive create semantics, then same-directory atomic replacement.
+When a Windows parent directory is near the legacy max-path boundary, staging
+uses bounded 1-4 character exclusive candidate names that fit beside a short
+destination basename and retry collisions without reusing the output name.
 `snapshot-update` loads and verifies both inputs before writing, preserves the
 original ingestion order, de-duplicates exact semantic duplicates, and never
 replaces the destination when validation or the output budget fails. Snapshot
@@ -64,6 +67,8 @@ updates remain whole-file rewrites; incremental database indexes, concurrent
 writers merging, and snapshot compression remain future work.
 Using the base snapshot itself as the output path is supported as an atomic
 in-place update; format-changing overwrites of the events input are rejected.
+An abrupt process kill before the final rename can leave a staging file, but
+does not truncate an existing snapshot destination.
 
 `scripts/verify_snapshot_matrix.py` exercises 13 deterministic valid, duplicate,
 corrupt, version-mismatched, truncated, excessively nested, and nested-invalid

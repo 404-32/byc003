@@ -6,6 +6,8 @@ job state as separate facts.
 ## Ordering
 
 - RFC 3339 event times are converted to UTC-normalized instants.
+- Accepted `:60` leap seconds sort after `:59` and before the following minute,
+  rather than collapsing onto the next minute and regressing lifecycle state.
 - A run keeps two independent cursors: its latest event of any type, and its
   latest lifecycle-bearing event (`START`, `RUNNING`, `COMPLETE`, `ABORT`, or
   `FAIL`).

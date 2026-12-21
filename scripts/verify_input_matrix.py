@@ -85,6 +85,30 @@ def cases() -> list[tuple[str, str, str]]:
             "https://example.com/\nnext",
             "producer",
         ),
+        (
+            "producer-invalid-port",
+            ("producer",),
+            "https://example.com:abc",
+            "producer",
+        ),
+        (
+            "producer-multiple-fragments",
+            ("producer",),
+            "https://example.com/#a#b",
+            "producer",
+        ),
+        (
+            "producer-unmatched-ipv6-bracket",
+            ("producer",),
+            "https://[2001:db8::1/path",
+            "producer",
+        ),
+        (
+            "producer-multiple-userinfo",
+            ("producer",),
+            "https://user@host@example.com/path",
+            "producer",
+        ),
         ("numeric-producer", ("producer",), 1, "producer"),
         ("missing-schema-url", ("schemaURL",), None, "schemaURL"),
         ("wrong-schema-url", ("schemaURL",), "https://example.com/schema", "schemaURL"),
@@ -333,6 +357,21 @@ def main() -> int:
                 f"{result.stderr}"
             )
 
+        blank_padded = root / "blank-whitespace-line.ndjson"
+        blank_padded.write_bytes(
+            compact_baseline + b"\n" + b" " * 1_048_577 + b"\n"
+        )
+        result = run_cli(args.moon, blank_padded, mode_args)
+        if (
+            result.returncode != 2
+            or "line 2: exceeds the 1048576-byte line limit"
+            not in result.stderr
+        ):
+            raise AssertionError(
+                "overlong whitespace-only line bypassed the raw line limit: "
+                f"{result.stderr}"
+            )
+
         exact_event = copy.deepcopy(BASE)
         exact_event["x-padding"] = ""
         exact_overhead = len(
@@ -546,7 +585,7 @@ def main() -> int:
     print(
         f"MoonLineage input matrix: 1 valid baseline, 4 accepted boundary cases, "
         f"1 max-scale roundtrip, {len(matrix)} malformed, and "
-        "7 resource-limit failures passed"
+        "8 resource-limit failures passed"
     )
     return 0
 

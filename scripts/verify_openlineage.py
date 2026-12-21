@@ -10,6 +10,7 @@ The check has two independent parts:
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import sys
@@ -48,9 +49,19 @@ RFC3339_DATETIME = re.compile(
     r"(?:\.([0-9]+))?"
     r"(?:[Zz]|([+-])([0-9]{2}):([0-9]{2}))$"
 )
-RFC3986_URI = re.compile(
-    r"^[A-Za-z][A-Za-z0-9+.-]*:"
-    r"(?:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})*$"
+URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+URI_PCT = r"%[0-9A-Fa-f]{2}"
+URI_UNRESERVED = r"A-Za-z0-9\-._~"
+URI_SUBDELIMS = r"!$&'()*+,;="
+URI_PCHAR = rf"(?:[{URI_UNRESERVED}{URI_SUBDELIMS}:@]|{URI_PCT})"
+URI_PATH = re.compile(rf"^(?:{URI_PCHAR}|/)*$")
+URI_QUERY = re.compile(rf"^(?:{URI_PCHAR}|[/?])*$")
+URI_USERINFO = re.compile(rf"^(?:[{URI_UNRESERVED}{URI_SUBDELIMS}:]|{URI_PCT})*$")
+URI_REG_NAME = re.compile(rf"^(?:[{URI_UNRESERVED}{URI_SUBDELIMS}]|{URI_PCT})*$")
+URI_ZONE_ID = re.compile(rf"^(?:[{URI_UNRESERVED}]|{URI_PCT})+$")
+URI_IPV_FUTURE = re.compile(
+    rf"^v[0-9A-Fa-f]+\.(?:[{URI_UNRESERVED}{URI_SUBDELIMS}:])+$",
+    re.IGNORECASE,
 )
 FORMAT_CHECKER = FormatChecker()
 
@@ -93,8 +104,78 @@ def is_rfc3339_datetime(value: object) -> bool:
     return True
 
 
+def valid_ip_literal(literal: str) -> bool:
+    if URI_IPV_FUTURE.fullmatch(literal) is not None:
+        return True
+    address = literal
+    if "%25" in literal:
+        address, separator, zone = literal.partition("%25")
+        if not separator or URI_ZONE_ID.fullmatch(zone) is None:
+            return False
+    try:
+        ipaddress.IPv6Address(address)
+    except ValueError:
+        return False
+    return True
+
+
+def valid_authority(authority: str) -> bool:
+    if authority.count("@") > 1:
+        return False
+    host_port = authority
+    if "@" in authority:
+        userinfo, host_port = authority.split("@", 1)
+        if URI_USERINFO.fullmatch(userinfo) is None:
+            return False
+    if host_port.startswith("["):
+        close = host_port.find("]")
+        if close < 0 or not valid_ip_literal(host_port[1:close]):
+            return False
+        suffix = host_port[close + 1 :]
+        return suffix == "" or re.fullmatch(r":[0-9]*", suffix) is not None
+    if ":" in host_port:
+        if host_port.count(":") != 1:
+            return False
+        host, port = host_port.split(":", 1)
+        if re.fullmatch(r"[0-9]*", port) is None:
+            return False
+    else:
+        host = host_port
+    return URI_REG_NAME.fullmatch(host) is not None
+
+
 def is_rfc3986_uri(value: object) -> bool:
-    return isinstance(value, str) and RFC3986_URI.fullmatch(value) is not None
+    if not isinstance(value, str) or not value.isascii():
+        return False
+    scheme = URI_SCHEME.match(value)
+    if scheme is None:
+        return False
+    rest = value[scheme.end() :]
+    fragment = None
+    if "#" in rest:
+        before_fragment, fragment = rest.split("#", 1)
+        if "#" in fragment or URI_QUERY.fullmatch(fragment) is None:
+            return False
+    else:
+        before_fragment = rest
+    query = None
+    if "?" in before_fragment:
+        hierarchy, query = before_fragment.split("?", 1)
+        if URI_QUERY.fullmatch(query) is None:
+            return False
+    else:
+        hierarchy = before_fragment
+    if hierarchy.startswith("//"):
+        after_authority = hierarchy[2:]
+        slash = after_authority.find("/")
+        if slash >= 0:
+            authority = after_authority[:slash]
+            path = after_authority[slash:]
+        else:
+            authority = after_authority
+            path = ""
+        return valid_authority(authority) and URI_PATH.fullmatch(path) is not None
+    return URI_PATH.fullmatch(hierarchy) is not None
 
 
 @FORMAT_CHECKER.checks("uri")
@@ -119,9 +200,29 @@ def ensure_format_guards() -> None:
         {"type": "string", "format": "uri"},
         format_checker=FORMAT_CHECKER,
     )
-    for invalid in (":", "1https://example.com", "https://example.com/%ZZ", "https://example.com/\nnext"):
+    for invalid in (
+        ":",
+        "1https://example.com",
+        "https://example.com/%ZZ",
+        "https://example.com/\nnext",
+        "https://example.com:abc",
+        "https://example.com/#a#b",
+        "https://[2001:db8::1/path",
+        "https://user@host@example.com/path",
+        "https://[1:2]/",
+        "https://[1:2:3:4:5:6:7:8:9]/",
+    ):
         assert not uri_validator.is_valid(invalid), f"URI guard accepted {invalid!r}"
-    assert uri_validator.is_valid("urn:example:producer")
+    for valid in (
+        "urn:example:producer",
+        "https://user:pass@[2001:db8::1]:443/a%20b?x=1&y=2#frag",
+        "https://[v1.fe80::a+en1]:8443/path",
+        "https://[::ffff:192.168.1.1]/",
+        "https://[fe80::1%25eth0]/",
+        "file:///tmp/a",
+        "mailto:user@example.com",
+    ):
+        assert uri_validator.is_valid(valid), f"URI guard rejected {valid!r}"
 
     datetime_validator = Draft202012Validator(
         {"type": "string", "format": "date-time"},

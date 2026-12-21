@@ -65,8 +65,9 @@ Failure never produces a partial lineage report.
 
 ## Boundaries
 
-- SQL input is limited to 1 MiB (`1_048_576` bytes) before tokenization; larger
-  inputs fail explicitly with exit status `2`.
+- SQL input is limited to 1 MiB (`1_048_576` bytes). The CLI rejects larger
+  files before reading them, the library parser rechecks the UTF-8 byte bound
+  before tokenization, and either path fails explicitly with exit status `2`.
 - Alias, output-name, source-table, and `UNION ALL` source deduplication use
   hash-indexed lookups so near-limit valid queries do not degrade quadratically.
 - Join keys validate table aliases but do not become inputs of every projected

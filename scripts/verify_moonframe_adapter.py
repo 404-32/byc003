@@ -324,6 +324,40 @@ def main() -> int:
                 f"{long_name.stderr}"
             )
 
+        long_parent_length = 257
+        long_component = long_parent_length - len(str(root)) - 1
+        if not (1 <= long_component <= 255):
+            raise AssertionError(
+                "adapter test temp directory cannot fit the max-path parent guard"
+            )
+        long_parent = root / ("d" * long_component)
+        long_parent.mkdir()
+        max_path_parquet = long_parent / "0"
+        max_path_events = long_parent / "1"
+        max_path_run = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(max_path_parquet),
+                str(max_path_events),
+            ],
+            ADAPTER,
+        )
+        if (
+            len(str(max_path_parquet)) != 259
+            or len(str(max_path_events)) != 259
+            or max_path_parquet.read_bytes()[:4] != b"PAR1"
+            or not max_path_events.is_file()
+            or sorted(path.name for path in long_parent.iterdir()) != ["0", "1"]
+        ):
+            raise AssertionError(
+                "adapter max-path atomic outputs failed or left staging files: "
+                f"{max_path_run.stderr}"
+            )
+
         if os.name == "nt":
             case_root = root / "case-alias"
             case_root.mkdir()

@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.20.0`
+- 本次申报版本：`0.20.1`
 
 ## 项目定位
 
@@ -63,16 +63,20 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
-受限但真实可用的列级 SQL 血缘、113 个 MoonBit 核心测试、337 个去重独立场景、
+受限但真实可用的列级 SQL 血缘、119 个 MoonBit 核心测试、348 个去重独立场景、
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
-MoonFrame CSV→Parquet 适配与 5 个额外集成测试、可复现端到端基准、
+MoonFrame CSV→Parquet 适配与 8 个额外集成测试、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
 基于快照的六类查询与幂等 `snapshot-update` 合并、顺序无关去重指纹与
 相同去重桶压力验证、保留大整数与极小数的精确十进制去重、精确整数 ordinal_position 校验、
 CLI/适配器诊断与结构化 JSON 的 Bidi/控制字符转义、线性 SQL 别名/来源去重及高扇入数据集索引、
 Parquet 临时文件原子发布、硬链接输入保护、跨平台文件系统别名探针（Windows/macOS）及近上限输出名短暂存路径、
 图内部字段封装、事件与来源视图深拷贝、快照输入输出别名拒绝、
-内存索引与有序邻接查询、Wasm/Wasm GC/JS/native CI、精确版本发布消费验证，以及官方 Schema、
+嵌套 Schema 子字段递归回写、事件构造器深拷贝、Schema Diff 路径转义、适配器双事件 Schema 隔离、目标预检与闰秒排序、CLI 未知数据集目标严格拒绝、
+Windows 最大路径边界原子暂存、有界空白行检查、
+RFC 3986 组件级 URI 校验、
+内存索引与有序邻接查询、每任务 run 索引、1 万 run/1 万共享数据集任务规模验证、
+Wasm/Wasm GC/JS/native CI、精确版本发布消费验证，以及官方 Schema、
 独立格式守卫与消费者 CI。核心
 输入限制、静态事件幂等性、乱序生命周期、只读快照访问和 URI 校验均已有坏输入/
 边界回归覆盖；事件/Schema 的 JSON 嵌套深度在解析前限制为 256 层，快照因多一层
