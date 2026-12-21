@@ -233,13 +233,17 @@ fn uri_is_ipv4_group(
   let mut parts = 0
   let mut digits = 0
   let mut value = 0
+  let mut leading_zero = false
   let mut index = start
   while index < end {
     let unit = units[index]
     if uri_is_ascii_digit(unit) {
+      if digits == 0 {
+        leading_zero = unit == 48
+      }
       value = value * 10 + unit.to_int() - 48
       digits += 1
-      if digits > 3 || value > 255 {
+      if (digits > 1 && leading_zero) || digits > 3 || value > 255 {
         return false
       }
     } else if unit == 46 {
@@ -249,6 +253,7 @@ fn uri_is_ipv4_group(
       parts += 1
       digits = 0
       value = 0
+      leading_zero = false
     } else {
       return false
     }

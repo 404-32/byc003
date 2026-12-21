@@ -211,6 +211,7 @@ def ensure_format_guards() -> None:
         "https://user@host@example.com/path",
         "https://[1:2]/",
         "https://[1:2:3:4:5:6:7:8:9]/",
+        "https://[::01.2.3.4]/",
     ):
         assert not uri_validator.is_valid(invalid), f"URI guard accepted {invalid!r}"
     for valid in (

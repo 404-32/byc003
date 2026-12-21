@@ -1549,6 +1549,9 @@ test "RunEvent producer requires a valid URI scheme and characters" {
     (
       #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://[1:2:3:4:5:6:7:8:9]/","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
     ),
+    (
+      #|{"eventType":"COMPLETE","eventTime":"2026-12-15T23:00:00Z","producer":"https://[::01.2.3.4]/","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"91111111-1111-4111-8111-111111111111"},"job":{"namespace":"jobs","name":"uri"}}
+    ),
   ]
   for source in sources {
     match @moonlineage.decode_run_event_text(source) {
