@@ -185,7 +185,13 @@ pub fn DatasetRef::with_schema(
   id : DatasetId,
   schema : Array[SchemaField],
 ) -> DatasetRef {
-  DatasetRef::from_owned_facets(id, schema.copy(), Map([]), Map([]), Map([]))
+  DatasetRef::from_owned_facets(
+    id,
+    clone_schema_fields(schema),
+    Map([]),
+    Map([]),
+    Map([]),
+  )
 }
 
 ///|
@@ -198,11 +204,40 @@ pub fn DatasetRef::with_facets(
 ) -> DatasetRef {
   DatasetRef::from_owned_facets(
     id,
-    schema.copy(),
+    clone_schema_fields(schema),
     clone_map(facets),
     clone_map(input_facets),
     clone_map(output_facets),
   )
+}
+
+///|
+fn clone_schema_fields(fields : Array[SchemaField]) -> Array[SchemaField] {
+  let result = []
+  for field in fields {
+    result.push({
+      name: field.name,
+      data_type: field.data_type,
+      nullable: field.nullable,
+      children: clone_schema_fields(field.children),
+    })
+  }
+  result
+}
+
+///|
+fn clone_dataset_ref(value : DatasetRef) -> DatasetRef {
+  {
+    id: value.id,
+    schema: clone_schema_fields(value.schema),
+    facets: clone_map(value.facets),
+    input_facets: clone_map(value.input_facets),
+    output_facets: clone_map(value.output_facets),
+    extensions: clone_map(value.extensions),
+    has_facets: value.has_facets,
+    has_input_facets: value.has_input_facets,
+    has_output_facets: value.has_output_facets,
+  }
 }
 
 ///|
@@ -218,6 +253,14 @@ fn LineageEvent::from_owned_facets(
   inputs : Array[DatasetRef],
   outputs : Array[DatasetRef],
 ) -> LineageEvent {
+  let owned_inputs = []
+  for input in inputs {
+    owned_inputs.push(clone_dataset_ref(input))
+  }
+  let owned_outputs = []
+  for output in outputs {
+    owned_outputs.push(clone_dataset_ref(output))
+  }
   {
     event_time,
     producer,
@@ -225,8 +268,8 @@ fn LineageEvent::from_owned_facets(
     state,
     run_id,
     job,
-    inputs,
-    outputs,
+    inputs: owned_inputs,
+    outputs: owned_outputs,
     run_facets,
     job_facets,
     extensions: Map([]),
@@ -236,6 +279,83 @@ fn LineageEvent::from_owned_facets(
     has_job_facets: !job_facets.is_empty(),
     has_inputs: true,
     has_outputs: true,
+  }
+}
+
+///|
+fn clone_lineage_event(value : LineageEvent) -> LineageEvent {
+  let inputs = []
+  for input in value.inputs {
+    inputs.push(clone_dataset_ref(input))
+  }
+  let outputs = []
+  for output in value.outputs {
+    outputs.push(clone_dataset_ref(output))
+  }
+  {
+    event_time: value.event_time,
+    producer: value.producer,
+    schema_url: value.schema_url,
+    state: value.state,
+    run_id: value.run_id,
+    job: value.job,
+    inputs,
+    outputs,
+    run_facets: clone_map(value.run_facets),
+    job_facets: clone_map(value.job_facets),
+    extensions: clone_map(value.extensions),
+    run_extensions: clone_map(value.run_extensions),
+    job_extensions: clone_map(value.job_extensions),
+    has_run_facets: value.has_run_facets,
+    has_job_facets: value.has_job_facets,
+    has_inputs: value.has_inputs,
+    has_outputs: value.has_outputs,
+  }
+}
+
+///|
+fn clone_dataset_event(value : DatasetEvent) -> DatasetEvent {
+  {
+    event_time: value.event_time,
+    producer: value.producer,
+    schema_url: value.schema_url,
+    dataset: clone_dataset_ref(value.dataset),
+    extensions: clone_map(value.extensions),
+  }
+}
+
+///|
+fn clone_job_event(value : JobEvent) -> JobEvent {
+  let inputs = []
+  for input in value.inputs {
+    inputs.push(clone_dataset_ref(input))
+  }
+  let outputs = []
+  for output in value.outputs {
+    outputs.push(clone_dataset_ref(output))
+  }
+  {
+    event_time: value.event_time,
+    producer: value.producer,
+    schema_url: value.schema_url,
+    job: value.job,
+    job_facets: clone_map(value.job_facets),
+    inputs,
+    outputs,
+    extensions: clone_map(value.extensions),
+    job_extensions: clone_map(value.job_extensions),
+    has_job_facets: value.has_job_facets,
+    has_inputs: value.has_inputs,
+    has_outputs: value.has_outputs,
+  }
+}
+
+///|
+fn clone_openlineage_event(value : OpenLineageEvent) -> OpenLineageEvent {
+  match value {
+    Run(event) => Run(clone_lineage_event(event))
+    Dataset(event) => Dataset(clone_dataset_event(event))
+    Job(event) => Job(clone_job_event(event))
   }
 }
 
@@ -428,19 +548,19 @@ pub fn SchemaChange::describe(self : SchemaChange) -> String {
 /// Incremental lineage graph. Events are idempotent by run/state/job signature.
 #derive(Eq, @debug.Debug)
 pub struct LineageGraph {
-  events : Array[LineageEvent]
-  jobs : Array[JobRecord]
-  job_indices : Map[String, Int32]
-  datasets : Array[DatasetId]
-  dataset_indices : Map[String, Int32]
-  input_jobs : Map[String, Array[Int32]]
-  output_jobs : Map[String, Array[Int32]]
-  runs : Array[RunRecord]
-  run_indices : Map[String, Int32]
-  mut next_event_order : Int32
-  mut loaded_event_count : Int32
-  source_events : Array[OpenLineageEvent]
-  source_event_indices : Map[String, Array[Int32]]
+  priv events : Array[LineageEvent]
+  priv jobs : Array[JobRecord]
+  priv job_indices : Map[String, Int32]
+  priv datasets : Array[DatasetId]
+  priv dataset_indices : Map[String, Int32]
+  priv input_jobs : Map[String, Array[Int32]]
+  priv output_jobs : Map[String, Array[Int32]]
+  priv runs : Array[RunRecord]
+  priv run_indices : Map[String, Int32]
+  priv mut next_event_order : Int32
+  priv mut loaded_event_count : Int32
+  priv source_events : Array[OpenLineageEvent]
+  priv source_event_indices : Map[String, Array[Int32]]
 }
 
 ///|
@@ -1117,11 +1237,13 @@ fn run_record_precedes_record(left : RunRecord, right : RunRecord) -> Bool {
 
 ///|
 pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
-  let source_event = Run(event)
-  let source_key = source_event_bucket_key(source_event)
-  if contains_source_event(self, source_event, source_key) {
+  let lookup_source = Run(event)
+  let source_key = source_event_bucket_key(lookup_source)
+  if contains_source_event(self, lookup_source, source_key) {
     return false
   }
+  let event = clone_lineage_event(event)
+  let source_event = Run(event)
   let ingestion_order = self.next_event_order
   self.next_event_order += 1
   self.events.push(event)
@@ -1183,11 +1305,13 @@ pub fn LineageGraph::apply_job_event(
   self : LineageGraph,
   event : JobEvent,
 ) -> Unit {
-  let source_event = Job(event)
-  let source_key = source_event_bucket_key(source_event)
-  if contains_source_event(self, source_event, source_key) {
+  let lookup_source = Job(event)
+  let source_key = source_event_bucket_key(lookup_source)
+  if contains_source_event(self, lookup_source, source_key) {
     return
   }
+  let event = clone_job_event(event)
+  let source_event = Job(event)
   record_source_event(self, source_event, source_key)
   self.loaded_event_count += 1
   let job_index = find_job(self, event.job)
@@ -1241,11 +1365,13 @@ pub fn LineageGraph::apply_dataset_event(
   self : LineageGraph,
   event : DatasetEvent,
 ) -> Unit {
-  let source_event = Dataset(event)
-  let source_key = source_event_bucket_key(source_event)
-  if contains_source_event(self, source_event, source_key) {
+  let lookup_source = Dataset(event)
+  let source_key = source_event_bucket_key(lookup_source)
+  if contains_source_event(self, lookup_source, source_key) {
     return
   }
+  let event = clone_dataset_event(event)
+  let source_event = Dataset(event)
   record_source_event(self, source_event, source_key)
   self.loaded_event_count += 1
   add_unique_dataset(self, event.dataset.id)
@@ -1356,7 +1482,11 @@ pub fn LineageGraph::loaded_event_count(self : LineageGraph) -> Int32 {
 pub fn LineageGraph::source_events(
   self : LineageGraph,
 ) -> Array[OpenLineageEvent] {
-  self.source_events.copy()
+  let result = []
+  for event in self.source_events {
+    result.push(clone_openlineage_event(event))
+  }
+  result
 }
 
 ///|

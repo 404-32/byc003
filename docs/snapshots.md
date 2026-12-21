@@ -37,6 +37,9 @@ Replay rejects:
 - CLI snapshots containing more than 10,000 events;
 - `snapshot-update` results containing more than 10,000 unique combined
   events; duplicate incoming events remain idempotent;
+- a `snapshot` output path aliasing its NDJSON input;
+- a `snapshot-update` output path aliasing its events input, or a base snapshot
+  and events input referring to the same existing file;
 - CLI snapshot files above 67,174,400 bytes (a 64 KiB margin over the 64 MiB
   event input cap for envelope fields and event separators);
 - merged snapshot output above 67,174,400 bytes, rejected before replacing the
@@ -59,6 +62,8 @@ original ingestion order, de-duplicates exact semantic duplicates, and never
 replaces the destination when validation or the output budget fails. Snapshot
 updates remain whole-file rewrites; incremental database indexes, concurrent
 writers merging, and snapshot compression remain future work.
+Using the base snapshot itself as the output path is supported as an atomic
+in-place update; format-changing overwrites of the events input are rejected.
 
 `scripts/verify_snapshot_matrix.py` exercises 13 deterministic valid, duplicate,
 corrupt, version-mismatched, truncated, excessively nested, and nested-invalid

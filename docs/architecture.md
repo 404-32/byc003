@@ -51,8 +51,10 @@ indexes, private per-job input/output membership sets, and sorted adjacency list
 avoid repeated full-graph or per-dataset membership scans;
 length-prefixed identity keys preserve
 arbitrary namespace and name contents without delimiter collisions.
-`source_events` returns a defensive
-copy so callers cannot mutate internal snapshot history. Graph queries are
+All graph internal fields are private. `apply`, `apply_job_event`, and
+`apply_dataset_event` deep-copy event containers, `source_events` returns
+deep-copied views, and event/dataset constructors recursively detach schema and
+facet containers so callers cannot mutate internal snapshot history. Graph queries are
 breadth-first and use map-backed visited sets, so cycles terminate without
 quadratic membership scans. Output order follows job insertion order, including
 edges added by later events for an existing job. Downstream jobs are matched by

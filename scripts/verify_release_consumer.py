@@ -127,6 +127,38 @@ test "published exact-number and mixed-family guards" {
     Err(_) => ()
   }
 }
+
+///|
+test "published graph views detach mutable event containers" {
+  let input = @moonlineage.DatasetId::new("check", "input")
+  let output = @moonlineage.DatasetId::new("check", "output")
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-21T10:00:00Z",
+    "https://github.com/404-32/byc003",
+    @moonlineage.Complete,
+    "73333333-3333-4333-8333-333333333333",
+    @moonlineage.JobId::new("check", "copy"),
+    [@moonlineage.DatasetRef::new(input)],
+    [@moonlineage.DatasetRef::new(output)],
+  )
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(graph.ingest([event]))
+  let before = graph.snapshot_json_text()
+  event.inputs.clear()
+  event.outputs.clear()
+  event.run_facets.set("late", Json::string("mutation"))
+  assert_eq(graph.snapshot_json_text(), before)
+  let exposed = graph.source_events()
+  match exposed[0] {
+    Run(view) => {
+      view.inputs.clear()
+      view.outputs.clear()
+      view.run_facets.set("late", Json::string("view-mutation"))
+    }
+    _ => fail("expected a RunEvent view")
+  }
+  assert_eq(graph.snapshot_json_text(), before)
+}
 """
 
 
@@ -196,7 +228,7 @@ def main() -> int:
         )
         run([args.moon, "check", "--deny-warn"], consumer)
         test_result = run([args.moon, "test"], consumer)
-        if "Total tests: 4, passed: 4, failed: 0." not in test_result.stdout:
+        if "Total tests: 5, passed: 5, failed: 0." not in test_result.stdout:
             raise AssertionError(
                 f"published consumer tests did not all pass:\n{test_result.stdout}"
             )
@@ -205,7 +237,7 @@ def main() -> int:
             consumer,
         )
         if (
-            "Total tests: 4, passed: 4, failed: 0."
+            "Total tests: 5, passed: 5, failed: 0."
             not in native_test_result.stdout
         ):
             raise AssertionError(

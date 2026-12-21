@@ -145,3 +145,29 @@ async test "nullable key rows are removed and retained values survive Parquet" {
     @moonframe.Scalar::String("paid"),
   ])
 }
+
+///|
+async test "library run rejects identical input and Parquet paths" {
+  let root = "_build/moonframe_adapter"
+  @fs.mkdir(root, recursive=true, allow_existing=true)
+  let input = "\{root}/library-collision.csv"
+  @moonframe.write_csv(
+    input,
+    @moonframe.DataFrame::DataFrame([
+      @moonframe.Series::from_strings("order_id", ["A-1"]),
+      @moonframe.Series::from_strings("customer_id", ["c-1"]),
+      @moonframe.Series::from_ints("amount", [10L]),
+      @moonframe.Series::from_strings("status", ["paid"]),
+    ]),
+  )
+  let before = @fs.read_binary(input)
+  let result = @adapter.run_dataframe_adapter(
+    input, input, "44444444-4444-4444-8444-444444444444", "2026-12-20T22:00:00Z",
+    "2026-12-20T22:01:00Z",
+  )
+  match result {
+    Ok(_) => fail("identical input and output paths must fail")
+    Err(message) => assert_true(message.contains("must be distinct"))
+  }
+  assert_eq(@fs.read_binary(input), before)
+}

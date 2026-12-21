@@ -8,4 +8,4 @@ import {
 
 pkgtype(kind: "executable")
 
-supported_targets = "js + native + wasm + wasm-gc"
+supported_targets = "wasm + native"

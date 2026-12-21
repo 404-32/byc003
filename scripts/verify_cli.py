@@ -428,11 +428,23 @@ def main() -> int:
             )
 
         invalid_utf8 = temp_root / "invalid-utf8.ndjson"
-        invalid_utf8.write_bytes(b'{"x":"\xff"}\n')
+        invalid_utf8.write_bytes(
+            (
+                '{"eventType":"COMPLETE","eventTime":"2026-12-21T10:00:00Z",'
+                '"producer":"https://example.com/producer","schemaURL":'
+                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+                '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+                '"job":{"namespace":"matrix","name":"utf8"},"x":"'
+            ).encode("utf-8")
+            + b"\xff\"}\n"
+        )
         invalid_utf8_result = run_cli(args.moon, ["validate", str(invalid_utf8)])
         expect(
-            invalid_utf8_result.returncode == 2,
-            "invalid UTF-8 input must exit with status 2",
+            invalid_utf8_result.returncode == 2
+            and invalid_utf8_result.stdout == ""
+            and "MalformedText" in invalid_utf8_result.stderr,
+            "invalid UTF-8 in an otherwise valid event must fail explicitly: "
+            f"{invalid_utf8_result.stderr}",
         )
 
         empty_input = temp_root / "empty.ndjson"
@@ -663,6 +675,79 @@ def main() -> int:
         expect(
             "replayed: 4 events, 3 jobs, 4 datasets" in replay.stdout,
             "wrong replay summary",
+        )
+        in_place_events = temp_root / "snapshot-in-place.ndjson"
+        in_place_events.write_bytes(
+            (ROOT / "examples" / "orders.ndjson").read_bytes()
+        )
+        in_place_before = in_place_events.read_bytes()
+        in_place_result = run_cli(
+            args.moon,
+            ["snapshot", str(in_place_events), str(in_place_events)],
+        )
+        expect(
+            in_place_result.returncode == 2
+            and in_place_result.stdout == ""
+            and "must be distinct" in in_place_result.stderr
+            and in_place_events.read_bytes() == in_place_before,
+            "snapshot must not overwrite its NDJSON input in place: "
+            f"{in_place_result.stderr}",
+        )
+        alias_dir = temp_root / "snapshot-alias-dir"
+        alias_dir.mkdir()
+        in_place_alias_result = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(in_place_events),
+                str(alias_dir / ".." / in_place_events.name),
+            ],
+        )
+        expect(
+            in_place_alias_result.returncode == 2
+            and "must be distinct" in in_place_alias_result.stderr
+            and in_place_events.read_bytes() == in_place_before,
+            "snapshot must reject a relative alias of its input: "
+            f"{in_place_alias_result.stderr}",
+        )
+        update_events = temp_root / "update-in-place.ndjson"
+        update_events.write_bytes(in_place_before)
+        update_in_place = run_cli(
+            args.moon,
+            [
+                "snapshot-update",
+                str(snapshot),
+                str(update_events),
+                str(update_events),
+            ],
+        )
+        expect(
+            update_in_place.returncode == 2
+            and update_in_place.stdout == ""
+            and "events input and snapshot output paths must be distinct"
+            in update_in_place.stderr
+            and update_events.read_bytes() == in_place_before,
+            "snapshot-update must not overwrite its events input: "
+            f"{update_in_place.stderr}",
+        )
+        same_inputs_output = temp_root / "same-inputs.snapshot.json"
+        same_inputs = run_cli(
+            args.moon,
+            [
+                "snapshot-update",
+                str(snapshot),
+                str(snapshot),
+                str(same_inputs_output),
+            ],
+        )
+        expect(
+            same_inputs.returncode == 2
+            and same_inputs.stdout == ""
+            and "snapshot and events input paths must be distinct"
+            in same_inputs.stderr
+            and not same_inputs_output.exists(),
+            "snapshot-update must reject aliased base snapshot and events inputs: "
+            f"{same_inputs.stderr}",
         )
         long_ext = ".snapshot.json"
         long_name_len = min(240, 250 - len(str(temp_root)) - 1)

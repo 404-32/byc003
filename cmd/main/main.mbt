@@ -509,7 +509,37 @@ async fn write_snapshot_atomic(
 }
 
 ///|
+fn normalize_path_case(value : String) -> String {
+  if @path.sep != '\\' {
+    return value
+  }
+  let lowered = StringBuilder()
+  for char in value {
+    lowered.write_char(char.to_ascii_lowercase())
+  }
+  lowered.to_string()
+}
+
+///|
+async fn aliases_existing_file(
+  input_path : String,
+  output_path : String,
+) -> Bool {
+  if input_path == output_path {
+    return true
+  }
+  let input_real = @fs.realpath(input_path) catch { _ => return false }
+  let output_real = @fs.realpath(output_path) catch { _ => return false }
+  normalize_path_case(input_real) == normalize_path_case(output_real)
+}
+
+///|
 async fn snapshot_file(input_path : String, output_path : String) -> Unit {
+  if aliases_existing_file(input_path, output_path) {
+    raise Failure::Failure(
+      "input events and snapshot output paths must be distinct",
+    )
+  }
   let graph = load_graph(input_path)
   write_snapshot_atomic(output_path, graph)
   println("snapshot: \{graph.loaded_event_count()} OpenLineage events")
@@ -521,6 +551,14 @@ async fn update_snapshot_file(
   events_path : String,
   output_path : String,
 ) -> Unit {
+  if aliases_existing_file(snapshot_path, events_path) {
+    raise Failure::Failure("snapshot and events input paths must be distinct")
+  }
+  if aliases_existing_file(events_path, output_path) {
+    raise Failure::Failure(
+      "events input and snapshot output paths must be distinct",
+    )
+  }
   let graph = load_snapshot(snapshot_path)
   let events = load_events(events_path)
   for event in events {

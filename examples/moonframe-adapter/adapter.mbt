@@ -10,6 +10,125 @@ pub struct AdapterResult {
 }
 
 ///|
+fn random_suffix() -> String {
+  let mut suffix = @env.now().to_string()
+  match @env.rand(8) {
+    Some(bytes) => {
+      suffix = ""
+      for byte in bytes {
+        suffix += byte.to_hex()
+      }
+    }
+    None => ()
+  }
+  suffix
+}
+
+///|
+fn normalize_path_case(value : String) -> String {
+  if @path.sep != '\\' {
+    return value
+  }
+  let lowered = StringBuilder()
+  for char in value {
+    lowered.write_char(char.to_ascii_lowercase())
+  }
+  lowered.to_string()
+}
+
+///|
+async fn path_identity(path : String) -> String {
+  let real = @fs.realpath(path) catch {
+    _ => {
+      let raw = @path.Path(path)
+      let parent_real = @fs.realpath(raw.dirname().to_string()) catch {
+        _ => {
+          let resolved = raw.resolve() catch { _ => raw.normalize() }
+          return normalize_path_case(resolved.to_string())
+        }
+      }
+      return normalize_path_case(
+        @path.Path(parent_real)
+        .join(@path.Path(raw.basename().to_owned()))
+        .to_string(),
+      )
+    }
+  }
+  normalize_path_case(real)
+}
+
+///|
+async fn os_case_alias_probe(left : String, right : String) -> Bool {
+  let left_raw = @path.Path(left).resolve() catch { _ => return false }
+  let right_raw = @path.Path(right).resolve() catch { _ => return false }
+  let left_parent = @fs.realpath(left_raw.dirname().to_string()) catch {
+    _ => return false
+  }
+  let right_parent = @fs.realpath(right_raw.dirname().to_string()) catch {
+    _ => return false
+  }
+  if normalize_path_case(left_parent) != normalize_path_case(right_parent) {
+    return false
+  }
+  let probe = @path.Path(left_parent)
+    .join(@path.Path(".moonlineage-alias-\{random_suffix()}"))
+    .to_string()
+  let mut probe_ready = true
+  @fs.mkdir(probe, recursive=false, allow_existing=false) catch {
+    _ => probe_ready = false
+  }
+  if !probe_ready {
+    let placeholder = @fs.create(left, allow_existing=false) catch {
+      _ => return false
+    }
+    placeholder.close()
+    let aliases = @fs.exists(right) catch { _ => false }
+    @fs.remove(left, allow_missing=true) catch {
+      _ => ()
+    }
+    return aliases
+  }
+  let left_probe = @path.Path(probe)
+    .join(@path.Path(left_raw.basename().to_owned()))
+    .to_string()
+  let placeholder = @fs.create(left_probe, allow_existing=false) catch {
+    _ => {
+      @fs.remove(probe, recursive=true, allow_missing=true) catch {
+        _ => ()
+      }
+      return false
+    }
+  }
+  placeholder.close()
+  let right_probe = @path.Path(probe)
+    .join(@path.Path(right_raw.basename().to_owned()))
+    .to_string()
+  let aliases = @fs.exists(right_probe) catch { _ => false }
+  @fs.remove(probe, recursive=true, allow_missing=true) catch {
+    _ => ()
+  }
+  aliases
+}
+
+///|
+/// Compare two paths using real path identity and, when both targets do not yet
+/// exist, the host filesystem's actual case and normalization behavior.
+pub async fn paths_are_equivalent(left : String, right : String) -> Bool {
+  if left == right {
+    return true
+  }
+  if path_identity(left) == path_identity(right) {
+    return true
+  }
+  let left_exists = @fs.exists(left) catch { _ => true }
+  let right_exists = @fs.exists(right) catch { _ => true }
+  if left_exists || right_exists {
+    return false
+  }
+  os_case_alias_probe(left, right)
+}
+
+///|
 fn dataframe_schema(
   frame : @moonframe.DataFrame,
 ) -> Array[@moonlineage.SchemaField] {
@@ -73,20 +192,10 @@ pub fn validate_run_metadata(
 
 ///|
 fn parquet_temp_path(path : String) -> String {
-  let mut suffix = @env.now().to_string()
-  match @env.rand(8) {
-    Some(bytes) => {
-      suffix = ""
-      for byte in bytes {
-        suffix += byte.to_hex()
-      }
-    }
-    None => ()
-  }
   let raw = @path.Path(path)
   let parent = raw.dirname().to_string()
   @path.Path(parent)
-  .join(@path.Path(".moonlineage-parquet-\{suffix}.tmp"))
+  .join(@path.Path(".moonlineage-parquet-\{random_suffix()}.tmp"))
   .to_string()
 }
 
@@ -182,6 +291,9 @@ pub async fn run_dataframe_adapter(
   match validate_run_metadata(run_id, start_time, complete_time) {
     Ok(_) => ()
     Err(message) => return Err(message)
+  }
+  if paths_are_equivalent(input_path, output_path) {
+    return Err("input and Parquet output paths must be distinct")
   }
   Ok(
     run_inner(input_path, output_path, run_id, start_time, complete_time) catch {

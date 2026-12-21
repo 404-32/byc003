@@ -8,6 +8,8 @@ import {
 // Values
 pub const ADAPTER_SCHEMA : String = "moonlineage.moonframe-adapter.v1"
 
+pub async fn paths_are_equivalent(String, String) -> Bool
+
 pub async fn run_dataframe_adapter(String, String, String, String, String) -> Result[AdapterResult, String]
 
 pub fn validate_run_metadata(String, String, String) -> Result[Unit, String]

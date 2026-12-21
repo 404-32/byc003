@@ -15,11 +15,11 @@ cached package state.
 5. Confirms the installed package reports the requested version.
 6. Compares SHA-256 hashes for every packaged MoonBit file, generated interface,
    package manifest, and nested adapter source against the checkout.
-7. Runs strict checking and four public API tests in the consumer, covering
+7. Runs strict checking and five public API tests in the consumer, covering
    graph queries, static-event idempotency, static-job status, defensive
    source-event snapshots, parsed-JSON schema decoding, exact decimal integer
-   validation, and mixed-family decoder rejection. The same four public API
-   tests are also executed on the native target.
+   validation, mixed-family decoder rejection, and graph view immutability. The
+   same five public API tests are also executed on the native target.
 8. Executes the installed CLI from the exact downloaded package archive through
    `demo`, `validate`, `validate-json`, `impact`, `impact-json`, `upstream`,
    `upstream-json`, `status`, `status-json`, `roundtrip`, `snapshot`, `replay`,

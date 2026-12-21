@@ -2306,3 +2306,91 @@ test "dedup handles parsed numbers whose Double approximations overflow" {
   assert_eq(huge_graph.loaded_event_count(), 1)
   assert_eq(huge_graph.event_count(), 1)
 }
+
+///|
+test "public event and snapshot views cannot mutate graph state" {
+  let event = sample_event()
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(graph.ingest([event]))
+  let before = graph.snapshot_json_text()
+  event.inputs.clear()
+  event.outputs.clear()
+  event.run_facets.set("late", Json::string("mutation"))
+  assert_eq(graph.snapshot_json_text(), before)
+  let exposed = graph.source_events()
+  match exposed[0] {
+    Run(view) => {
+      view.inputs.clear()
+      view.outputs.clear()
+      view.run_facets.set("late", Json::string("view-mutation"))
+    }
+    _ => fail("expected a RunEvent source view")
+  }
+  assert_eq(graph.snapshot_json_text(), before)
+
+  let dataset_event = @moonlineage.decode_dataset_event(
+    @json.parse(
+      (
+        #|{"eventTime":"2026-12-18T11:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"check","name":"dataset","x-meta":{"owner":"before"}}}
+      ),
+    ),
+  ).unwrap()
+  let dataset_graph = @moonlineage.LineageGraph::new()
+  dataset_graph.apply_dataset_event(dataset_event)
+  let dataset_before = dataset_graph.snapshot_json_text()
+  dataset_event.dataset.extensions.set("late", Json::string("mutation"))
+  assert_eq(dataset_graph.snapshot_json_text(), dataset_before)
+  let dataset_views = dataset_graph.source_events()
+  match dataset_views[0] {
+    Dataset(view) =>
+      view.dataset.extensions.set("late", Json::string("view-mutation"))
+    _ => fail("expected a DatasetEvent source view")
+  }
+  assert_eq(dataset_graph.snapshot_json_text(), dataset_before)
+
+  let job_event = @moonlineage.decode_job_event(
+    @json.parse(
+      (
+        #|{"eventTime":"2026-12-18T12:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"job","x-job":{"owner":"before"}},"inputs":[{"namespace":"check","name":"input"}],"outputs":[{"namespace":"check","name":"output"}]}
+      ),
+    ),
+  ).unwrap()
+  let job_graph = @moonlineage.LineageGraph::new()
+  job_graph.apply_job_event(job_event)
+  let job_before = job_graph.snapshot_json_text()
+  job_event.inputs.clear()
+  job_event.outputs.clear()
+  job_event.job_extensions.set("late", Json::string("mutation"))
+  assert_eq(job_graph.snapshot_json_text(), job_before)
+  let job_views = job_graph.source_events()
+  match job_views[0] {
+    Job(view) => {
+      view.inputs.clear()
+      view.outputs.clear()
+      view.job_extensions.set("late", Json::string("view-mutation"))
+    }
+    _ => fail("expected a JobEvent source view")
+  }
+  assert_eq(job_graph.snapshot_json_text(), job_before)
+
+  let mutable_ref = @moonlineage.DatasetRef::new(
+    @moonlineage.DatasetId::new("check", "mutable-reference"),
+  )
+  let graph_with_ref = @moonlineage.LineageGraph::new()
+  ignore(
+    graph_with_ref.apply(
+      @moonlineage.LineageEvent::new(
+        "2026-12-18T13:00:00Z",
+        "https://example.com/producer",
+        @moonlineage.Complete,
+        "22222222-2222-4222-8222-222222222222",
+        @moonlineage.JobId::new("check", "copies-reference"),
+        [mutable_ref],
+        [],
+      ),
+    ),
+  )
+  let ref_before = graph_with_ref.snapshot_json_text()
+  mutable_ref.facets.set("late", Json::string("reference-mutation"))
+  assert_eq(graph_with_ref.snapshot_json_text(), ref_before)
+}

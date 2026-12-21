@@ -79,9 +79,10 @@ or data work.
 Destination parent directories must already exist as directories, and existing
 destinations must be regular files, before data work begins. Invalid run IDs or
 timestamps and a completion time that precedes the start time also fail before
-creating outputs. The public `validate_run_metadata` and
-async `run_dataframe_adapter` APIs enforce the same metadata contract for direct
-library callers. Parquet staging prevents a hardlink alias to the CSV input
+creating outputs. The public `validate_run_metadata`, `paths_are_equivalent`,
+and async `run_dataframe_adapter` APIs enforce the same metadata and path
+contracts for direct library callers; identical or OS-equivalent input/output
+paths fail before CSV data is read. Parquet staging prevents a hardlink alias to the CSV input
 from overwriting that input under the output name; atomic replacement detaches
 the output directory entry from the input inode. Parquet and lineage events
 remain two separate atomic outputs, so failure between their renames is not a
@@ -93,7 +94,7 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
 
-`scripts/verify_moonframe_adapter_module.py` runs the nested module's four
+`scripts/verify_moonframe_adapter_module.py` runs the nested module's five
 tests on both the default target and native in Windows/Linux CI, where a
 platform C compiler is available. The nullable-data test contains missing
 `order_id` and `amount` keys plus a missing non-key `customer_id`; it verifies
