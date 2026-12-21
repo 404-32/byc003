@@ -1,6 +1,6 @@
 name = "404-32/moonlineage"
 
-version = "0.20.1"
+version = "0.20.2"
 
 readme = "README.mbt.md"
 
@@ -17,5 +17,7 @@ keywords = [
 ]
 
 preferred_target = "wasm"
+
+supported_targets = [ "wasm", "wasm-gc", "js", "native" ]
 
 description = "OpenLineage-compatible data lineage graph and change-impact analysis for MoonBit."

@@ -33,6 +33,20 @@ def main() -> int:
     parser.add_argument("--moon", default="moon", help="path to the moon executable")
     args = parser.parse_args()
 
+    root_manifest = (ROOT / "moon.mod").read_text(encoding="utf-8")
+    expect(
+        'supported_targets = [ "wasm", "wasm-gc", "js", "native" ]'
+        in root_manifest,
+        "root module target metadata must declare all four tested targets",
+    )
+    cli_manifest = (ROOT / "cmd" / "main" / "moon.pkg").read_text(
+        encoding="utf-8"
+    )
+    expect(
+        'supported_targets = "wasm + native"' in cli_manifest,
+        "command package must declare its async filesystem target set",
+    )
+
     demo = run_cli(args.moon, ["demo"])
     expect(demo.returncode == 0, f"demo failed:\n{demo.stdout}\n{demo.stderr}")
     expect("Graph: 3 events, 3 jobs, 4 datasets" in demo.stdout, "wrong demo counts")
