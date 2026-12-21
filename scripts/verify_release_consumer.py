@@ -30,7 +30,11 @@ def release_files(source: Path) -> list[str]:
     return sorted(files)
 
 
-def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+def run(
+    command: list[str],
+    cwd: Path,
+    expected: int = 0,
+) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     if os.name == "nt":
         environment["GIT_CONFIG_COUNT"] = "1"
@@ -46,9 +50,10 @@ def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         errors="replace",
         env=environment,
     )
-    if result.returncode != 0:
+    if result.returncode != expected:
         raise AssertionError(
-            f"command failed ({result.returncode}): {' '.join(command)}\n"
+            f"command returned {result.returncode}, expected {expected}: "
+            f"{' '.join(command)}\n"
             f"{result.stdout}\n{result.stderr}"
         )
     return result
@@ -304,6 +309,7 @@ def main() -> int:
                 "missing-from-installed-release",
             ],
             installed_root,
+            expected=2,
         )
         if (
             missing_dataset.returncode != 2
