@@ -4,10 +4,15 @@ import {
   "ihb2032/MoonFrame/types",
   "404-32/moonlineage",
   "moonbitlang/core/async/fs",
+  "moonbitlang/core/compress/gzip",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/path",
 }
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/compress/gzip" ],
+)
 
 import {
   "404-32/moonlineage_moonframe_adapter" @adapter,

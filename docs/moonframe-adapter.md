@@ -67,7 +67,9 @@ shared advisory lock, read exactly the validated byte count, strictly decode
 UTF-8, check size/mtime/realpath before and after reading, and fail if the
 source changes during the read. The decoded text goes to MoonFrame's
 `parse_csv_str` in memory instead of reopening the path, so the locked handle
-and 64 MiB allocation bound cover the actual CSV read. Parquet and lineage event files are each written
+and 64 MiB allocation bound cover the actual CSV read. Gzip-magic content is
+decompressed with the same 64 MiB output cap before UTF-8 decoding, preserving
+compressed CSV support without permitting an unbounded expansion. Parquet and lineage event files are each written
 through a uniquely named short-prefix same-directory temporary file, so
 near-limit output basenames remain usable, and replaced atomically.
 At the Windows max-path boundary, including long parent directories with

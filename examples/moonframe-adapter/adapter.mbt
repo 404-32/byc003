@@ -172,6 +172,26 @@ fn dataframe_schema(
 }
 
 ///|
+fn decode_adapter_text(bytes : Bytes) -> Result[String, String] {
+  let decoded = if bytes.length() >= 2 &&
+    bytes[0] == b'\x1f' &&
+    bytes[1] == b'\x8b' {
+    @gzip.decompress(bytes, max_output_bytes=ADAPTER_MAX_INPUT_BYTES.to_int()) catch {
+      _ =>
+        return Err(
+          "cannot read input: invalid gzip stream or decompressed size exceeds the 67108864-byte limit",
+        )
+    }
+  } else {
+    bytes
+  }
+  let text = @utf8.decode(decoded) catch {
+    _ => return Err("cannot read input: MalformedText")
+  }
+  Ok(text)
+}
+
+///|
 fn adapter_event_time(value : StringView) -> @moonlineage.EventTimeKey {
   let key = @moonlineage.parse_event_time(value)
   let units = value.code_units()
@@ -428,8 +448,9 @@ async fn read_stable_input(
   let bytes = file.read_exactly(size.to_int()) catch {
     _ => return Err("cannot read input")
   }
-  let text = @utf8.decode(bytes) catch {
-    _ => return Err("cannot read input: MalformedText")
+  let text = match decode_adapter_text(bytes) {
+    Ok(value) => value
+    Err(message) => return Err(message)
   }
   let after_size = file.size() catch {
     error => return Err("cannot inspect input: \{error}")

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import shutil
@@ -610,6 +611,61 @@ def main() -> int:
             raise AssertionError(
                 "invalid UTF-8 CSV must fail on the locked-handle read without "
                 f"creating outputs: {invalid_utf8.stderr}"
+            )
+
+        gzip_csv = root / "orders.csv.gz"
+        gzip_csv.write_bytes(gzip.compress(FIXTURE.read_bytes()))
+        gzip_parquet = root / "gzip-orders.parquet"
+        gzip_events = root / "gzip-events.ndjson"
+        gzip_run = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(gzip_csv),
+                str(gzip_parquet),
+                str(gzip_events),
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter: 4 input rows, 4 output rows, 4 columns"
+            not in gzip_run.stdout
+            or gzip_parquet.read_bytes()[:4] != b"PAR1"
+            or not gzip_events.is_file()
+        ):
+            raise AssertionError(
+                "gzip-compressed CSV must retain normal adapter behavior: "
+                f"{gzip_run.stdout}\n{gzip_run.stderr}"
+            )
+
+        gzip_bomb = root / "oversized.csv.gz"
+        gzip_bomb.write_bytes(gzip.compress(b"a" * (67_108_864 + 1)))
+        gzip_bomb_parquet = root / "gzip-bomb.parquet"
+        gzip_bomb_events = root / "gzip-bomb.ndjson"
+        gzip_bomb_run = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(gzip_bomb),
+                str(gzip_bomb_parquet),
+                str(gzip_bomb_events),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "decompressed size exceeds the 67108864-byte limit"
+            not in gzip_bomb_run.stderr
+            or gzip_bomb_parquet.exists()
+            or gzip_bomb_events.exists()
+        ):
+            raise AssertionError(
+                "oversized gzip expansion must fail before creating outputs: "
+                f"{gzip_bomb_run.stderr}"
             )
 
         rollback_parquet = root / "rollback.parquet"

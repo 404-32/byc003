@@ -116,6 +116,8 @@ ADAPTER_SCENARIOS = [
     "adapter/nullable-key-cleaning-values",
     "adapter/missing-column-clean-failure",
     "adapter/invalid-utf8-input-rejected",
+    "adapter/gzip-csv-success",
+    "adapter/gzip-decompression-cap",
     "adapter/oversized-input-clean-failure",
     "adapter/native-module-tests",
     "adapter/native-cli-smoke",
