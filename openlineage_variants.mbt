@@ -296,10 +296,10 @@ pub fn encode_job_event(event : JobEvent) -> Json {
   object.set("producer", Json::string(event.producer))
   object.set("schemaURL", Json::string(event.schema_url))
   object.set("job", Json::object(job))
-  if event.has_inputs {
+  if event.has_inputs || !event.inputs.is_empty() {
     object.set("inputs", Json::array(inputs))
   }
-  if event.has_outputs {
+  if event.has_outputs || !event.outputs.is_empty() {
     object.set("outputs", Json::array(outputs))
   }
   Json::object(object)

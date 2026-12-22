@@ -42,7 +42,9 @@ MoonLineage currently supports the three OpenLineage core event families:
 - Numeric literal spellings in parsed event and snapshot text are retained, so
   lossless round trips do not expand scientific notation or decimal padding.
 - Missing optional arrays and present-but-empty facet containers are
-  distinguished and preserved.
+  distinguished and preserved. Adding datasets to a decoded sparse RunEvent
+  or JobEvent causes the corresponding array to be emitted and retained in
+  snapshots instead of being hidden by the earlier absence flag.
 - Repeated RUNNING and OTHER events are retained when their content differs.
 - Idempotency buckets use an order-independent structural JSON fingerprint and
   canonical exact-decimal number keys followed by exact recursive equality, so

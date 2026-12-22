@@ -2569,6 +2569,51 @@ test "reviving a deleted schema facet clears deletion state" {
 }
 
 ///|
+test "adding datasets to decoded sparse events persists in encoding" {
+  let run_source =
+    #|{"eventType":"START","eventTime":"2026-12-22T21:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"7bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"},"job":{"namespace":"check","name":"sparse-run"}}
+  let run_event = @moonlineage.decode_run_event_text(run_source).unwrap()
+  assert_eq(run_event.inputs.length(), 0)
+  assert_eq(run_event.outputs.length(), 0)
+  let dataset = @moonlineage.DatasetRef::new(
+    @moonlineage.DatasetId::new("check", "added"),
+  )
+  run_event.inputs.push(dataset)
+  let run_decoded = @moonlineage.decode_run_event_text(
+    @moonlineage.encode_run_event_text(run_event),
+  ).unwrap()
+  assert_eq(run_decoded.inputs.length(), 1)
+  assert_eq(run_decoded.inputs[0].id.name(), "added")
+  let graph = @moonlineage.LineageGraph::new()
+  assert_true(graph.apply(run_event))
+  let replayed = @moonlineage.replay_snapshot_json_text(
+    graph.snapshot_json_text(),
+  ).unwrap()
+  match replayed.source_events()[0] {
+    @moonlineage.Run(value) => assert_eq(value.inputs.length(), 1)
+    _ => fail("snapshot must preserve the sparse RunEvent addition")
+  }
+
+  let job_source =
+    #|{"eventTime":"2026-12-22T21:03:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"sparse-job"}}
+  let job_event = @moonlineage.decode_openlineage_event_text(job_source).unwrap()
+  match job_event {
+    @moonlineage.Job(value) => value.outputs.push(dataset)
+    _ => fail("expected a JobEvent")
+  }
+  let job_decoded = @moonlineage.decode_openlineage_event_text(
+    @moonlineage.encode_openlineage_event_text(job_event),
+  ).unwrap()
+  match job_decoded {
+    @moonlineage.Job(value) => {
+      assert_eq(value.outputs.length(), 1)
+      assert_eq(value.outputs[0].id.name(), "added")
+    }
+    _ => fail("encoded JobEvent lost its added output")
+  }
+}
+
+///|
 test "contains_dataset distinguishes referenced and unknown datasets" {
   let graph = @moonlineage.LineageGraph::new()
   let raw = @moonlineage.DatasetId::new("s3", "raw/orders")
