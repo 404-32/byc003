@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +55,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="moonlineage-moonframe-") as temp:
         root = Path(temp)
+        transaction_temp = Path(tempfile.gettempdir())
         parquet = root / "orders.parquet"
         events = root / "events.ndjson"
         run(
@@ -668,6 +670,138 @@ def main() -> int:
                 f"{gzip_bomb_run.stderr}"
             )
 
+        concurrent_golden_parquet = root / "concurrent-golden.parquet"
+        concurrent_golden_events = root / "concurrent-golden.ndjson"
+        run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(concurrent_golden_parquet),
+                str(concurrent_golden_events),
+            ],
+            ADAPTER,
+        )
+        big_csv = root / "concurrent-big.csv"
+        big_csv.write_text(
+            "order_id,customer_id,amount,status\n"
+            + "".join(
+                f"B{index},c{index % 97},{index % 1000},paid\n"
+                for index in range(120_000)
+            ),
+            encoding="utf-8",
+        )
+        concurrent_parquet = root / "concurrent.parquet"
+        concurrent_events = root / "concurrent.ndjson"
+        first_run_id = "cccccccc-cccc-4ccc-8ccc-ccccccccccc1"
+        second_run_id = "cccccccc-cccc-4ccc-8ccc-ccccccccccc2"
+        first_process = subprocess.Popen(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(big_csv),
+                str(concurrent_parquet),
+                str(concurrent_events),
+                first_run_id,
+                "2026-12-22T22:00:00Z",
+                "2026-12-22T22:01:00Z",
+            ],
+            cwd=ADAPTER,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        first_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{first_run_id}.txn.json"
+        )
+        deadline = time.monotonic() + 20
+        while not first_manifest.exists() and time.monotonic() < deadline:
+            if first_process.poll() is not None:
+                break
+            time.sleep(0.005)
+        if not first_manifest.exists():
+            first_process.kill()
+            first_stdout, first_stderr = first_process.communicate()
+            raise AssertionError(
+                "first concurrent adapter did not enter its transaction: "
+                f"{first_stdout}\n{first_stderr}"
+            )
+        second_process = subprocess.Popen(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(concurrent_parquet),
+                str(concurrent_events),
+                second_run_id,
+                "2026-12-22T22:02:00Z",
+                "2026-12-22T22:03:00Z",
+            ],
+            cwd=ADAPTER,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        first_finished_first = False
+        try:
+            second_deadline = time.monotonic() + 30
+            while time.monotonic() < second_deadline:
+                first_status = first_process.poll()
+                second_status = second_process.poll()
+                if first_status is not None:
+                    first_finished_first = True
+                    break
+                if second_status is not None:
+                    break
+                time.sleep(0.005)
+            first_stdout, first_stderr = first_process.communicate(timeout=30)
+            second_stdout, second_stderr = second_process.communicate(
+                timeout=30
+            )
+        finally:
+            for process in (first_process, second_process):
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
+        if (
+            first_process.returncode != 0
+            or second_process.returncode != 0
+            or not first_finished_first
+        ):
+            raise AssertionError(
+                "same-output adapter runs must serialize: "
+                f"first={first_process.returncode} "
+                f"second={second_process.returncode} "
+                f"ordered={first_finished_first}\n"
+                f"{first_stdout}\n{first_stderr}\n"
+                f"{second_stdout}\n{second_stderr}"
+            )
+        final_events = [
+            json.loads(line)
+            for line in concurrent_events.read_text(
+                encoding="utf-8"
+            ).splitlines()
+            if line.strip()
+        ]
+        if (
+            final_events[0]["run"]["runId"] != second_run_id
+            or concurrent_parquet.read_bytes()
+            != concurrent_golden_parquet.read_bytes()
+        ):
+            raise AssertionError(
+                "serialized concurrent runs published mixed Parquet/event "
+                "outputs"
+            )
+
         rollback_parquet = root / "rollback.parquet"
         rollback_events = root / "rollback.ndjson"
         rollback_parquet.write_bytes(b"previous-parquet")
@@ -791,7 +925,6 @@ def main() -> int:
         if (hostile_parent / "out.parquet").exists():
             raise AssertionError("hostile output path must not create a file")
 
-        transaction_temp = Path(tempfile.gettempdir())
         recovery_existing = root / "recover-existing"
         recovery_existing.mkdir()
         old_parquet = recovery_existing / "orders.parquet"

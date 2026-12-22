@@ -257,6 +257,14 @@ async fn main {
     )
     @env.exit(2)
   }
+  let output_locks = match acquire_adapter_output_locks(args[2], args[3]) {
+    Ok(value) => value
+    Err(message) => {
+      eprintln("adapter failed: \{diagnostic_label(message)}")
+      @env.exit(2)
+    }
+  }
+  defer close_adapter_output_locks(output_locks)
   let transaction = match
     prepare_adapter_transaction(run_id, args[2], args[3]) {
     Ok(value) => value

@@ -118,6 +118,7 @@ ADAPTER_SCENARIOS = [
     "adapter/invalid-utf8-input-rejected",
     "adapter/gzip-csv-success",
     "adapter/gzip-decompression-cap",
+    "adapter/concurrent-same-output-serialized",
     "adapter/oversized-input-clean-failure",
     "adapter/native-module-tests",
     "adapter/native-cli-smoke",

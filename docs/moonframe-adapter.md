@@ -118,6 +118,15 @@ is unavailable. Direct `run_dataframe_adapter` callers still receive events for
 their own publication and remain responsible for coordinating that second
 write.
 
+Adapter CLI processes that target the same output path coordinate through
+ordered, sharded exclusive advisory lock files in the system temporary
+directory. Locks are held across transaction preparation, publication, and
+commit or rollback; recovery takes the same locks before changing files.
+Concurrent runs with different run IDs therefore complete in one serialized
+order, and the final Parquet/event pair always belongs to the same run. The
+zero-byte lock files are intentionally retained for safe reuse across
+processes; there are at most 256 shard files in one temporary directory.
+
 It also runs the adapter against a CSV missing `customer_id` and requires:
 
 - exit code `2`;
@@ -145,7 +154,9 @@ backup path escapes the output directory. It also checks manifest/output
 collisions (including case-equivalent paths on case-insensitive filesystems),
 cross-role backup collisions, a backup alias to the manifest itself, oversized
 or changing manifest bounds, and empty temporary-directory environment
-fallback/failure behavior.
+fallback/failure behavior. A big-input/small-input concurrency test proves the
+second same-output writer cannot complete before the first releases its output
+locks and that the final serialized pair is internally consistent.
 
 The standalone adapter module declares `wasm` and `native` support because its
 atomic filesystem publication uses MoonBit's async filesystem backend. The

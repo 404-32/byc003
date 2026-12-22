@@ -126,7 +126,10 @@ automatic rollback, and explicit recovery. Manifest reads are regular-file
 checked, shared-locked, and bounded to 1 MiB; manifest, output, and backup paths
 must be pairwise distinct under OS alias rules before any file is changed. The
 adapter library reads CSV bytes from its locked handle and parses the decoded
-text in memory, so it does not reopen the input path. Core
+text in memory, so it does not reopen the input path. Adapter CLI writers that
+share an output path acquire ordered, sharded exclusive advisory locks in the
+system temporary directory and hold them through publication or recovery, so
+overlapping different-run publications cannot mix Parquet and event pairs. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

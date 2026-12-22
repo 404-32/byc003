@@ -142,6 +142,103 @@ fn transaction_path_key(path : String) -> String {
 }
 
 ///|
+fn transaction_lock_casefold(value : String) -> String {
+  let result = StringBuilder()
+  for char in value {
+    result.write_char(char.to_ascii_lowercase())
+  }
+  result.to_string()
+}
+
+///|
+async fn transaction_lock_identity(path : String) -> String {
+  let raw = @path.Path(path)
+  let parent = raw.dirname().to_string()
+  let parent_real = @fs.realpath(parent) catch {
+    _ => {
+      let resolved_parent = @path.Path(parent).resolve() catch {
+        _ => @path.Path(parent).normalize()
+      }
+      resolved_parent.to_string()
+    }
+  }
+  let identity = @path.Path(parent_real)
+    .join(@path.Path(raw.basename().to_owned()))
+    .to_string()
+  transaction_lock_casefold(identity)
+}
+
+///|
+fn transaction_lock_shard(value : String) -> String {
+  let mut hash = 14695981039346656037UL
+  for unit in value.code_units() {
+    hash = (hash ^ unit.to_uint64()) * 1099511628211UL
+  }
+  (hash % 256UL).to_string(radix=16)
+}
+
+///|
+fn close_adapter_output_locks(files : Array[@fs.File]) -> Unit {
+  for file in files {
+    file.unlock()
+    file.close()
+  }
+}
+
+///|
+async fn acquire_adapter_output_locks(
+  parquet_output : String,
+  events_output : String,
+) -> Result[Array[@fs.File], String] {
+  let parquet_identity = transaction_lock_identity(parquet_output)
+  let events_identity = transaction_lock_identity(events_output)
+  let parquet_shard = transaction_lock_shard(parquet_identity)
+  let events_shard = transaction_lock_shard(events_identity)
+  let ordered = if parquet_shard <= events_shard {
+    [(parquet_shard, parquet_identity), (events_shard, events_identity)]
+  } else {
+    [(events_shard, events_identity), (parquet_shard, parquet_identity)]
+  }
+  let directory = match transaction_temp_dir() {
+    None => return Err("cannot determine the system temporary directory")
+    Some(value) => value
+  }
+  let locks : Array[@fs.File] = []
+  let mut previous = ""
+  for entry in ordered {
+    if entry.0 != previous {
+      previous = entry.0
+      let lock_path = @path.Path(directory)
+        .join(@path.Path("moonlineage-adapter-output-\{entry.0}.lock"))
+        .to_string()
+      if transaction_lock_identity(lock_path) == entry.1 {
+        close_adapter_output_locks(locks)
+        return Err("output path collides with the adapter coordination lock")
+      }
+      let file = @fs.open(
+        lock_path,
+        mode=@fs.Mode::ReadWrite,
+        create_mode=@fs.CreateMode::OpenOrCreate,
+      ) catch {
+        _ => {
+          close_adapter_output_locks(locks)
+          return Err("cannot open the adapter output coordination lock")
+        }
+      }
+      file.lock(@fs.Lock::Exclusive) catch {
+        _ => {
+          file.close()
+          close_adapter_output_locks(locks)
+          return Err("cannot lock the adapter output paths")
+        }
+      }
+      locks.push(file)
+    }
+  }
+  Ok(locks)
+}
+
+///|
 fn transaction_paths_pairwise_distinct(paths : Array[String]) -> Bool {
   let seen : Map[String, Bool] = Map([])
   for path in paths {
@@ -598,6 +695,15 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
     Ok(_) => ()
     Err(message) => return Err(message)
   }
+  let output_locks = match
+    acquire_adapter_output_locks(
+      with_manifest.parquet.output,
+      with_manifest.events.output,
+    ) {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  defer close_adapter_output_locks(output_locks)
   match rollback_adapter_transaction(with_manifest) {
     Ok(_) => Ok(manifest_path)
     Err(message) => Err(message)
