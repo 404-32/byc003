@@ -174,9 +174,20 @@ async fn validate_destination_path(
 ///|
 async fn main {
   let args = @env.args()
+  if args.length() == 3 && args[1] == "recover" {
+    match recover_adapter_transaction(args[2]) {
+      Ok(path) =>
+        println("adapter transaction recovered: \{diagnostic_label(path)}")
+      Err(message) => {
+        eprintln("adapter recovery failed: \{diagnostic_label(message)}")
+        @env.exit(2)
+      }
+    }
+    return
+  }
   if args.length() != 4 && args.length() != 7 {
     eprintln(
-      "usage: moon run cmd/main -- <input.csv> <output.parquet> <events.ndjson> [run-id start-time complete-time]",
+      "usage: moon run cmd/main -- <input.csv> <output.parquet> <events.ndjson> [run-id start-time complete-time]\n       moon run cmd/main -- recover <run-id>",
     )
     @env.exit(2)
   }
@@ -246,7 +257,16 @@ async fn main {
     )
     @env.exit(2)
   }
-  let result = match
+  let transaction = match
+    prepare_adapter_transaction(run_id, args[2], args[3]) {
+    Ok(value) => value
+    Err(message) => {
+      eprintln("adapter failed: \{diagnostic_label(message)}")
+      @env.exit(2)
+    }
+  }
+  let mut adapter_error = ""
+  let result : @adapter.AdapterResult? = match
     @adapter.run_dataframe_adapter(
       args[1],
       args[2],
@@ -254,21 +274,64 @@ async fn main {
       start_time,
       complete_time,
     ) {
-    Ok(value) => value
+    Ok(value) => Some(value)
     Err(message) => {
-      eprintln("adapter failed: \{diagnostic_label(message)}")
-      @env.exit(2)
+      adapter_error = message
+      None
     }
   }
+  if result is None {
+    match rollback_adapter_transaction(transaction) {
+      Ok(_) =>
+        eprintln(
+          "adapter failed: \{diagnostic_label(adapter_error)}; previous outputs restored",
+        )
+      Err(rollback_error) =>
+        eprintln(
+          "adapter failed: \{diagnostic_label(adapter_error)}; rollback failed: \{diagnostic_label(rollback_error)}; run recover \{run_id}",
+        )
+    }
+    @env.exit(2)
+  }
+  let result = result.unwrap()
   let mut lines = ""
   for event in result.events {
     lines = lines + @moonlineage.encode_run_event_text(event) + "\n"
   }
+  let mut event_write_failed = false
+  let mut event_write_error = ""
   write_text_atomic(args[3], lines) catch {
     error => {
-      eprintln(
-        "adapter failed: cannot write event output: \{diagnostic_label(error.to_string())}",
-      )
+      event_write_failed = true
+      event_write_error = error.to_string()
+    }
+  }
+  if event_write_failed {
+    match rollback_adapter_transaction(transaction) {
+      Ok(_) =>
+        eprintln(
+          "adapter failed: cannot write event output: \{diagnostic_label(event_write_error)}; previous outputs restored",
+        )
+      Err(rollback_error) =>
+        eprintln(
+          "adapter failed: cannot write event output: \{diagnostic_label(event_write_error)}; rollback failed: \{diagnostic_label(rollback_error)}; run recover \{run_id}",
+        )
+    }
+    @env.exit(2)
+  }
+  match commit_adapter_transaction(transaction) {
+    Ok(_) => ()
+    Err(message) => {
+      match rollback_adapter_transaction(transaction) {
+        Ok(_) =>
+          eprintln(
+            "adapter failed: cannot finalize transaction: \{diagnostic_label(message)}; previous outputs restored",
+          )
+        Err(rollback_error) =>
+          eprintln(
+            "adapter failed: cannot finalize transaction: \{diagnostic_label(message)}; rollback failed: \{diagnostic_label(rollback_error)}; run recover \{run_id}",
+          )
+      }
       @env.exit(2)
     }
   }

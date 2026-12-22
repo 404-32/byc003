@@ -85,7 +85,9 @@ emits a partial lineage map. SQL text above 1 MiB is rejected before
 tokenization so malformed input cannot amplify into an unbounded token stream.
 Alias, output, source-table, and union-source validation uses hash indexes so
 near-limit valid queries remain linear instead of rescanning prior projections
-or joined sources.
+or joined sources. Keywords and identifier comparisons are ASCII
+case-insensitive, while source-table, output, and input-column spellings
+preserve the first written form in reports.
 
 ### CLI layer
 
@@ -100,7 +102,10 @@ It has no dashboard or database dependency, making it useful in CI and local
 development. Event/schema input files are bounded to 64 MiB, snapshot text to
 67,174,400 bytes, event lines to 1 MiB of UTF-8 data, both NDJSON input and
 snapshot replay to 10,000 events, and text JSON nesting to 256 levels for
-events/schemas (258 for the snapshot envelope) before parsing. Snapshots are
+events/schemas (258 for the snapshot envelope) before parsing; programmatic
+`Json` decoder inputs are checked with the same limits using an explicit stack.
+Input files are opened once, shared-locked, decoded through the opened handle,
+and rechecked for size/mtime changes. Snapshots are
 serialized as compact JSON with preserved number literals. Human-readable
 dataset and job labels, error diagnostics, and JSON string values
 escape ASCII/C1 controls, Unicode line separators, and all standard
@@ -113,7 +118,9 @@ Staging paths use short fixed-prefix names in the destination directory instead
 of appending long suffixes to near-limit output basenames. When a Windows
 destination parent is near `MAX_PATH`, root CLI and adapter staging switch to
 exclusive 1-4 character base36 candidates with bounded retries and never reuse
-the output basename. Core
+the output basename. Adapter CLI publication across Parquet and events is
+coordinated by a validated system-temporary transaction manifest with backups,
+automatic rollback, and explicit recovery. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

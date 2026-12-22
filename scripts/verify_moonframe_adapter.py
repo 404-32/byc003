@@ -583,6 +583,68 @@ def main() -> int:
         if bad_events.exists():
             raise AssertionError("failed adapter run must not emit lineage events")
 
+        rollback_parquet = root / "rollback.parquet"
+        rollback_events = root / "rollback.ndjson"
+        rollback_parquet.write_bytes(b"previous-parquet")
+        rollback_events.write_bytes(b"previous-events")
+        rollback = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(bad_csv),
+                str(rollback_parquet),
+                str(rollback_events),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "previous outputs restored" not in rollback.stderr
+            or rollback_parquet.read_bytes() != b"previous-parquet"
+            or rollback_events.read_bytes() != b"previous-events"
+        ):
+            raise AssertionError(
+                "handled adapter failure did not restore previous outputs: "
+                f"{rollback.stderr}"
+            )
+
+        replace_parquet = root / "replace.parquet"
+        replace_events = root / "replace.ndjson"
+        replace_parquet.write_bytes(b"old-parquet")
+        replace_events.write_bytes(b"old-events")
+        replace_run_id = "aaaaaaaa-0000-4000-8000-000000000004"
+        replace = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(replace_parquet),
+                str(replace_events),
+                replace_run_id,
+                "2026-12-22T22:00:00Z",
+                "2026-12-22T22:01:00Z",
+            ],
+            ADAPTER,
+        )
+        replace_manifest = (
+            Path(tempfile.gettempdir())
+            / f"moonlineage-adapter-{replace_run_id}.txn.json"
+        )
+        if (
+            "adapter: 4 input rows" not in replace.stdout
+            or replace_parquet.read_bytes()[:4] != b"PAR1"
+            or not replace_events.is_file()
+            or replace_manifest.exists()
+            or list(root.glob(".moonlineage-tmp-*"))
+        ):
+            raise AssertionError(
+                "successful transaction did not replace existing outputs cleanly"
+            )
+
         oversized_csv = root / "oversized.csv"
         with oversized_csv.open("wb") as stream:
             stream.seek(67_108_865)
@@ -643,6 +705,165 @@ def main() -> int:
             )
         if (hostile_parent / "out.parquet").exists():
             raise AssertionError("hostile output path must not create a file")
+
+        transaction_temp = Path(tempfile.gettempdir())
+        recovery_existing = root / "recover-existing"
+        recovery_existing.mkdir()
+        old_parquet = recovery_existing / "orders.parquet"
+        old_parquet_backup = recovery_existing / ".old-orders.parquet"
+        old_events = recovery_existing / "events.ndjson"
+        old_events_backup = recovery_existing / ".old-events.ndjson"
+        old_parquet.write_bytes(b"new-parquet")
+        old_parquet_backup.write_bytes(b"old-parquet")
+        old_events.write_bytes(b"new-events")
+        old_events_backup.write_bytes(b"old-events")
+        existing_run_id = "aaaaaaaa-0000-4000-8000-000000000001"
+        existing_manifest = (
+            transaction_temp / f"moonlineage-adapter-{existing_run_id}.txn.json"
+        )
+        existing_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": existing_run_id,
+                    "parquet": {
+                        "output": str(old_parquet.resolve()),
+                        "backup": str(old_parquet_backup.resolve()),
+                        "existed": True,
+                    },
+                    "events": {
+                        "output": str(old_events.resolve()),
+                        "backup": str(old_events_backup.resolve()),
+                        "existed": True,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        existing_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                existing_run_id,
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter transaction recovered" not in existing_recovery.stdout
+            or old_parquet.read_bytes() != b"old-parquet"
+            or old_events.read_bytes() != b"old-events"
+            or old_parquet_backup.exists()
+            or old_events_backup.exists()
+            or existing_manifest.exists()
+        ):
+            raise AssertionError("existing-output transaction recovery failed")
+
+        recovery_partial = root / "recover-partial"
+        recovery_partial.mkdir()
+        partial_parquet = recovery_partial / "orders.parquet"
+        partial_events = recovery_partial / "events.ndjson"
+        partial_parquet.write_bytes(b"partial-parquet")
+        partial_events.write_bytes(b"partial-events")
+        partial_run_id = "aaaaaaaa-0000-4000-8000-000000000002"
+        partial_manifest = (
+            transaction_temp / f"moonlineage-adapter-{partial_run_id}.txn.json"
+        )
+        partial_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": partial_run_id,
+                    "parquet": {
+                        "output": str(partial_parquet.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                    "events": {
+                        "output": str(partial_events.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        partial_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                partial_run_id,
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter transaction recovered" not in partial_recovery.stdout
+            or partial_parquet.exists()
+            or partial_events.exists()
+            or partial_manifest.exists()
+        ):
+            raise AssertionError("partial-output transaction recovery failed")
+
+        invalid_recovery_dir = root / "recover-invalid"
+        invalid_recovery_dir.mkdir()
+        invalid_target = invalid_recovery_dir / "orders.parquet"
+        invalid_target.write_bytes(b"new-parquet")
+        invalid_backup = root / "outside-backup.parquet"
+        invalid_backup.write_bytes(b"outside-backup")
+        invalid_run_id = "aaaaaaaa-0000-4000-8000-000000000003"
+        invalid_manifest = (
+            transaction_temp / f"moonlineage-adapter-{invalid_run_id}.txn.json"
+        )
+        invalid_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": invalid_run_id,
+                    "parquet": {
+                        "output": str(invalid_target.resolve()),
+                        "backup": str(invalid_backup.resolve()),
+                        "existed": True,
+                    },
+                    "events": {
+                        "output": str(
+                            (invalid_recovery_dir / "events.ndjson").resolve()
+                        ),
+                        "backup": "",
+                        "existed": False,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        invalid_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                invalid_run_id,
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "invalid backup path" not in invalid_recovery.stderr
+            or invalid_target.read_bytes() != b"new-parquet"
+            or invalid_backup.read_bytes() != b"outside-backup"
+        ):
+            raise AssertionError(
+                "invalid recovery manifest must not modify or delete files"
+            )
+        invalid_manifest.unlink()
 
         if (
             list(root.glob(".moonlineage-parquet-*"))

@@ -493,6 +493,96 @@ def main() -> int:
             "invalid UTF-8 in an otherwise valid event must fail explicitly: "
             f"{invalid_utf8_result.stderr}",
         )
+        consumer_compatible = run_cli(
+            args.moon,
+            [
+                "validate",
+                "--consumer-compatible",
+                str(ROOT / "examples" / "orders.ndjson"),
+            ],
+        )
+        expect(
+            consumer_compatible.returncode == 0
+            and "valid: 4 events, 4 run events, 3 jobs, 4 datasets"
+            in consumer_compatible.stdout,
+            "consumer-compatible validation rejected ordinary events: "
+            f"{consumer_compatible.stderr}",
+        )
+        consumer_compatible_json = run_cli(
+            args.moon,
+            [
+                "validate-json",
+                "--consumer-compatible",
+                str(ROOT / "examples" / "orders.ndjson"),
+            ],
+        )
+        expect(
+            consumer_compatible_json.returncode == 0
+            and json.loads(consumer_compatible_json.stdout)["valid"] is True,
+            "consumer-compatible validate-json rejected ordinary events: "
+            f"{consumer_compatible_json.stderr}",
+        )
+        for name, event_time, diagnostic in (
+            (
+                "leap-second",
+                "2026-12-31T23:59:60Z",
+                "leap second :60",
+            ),
+            (
+                "year-zero",
+                "0000-02-29T10:00:00Z",
+                "year 0000",
+            ),
+        ):
+            compatibility_event = temp_root / f"{name}.ndjson"
+            compatibility_event.write_text(
+                json.dumps(
+                    {
+                        "eventType": "COMPLETE",
+                        "eventTime": event_time,
+                        "producer": "https://example.com/producer",
+                        "schemaURL": (
+                            "https://openlineage.io/spec/2-0-2/"
+                            "OpenLineage.json#/$defs/RunEvent"
+                        ),
+                        "run": {
+                            "runId": "12121212-1212-4212-8212-121212121212"
+                        },
+                        "job": {
+                            "namespace": "compat",
+                            "name": name,
+                        },
+                    },
+                    separators=(",", ":"),
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            standards_result = run_cli(
+                args.moon,
+                ["validate", str(compatibility_event)],
+            )
+            expect(
+                standards_result.returncode == 0,
+                f"standard RFC 3339 {name} validation failed: "
+                f"{standards_result.stderr}",
+            )
+            python_result = run_cli(
+                args.moon,
+                [
+                    "validate",
+                    "--consumer-compatible",
+                    str(compatibility_event),
+                ],
+            )
+            expect(
+                python_result.returncode == 2
+                and python_result.stdout == ""
+                and "openlineage-python 1.55.0" in python_result.stderr
+                and diagnostic in python_result.stderr,
+                f"consumer-compatible validation must reject {name}: "
+                f"{python_result.stderr}",
+            )
 
         empty_input = temp_root / "empty.ndjson"
         empty_input.write_text("\n  \n\n", encoding="utf-8")

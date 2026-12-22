@@ -77,6 +77,8 @@ pub fn schema_compatibility_report(Array[SchemaField], Array[SchemaField]) -> Sc
 
 pub fn validate_json_nesting(StringView) -> Result[Unit, String]
 
+pub fn validate_openlineage_python_time(StringView) -> Result[Unit, String]
+
 pub fn validate_snapshot_json_nesting(StringView) -> Result[Unit, String]
 
 // Errors

@@ -184,3 +184,33 @@ pub fn parse_event_time(value : StringView) -> EventTimeKey {
     offset_seconds.to_int64()
   Instant(seconds, nanos + leap_nanos)
 }
+
+///|
+/// Validates the extra restrictions imposed by `openlineage-python 1.55.0`
+/// (Python `datetime`): year `0000` and RFC 3339 leap seconds are not
+/// representable, even though MoonLineage accepts them as RFC 3339 inputs.
+pub fn validate_openlineage_python_time(
+  value : StringView,
+) -> Result[Unit, String] {
+  if parse_event_time(value) is Invalid {
+    return Err("expected RFC 3339 date-time")
+  }
+  let units = value.code_units()
+  if units.length() >= 4 &&
+    units[0].to_int() == 48 &&
+    units[1].to_int() == 48 &&
+    units[2].to_int() == 48 &&
+    units[3].to_int() == 48 {
+    return Err(
+      "eventTime year 0000 is not accepted by openlineage-python 1.55.0",
+    )
+  }
+  if units.length() >= 19 &&
+    units[17].to_int() == 54 &&
+    units[18].to_int() == 48 {
+    return Err(
+      "eventTime leap second :60 is not accepted by openlineage-python 1.55.0",
+    )
+  }
+  Ok(())
+}

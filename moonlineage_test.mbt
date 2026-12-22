@@ -2619,3 +2619,161 @@ test "leap-second timestamps sort before the following minute" {
   assert_eq(status.latest_event_type, Some(@moonlineage.Complete))
   assert_eq(status.latest_event_time, Some("2027-01-01T00:00:00Z"))
 }
+
+///|
+test "column lineage preserves mixed-case identifiers with case-insensitive resolution" {
+  let report = parse_column_report(
+    (
+      #|SELECT O.OrderID AS OrderID, o.Amount AS amount FROM RawOrders AS O INNER JOIN Customers AS C ON o.CustomerID = c.CustomerID
+    ),
+  )
+  assert_eq(report.source_tables, ["RawOrders", "Customers"])
+  assert_eq(report.outputs.length(), 2)
+  assert_eq(report.outputs[0].output, "OrderID")
+  assert_eq(report.outputs[0].inputs[0].table, "RawOrders")
+  assert_eq(report.outputs[0].inputs[0].column, "OrderID")
+  assert_eq(report.outputs[1].output, "amount")
+  assert_eq(report.outputs[1].inputs[0].table, "RawOrders")
+  assert_eq(report.outputs[1].inputs[0].column, "Amount")
+
+  let union_report = parse_column_report(
+    (
+      #|SELECT a.OrderID AS OrderID FROM Orders AS a UNION ALL SELECT b.orderid AS orderid FROM Archive AS b
+    ),
+  )
+  assert_eq(union_report.source_tables, ["Orders", "Archive"])
+  assert_eq(union_report.outputs.length(), 1)
+  assert_eq(union_report.outputs[0].output, "OrderID")
+  assert_eq(union_report.outputs[0].inputs.length(), 2)
+  assert_eq(union_report.outputs[0].inputs[1].table, "Archive")
+  assert_eq(union_report.outputs[0].inputs[1].column, "orderid")
+
+  let duplicate_output =
+    #|SELECT a.id AS OrderID, a.id AS orderid FROM Orders AS a
+  match @moonlineage.parse_column_lineage_sql(duplicate_output) {
+    Ok(_) => fail("case-equivalent duplicate outputs must fail")
+    Err(message) => assert_true(message.contains("duplicate output column"))
+  }
+  let duplicate_alias =
+    #|SELECT a.id FROM Orders AS A INNER JOIN Customers AS a ON A.id = a.id
+  match @moonlineage.parse_column_lineage_sql(duplicate_alias) {
+    Ok(_) => fail("case-equivalent aliases must fail")
+    Err(message) => assert_true(message.contains("duplicate source alias"))
+  }
+}
+
+///|
+fn nested_json_arrays(depth : Int32) -> Json {
+  let mut value = Json::null()
+  let mut index = 0
+  while index < depth {
+    value = Json::array([value])
+    index += 1
+  }
+  value
+}
+
+///|
+fn json_with_extra(source : String, key : String, value : Json) -> Json {
+  let parsed = @json.parse(source) catch { _ => Json::null() }
+  match parsed {
+    Object(object) => {
+      object.set(key, value)
+      Json::object(object)
+    }
+    _ => Json::null()
+  }
+}
+
+///|
+test "programmatic JSON decoders enforce iterative nesting bounds" {
+  let run_source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-22T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"12121212-1212-4212-8212-121212121212"},"job":{"namespace":"nest","name":"run"}}
+  let run_at_limit = json_with_extra(
+    run_source,
+    "x-deep",
+    nested_json_arrays(255),
+  )
+  assert_true(@moonlineage.decode_run_event(run_at_limit) is Ok(_))
+  assert_true(@moonlineage.decode_openlineage_event(run_at_limit) is Ok(_))
+  let run_over = json_with_extra(run_source, "x-deep", nested_json_arrays(256))
+  match @moonlineage.decode_run_event(run_over) {
+    Ok(_) => fail("expected 257-level run event JSON to fail")
+    Err(message) => assert_true(message.contains("256-level limit"))
+  }
+  match @moonlineage.decode_openlineage_event(run_over) {
+    Ok(_) => fail("expected 257-level dispatched event JSON to fail")
+    Err(message) => assert_true(message.contains("256-level limit"))
+  }
+
+  let dataset_source =
+    #|{"eventTime":"2026-12-22T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"nest","name":"dataset"}}
+  let dataset_over = json_with_extra(
+    dataset_source,
+    "x-deep",
+    nested_json_arrays(256),
+  )
+  match @moonlineage.decode_dataset_event(dataset_over) {
+    Ok(_) => fail("expected deeply nested DatasetEvent JSON to fail")
+    Err(message) => assert_true(message.contains("256-level limit"))
+  }
+
+  let job_source =
+    #|{"eventTime":"2026-12-22T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"nest","name":"job"}}
+  let job_over = json_with_extra(job_source, "x-deep", nested_json_arrays(256))
+  match @moonlineage.decode_job_event(job_over) {
+    Ok(_) => fail("expected deeply nested JobEvent JSON to fail")
+    Err(message) => assert_true(message.contains("256-level limit"))
+  }
+
+  match @moonlineage.decode_schema_json(nested_json_arrays(257)) {
+    Ok(_) => fail("expected deeply nested schema JSON to fail")
+    Err(message) => assert_true(message.contains("256-level limit"))
+  }
+
+  let snapshot_at_limit = Json::object({
+    "schema": Json::string(@moonlineage.SNAPSHOT_SCHEMA),
+    "openlineageSpecVersion": Json::string(
+      @moonlineage.OPENLINEAGE_SPEC_VERSION,
+    ),
+    "events": Json::array([
+      json_with_extra(run_source, "x-deep", nested_json_arrays(255)),
+    ]),
+  })
+  assert_true(@moonlineage.replay_snapshot_json(snapshot_at_limit) is Ok(_))
+  let snapshot_over = Json::object({
+    "schema": Json::string(@moonlineage.SNAPSHOT_SCHEMA),
+    "openlineageSpecVersion": Json::string(
+      @moonlineage.OPENLINEAGE_SPEC_VERSION,
+    ),
+    "events": Json::array([
+      json_with_extra(run_source, "x-deep", nested_json_arrays(256)),
+    ]),
+  })
+  match @moonlineage.replay_snapshot_json(snapshot_over) {
+    Ok(_) => fail("expected deeply nested snapshot JSON to fail")
+    Err(message) => assert_true(message.contains("258-level limit"))
+  }
+}
+
+///|
+test "python consumer time compatibility rejects only year zero and leap seconds" {
+  assert_true(
+    @moonlineage.validate_openlineage_python_time(
+      "2026-12-22T10:00:00.1234567890+23:59",
+    )
+    is Ok(_),
+  )
+  match @moonlineage.validate_openlineage_python_time("0000-02-29T10:00:00Z") {
+    Ok(_) => fail("year 0000 must be incompatible with the Python consumer")
+    Err(message) => assert_true(message.contains("year 0000"))
+  }
+  match @moonlineage.validate_openlineage_python_time("2026-12-31T23:59:60Z") {
+    Ok(_) => fail("leap second must be incompatible with the Python consumer")
+    Err(message) => assert_true(message.contains("leap second"))
+  }
+  match @moonlineage.validate_openlineage_python_time("not-a-time") {
+    Ok(_) => fail("malformed time must be rejected")
+    Err(message) => assert_true(message.contains("RFC 3339"))
+  }
+}

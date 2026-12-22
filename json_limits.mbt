@@ -54,3 +54,44 @@ pub fn validate_snapshot_json_nesting(
 ) -> Result[Unit, String] {
   validate_json_nesting_limit(input, MAX_SNAPSHOT_JSON_NESTING_DEPTH)
 }
+
+///|
+/// Validates an already parsed JSON value without recursive traversal, so
+/// programmatic library callers cannot bypass the same depth bound enforced
+/// for text inputs.
+fn validate_json_value_nesting_limit(
+  value : Json,
+  limit : Int32,
+) -> Result[Unit, String] {
+  let pending_values : Array[Json] = [value]
+  let pending_depths : Array[Int32] = [0]
+  let mut index = 0
+  while index < pending_values.length() {
+    let current = pending_values[index]
+    let depth = pending_depths[index]
+    index += 1
+    let next_depth = depth + 1
+    match current {
+      Array(values) => {
+        if next_depth > limit {
+          return Err("JSON nesting depth exceeds the \{limit}-level limit")
+        }
+        for item in values {
+          pending_values.push(item)
+          pending_depths.push(next_depth)
+        }
+      }
+      Object(values) => {
+        if next_depth > limit {
+          return Err("JSON nesting depth exceeds the \{limit}-level limit")
+        }
+        for _, item in values {
+          pending_values.push(item)
+          pending_depths.push(next_depth)
+        }
+      }
+      _ => ()
+    }
+  }
+  Ok(())
+}

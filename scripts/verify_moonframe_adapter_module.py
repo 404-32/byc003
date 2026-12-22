@@ -62,15 +62,15 @@ def verify(moon: str) -> None:
     checked(moon, ["tree"])
     checked(moon, ["check", "--deny-warn"])
     tests = checked(moon, ["test"])
-    if "Total tests: 8, passed: 8, failed: 0." not in tests.stdout:
+    if "Total tests: 9, passed: 9, failed: 0." not in tests.stdout:
         raise AssertionError(
-            "MoonFrame adapter module tests did not report 8/8 passing:\n"
+            "MoonFrame adapter module tests did not report 9/9 passing:\n"
             f"{tests.stdout}"
         )
     native_tests = checked(moon, ["test", "--target", "native"])
-    if "Total tests: 8, passed: 8, failed: 0." not in native_tests.stdout:
+    if "Total tests: 9, passed: 9, failed: 0." not in native_tests.stdout:
         raise AssertionError(
-            "MoonFrame adapter native tests did not report 8/8 passing:\n"
+            "MoonFrame adapter native tests did not report 9/9 passing:\n"
             f"{native_tests.stdout}"
         )
 

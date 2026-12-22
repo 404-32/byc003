@@ -84,6 +84,16 @@ test "published graph query API" {
     graph.impacted_jobs(input),
     [@moonlineage.JobId::new("check", "copy")],
   )
+  assert_true(
+    @moonlineage.validate_openlineage_python_time(
+      "2026-12-22T10:00:00Z",
+    ) is Ok(_),
+  )
+  assert_true(
+    @moonlineage.validate_openlineage_python_time(
+      "2026-12-31T23:59:60Z",
+    ) is Err(_),
+  )
 }
 
 ///|

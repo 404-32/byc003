@@ -40,13 +40,18 @@ fn utf8_byte_length(text : StringView) -> Int64 {
 
 ///|
 async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
-  let kind = @fs.kind(path) catch {
-    error => raise Failure::Failure("cannot inspect \{path}: \{error}")
+  let file = @fs.open(path, mode=@fs.Mode::ReadOnly) catch {
+    error => raise Failure::Failure("cannot read \{path}: \{error}")
   }
+  defer file.close()
+  let kind = file.kind()
   if kind != @fs.FileKind::Regular {
     raise Failure::Failure("\{path}: expected a regular file")
   }
-  let size = @fs.file_size(path) catch {
+  file.lock(@fs.Lock::Shared) catch {
+    error => raise Failure::Failure("cannot lock \{path}: \{error}")
+  }
+  let size = file.size() catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
   if size > limit {
@@ -54,9 +59,31 @@ async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
       "\{path}: input exceeds the \{limit}-byte limit (actual: \{size} bytes)",
     )
   }
-  @fs.read_text(path) catch {
-    error => raise Failure::Failure("cannot read \{path}: \{error}")
+  let before_mtime = file.mtime() catch {
+    error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
+  let text = file.text.read_all() catch {
+    error =>
+      raise Failure::Failure("cannot read \{path}: \{@debug.to_string(error)}")
+  }
+  let after_size = file.size() catch {
+    error => raise Failure::Failure("cannot inspect \{path}: \{error}")
+  }
+  let after_mtime = file.mtime() catch {
+    error => raise Failure::Failure("cannot inspect \{path}: \{error}")
+  }
+  if after_size != size || after_mtime != before_mtime {
+    raise Failure::Failure(
+      "\{path}: input changed while reading; retry with a stable file",
+    )
+  }
+  let text_bytes = utf8_byte_length(text)
+  if text_bytes > limit {
+    raise Failure::Failure(
+      "\{path}: input exceeds the \{limit}-byte limit (actual: \{text_bytes} bytes)",
+    )
+  }
+  text
 }
 
 ///|
@@ -328,6 +355,22 @@ fn require_known_dataset(
 }
 
 ///|
+fn validate_python_consumer_events(
+  events : Array[@moonlineage.OpenLineageEvent],
+) -> Result[Unit, String] {
+  let mut index = 0
+  while index < events.length() {
+    match
+      @moonlineage.validate_openlineage_python_time(events[index].event_time()) {
+      Ok(_) => ()
+      Err(message) => return Err("event \{index + 1}: \{message}")
+    }
+    index += 1
+  }
+  Ok(())
+}
+
+///|
 fn print_validation_json(
   input_events : Int32,
   graph : @moonlineage.LineageGraph,
@@ -390,8 +433,12 @@ fn demo() -> Unit {
 fn usage() -> Unit {
   println("MoonLineage")
   println("  moon run cmd/main")
-  println("  moon run cmd/main -- validate <events.ndjson>")
-  println("  moon run cmd/main -- validate-json <events.ndjson>")
+  println(
+    "  moon run cmd/main -- validate [--consumer-compatible] <events.ndjson>",
+  )
+  println(
+    "  moon run cmd/main -- validate-json [--consumer-compatible] <events.ndjson>",
+  )
   println("  moon run cmd/main -- roundtrip <input.ndjson> <output.ndjson>")
   println("  moon run cmd/main -- impact <events.ndjson> <namespace> <dataset>")
   println(
@@ -688,11 +735,23 @@ async fn main {
     "demo" => demo()
     "help" | "--help" | "-h" => usage()
     "validate" =>
-      if args.length() == 3 {
-        let events = load_events(args[2]) catch {
+      if args.length() == 3 ||
+        (args.length() == 4 && args[2] == "--consumer-compatible") {
+        let python_compatible = args.length() == 4
+        let path = if python_compatible { args[3] } else { args[2] }
+        let events = load_events(path) catch {
           error => {
             eprintln("validation failed: \{cli_label(error.to_string())}")
             @env.exit(2)
+          }
+        }
+        if python_compatible {
+          match validate_python_consumer_events(events) {
+            Ok(_) => ()
+            Err(message) => {
+              eprintln("validation failed: \{cli_label(message)}")
+              @env.exit(2)
+            }
           }
         }
         let graph = @moonlineage.LineageGraph::new()
@@ -707,11 +766,23 @@ async fn main {
         @env.exit(2)
       }
     "validate-json" =>
-      if args.length() == 3 {
-        let events = load_events(args[2]) catch {
+      if args.length() == 3 ||
+        (args.length() == 4 && args[2] == "--consumer-compatible") {
+        let python_compatible = args.length() == 4
+        let path = if python_compatible { args[3] } else { args[2] }
+        let events = load_events(path) catch {
           error => {
             eprintln("validation failed: \{cli_label(error.to_string())}")
             @env.exit(2)
+          }
+        }
+        if python_compatible {
+          match validate_python_consumer_events(events) {
+            Ok(_) => ()
+            Err(message) => {
+              eprintln("validation failed: \{cli_label(message)}")
+              @env.exit(2)
+            }
           }
         }
         let graph = @moonlineage.LineageGraph::new()

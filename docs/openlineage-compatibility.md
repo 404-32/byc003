@@ -48,6 +48,11 @@ MoonLineage currently supports the three OpenLineage core event families:
   classification while adjacent large integers remain distinct.
 - Event chronology uses UTC-normalized time and ingestion order only to break
   equal-instant ties; stale events cannot regress a run's current state.
+- Accepted RFC 3339 leap seconds (`:60`) sort between `:59` and the following
+  minute. Year `0000` and leap seconds remain available in standard mode but
+  are rejected by `validate/validate-json --consumer-compatible` and
+  `validate_openlineage_python_time`, because `openlineage-python 1.55.0`'s
+  Python `datetime` parser cannot represent them.
 - Direct RunEvent decoders reject a top-level `dataset` payload with the same
   mixed-family policy as the event dispatcher.
 
@@ -61,8 +66,8 @@ automatically receive `_producer`, `_schemaURL`, and field metadata.
 - Non-JSON transports. MoonLineage operates on JSON values and NDJSON files.
 - Text JSON nesting beyond 256 object/array levels for events and schemas is
   rejected before the recursive parser runs; snapshots allow 258 levels for
-  their root object and `events` array. Programmatic `Json` values are outside
-  this preflight.
+  their root object and `events` array. Programmatic decoder inputs are checked
+  by the same iterative depth bound.
 
 These boundaries are part of the compatibility contract rather than implicit
 behavior.

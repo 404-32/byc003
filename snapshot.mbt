@@ -21,6 +21,11 @@ pub fn LineageGraph::snapshot_json_text(self : LineageGraph) -> String {
 
 ///|
 pub fn replay_snapshot_json(value : Json) -> Result[LineageGraph, String] {
+  match
+    validate_json_value_nesting_limit(value, MAX_SNAPSHOT_JSON_NESTING_DEPTH) {
+    Ok(_) => ()
+    Err(message) => return Err("$: \{message}")
+  }
   let object = match expect_object(value, "$") {
     Ok(value) => value
     Err(message) => return Err(message)

@@ -1,6 +1,7 @@
 import {
   "404-32/moonlineage",
   "moonbitlang/core/async/fs",
+  "moonbitlang/core/debug",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/path",

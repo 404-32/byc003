@@ -77,6 +77,10 @@ fn decode_base_event(
 
 ///|
 pub fn decode_dataset_event(value : Json) -> Result[DatasetEvent, String] {
+  match validate_json_value_nesting_limit(value, MAX_JSON_NESTING_DEPTH) {
+    Ok(_) => ()
+    Err(message) => return Err("$: \{message}")
+  }
   let object = match expect_object(value, "$") {
     Ok(value) => value
     Err(message) => return Err(message)
@@ -110,6 +114,10 @@ pub fn decode_dataset_event(value : Json) -> Result[DatasetEvent, String] {
 
 ///|
 pub fn decode_job_event(value : Json) -> Result[JobEvent, String] {
+  match validate_json_value_nesting_limit(value, MAX_JSON_NESTING_DEPTH) {
+    Ok(_) => ()
+    Err(message) => return Err("$: \{message}")
+  }
   let object = match expect_object(value, "$") {
     Ok(value) => value
     Err(message) => return Err(message)
@@ -187,6 +195,10 @@ pub fn decode_job_event(value : Json) -> Result[JobEvent, String] {
 pub fn decode_openlineage_event(
   value : Json,
 ) -> Result[OpenLineageEvent, String] {
+  match validate_json_value_nesting_limit(value, MAX_JSON_NESTING_DEPTH) {
+    Ok(_) => ()
+    Err(message) => return Err("$: \{message}")
+  }
   let object = match expect_object(value, "$") {
     Ok(value) => value
     Err(message) => return Err(message)

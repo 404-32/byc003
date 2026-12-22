@@ -62,7 +62,9 @@ characters so hostile paths cannot inject terminal sequences or forge lines.
 
 The CLI requires a regular input file, rejects inputs above 64 MiB before
 MoonFrame reads them, and exits with a diagnostic when the input is a directory
-or another special file. Parquet and lineage event files are each written
+or another special file. Both the library and CLI open the CSV once, acquire a
+shared advisory lock, check size/mtime before and after reading, and fail if
+the source changes during the read. Parquet and lineage event files are each written
 through a uniquely named short-prefix same-directory temporary file, so
 near-limit output basenames remain usable, and replaced atomically.
 At the Windows max-path boundary, including long parent directories with
@@ -92,9 +94,17 @@ next minute even though this standalone module remains pinned to MoonLineage
 `0.14.1`.
 Parquet staging prevents a hardlink alias to the CSV input
 from overwriting that input under the output name; atomic replacement detaches
-the output directory entry from the input inode. Parquet and lineage events
-remain two separate atomic outputs, so failure between their renames is not a
-single cross-file transaction.
+the output directory entry from the input inode.
+
+The CLI coordinates the two final outputs with a transaction manifest in the
+system temporary directory. Existing outputs are moved to same-directory
+backups before publication; handled failures restore them automatically. On
+interruption, `moon run cmd/main -- recover <run-id>` validates the resolved
+manifest paths and restores both outputs before deleting the manifest. If the
+system temporary directory is lost before recovery, that recovery record is
+unavailable. Direct `run_dataframe_adapter` callers still receive events for
+their own publication and remain responsible for coordinating that second
+write.
 
 It also runs the adapter against a CSV missing `customer_id` and requires:
 
@@ -102,12 +112,13 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
 
-`scripts/verify_moonframe_adapter_module.py` runs the nested module's eight
+`scripts/verify_moonframe_adapter_module.py` runs the nested module's nine
 tests on both the default target and native in Windows/Linux CI, where a
 platform C compiler is available. The event-ownership test verifies that
 clearing one returned event's Schema cannot mutate the other event. The
 destination-preflight test proves missing parents and directory destinations
-fail before an absent input CSV is read. The leap-second test rejects a
+fail before an absent input CSV is read. Another test proves direct library
+calls reject non-regular or missing inputs before output creation. The leap-second test rejects a
 completion at `:60` when the start is the next minute. The nullable-data test contains missing
 `order_id` and `amount` keys plus a missing non-key `customer_id`; it verifies
 that only key-null rows are dropped, the retained rows and values survive
@@ -115,7 +126,10 @@ Parquet write/reopen, and the remaining non-key null is preserved.
 `scripts/verify_moonframe_adapter.py` also runs one full CSV-to-Parquet CLI
 workflow on native, validates both emitted events against the official
 OpenLineage schema, and proves a hardlink alias leaves the CSV bytes unchanged
-while publishing a valid detached Parquet file.
+while publishing a valid detached Parquet file. It verifies handled-failure
+rollback, successful replacement of existing outputs, recovery of both partial
+and existing-output transactions, and rejection of an invalid manifest whose
+backup path escapes the output directory.
 
 The standalone adapter module declares `wasm` and `native` support because its
 atomic filesystem publication uses MoonBit's async filesystem backend. The

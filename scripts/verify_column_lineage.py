@@ -97,6 +97,36 @@ CASES = [
             ],
         },
     ),
+    (
+        "mixed-case-identifiers",
+        (
+            "SELECT O.OrderID AS OrderID, o.Amount AS amount "
+            "FROM RawOrders AS O "
+            "INNER JOIN Customers AS C ON o.CustomerID = c.CustomerID "
+            "UNION ALL "
+            "SELECT b.orderid AS orderid, b.amount AS Amount "
+            "FROM ArchiveOrders AS B"
+        ),
+        {
+            "source_tables": ["RawOrders", "Customers", "ArchiveOrders"],
+            "outputs": [
+                {
+                    "output": "OrderID",
+                    "inputs": [
+                        {"table": "RawOrders", "column": "OrderID"},
+                        {"table": "ArchiveOrders", "column": "orderid"},
+                    ],
+                },
+                {
+                    "output": "amount",
+                    "inputs": [
+                        {"table": "RawOrders", "column": "Amount"},
+                        {"table": "ArchiveOrders", "column": "amount"},
+                    ],
+                },
+            ],
+        },
+    ),
 ]
 
 REJECTED = [
@@ -123,6 +153,11 @@ REJECTED = [
         "ambiguous",
     ),
     ("function", "SELECT SUM(amount) AS total FROM orders", "function/expression"),
+    (
+        "duplicate-output-case",
+        "SELECT a.id AS OrderID, a.id AS orderid FROM orders AS a",
+        "duplicate output column",
+    ),
     (
         "truncated-join",
         (

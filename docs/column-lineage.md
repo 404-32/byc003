@@ -37,6 +37,11 @@ The output schema is `moonlineage.column-lineage.v1`:
 - One optional trailing semicolon.
 
 Identifiers are unquoted ASCII letters, digits, and underscores.
+Keywords and unquoted identifier comparisons are ASCII case-insensitive, while
+the original spelling is preserved in `source_tables`, output names, and input
+table/column references. For example, `RawOrders AS O` resolves references to
+`O` or `o` but reports `RawOrders`; duplicate output names or aliases differing
+only by case are rejected.
 
 ```sql
 SELECT o.order_id AS order_id, c.segment AS segment
@@ -78,7 +83,8 @@ Failure never produces a partial lineage report.
 ## Independent verification
 
 `scripts/verify_column_lineage.py` checks documented supported and rejected
-fixtures. `scripts/verify_column_oracle.py` additionally generates 20
+fixtures, including mixed-case identifiers and case-equivalent duplicates.
+`scripts/verify_column_oracle.py` additionally generates 20
 multi-branch, multi-join `UNION ALL` queries with deterministic aliases and
 independently derives expected ordered source tables, outputs, and merged
 column inputs. `scripts/verify_column_scale.py` runs 80,000 projections, a

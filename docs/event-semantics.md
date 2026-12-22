@@ -8,6 +8,9 @@ job state as separate facts.
 - RFC 3339 event times are converted to UTC-normalized instants.
 - Accepted `:60` leap seconds sort after `:59` and before the following minute,
   rather than collapsing onto the next minute and regressing lifecycle state.
+- Standard validation accepts `:60` and year `0000`; opt-in
+  `--consumer-compatible` validation rejects those two forms because the
+  pinned `openlineage-python 1.55.0` `datetime` parser cannot represent them.
 - A run keeps two independent cursors: its latest event of any type, and its
   latest lifecycle-bearing event (`START`, `RUNNING`, `COMPLETE`, `ABORT`, or
   `FAIL`).

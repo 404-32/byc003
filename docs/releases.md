@@ -18,13 +18,15 @@ cached package state.
 7. Runs strict checking and five public API tests in the consumer, covering
    graph queries, static-event idempotency, static-job status, defensive
    source-event snapshots, parsed-JSON schema decoding, exact decimal integer
-   validation, mixed-family decoder rejection, and graph view immutability. The
+   validation, mixed-family decoder rejection, graph view immutability, and
+   Python-consumer timestamp compatibility. The
    same five public API tests are also executed on the native target.
 8. Executes the installed CLI from the exact downloaded package archive through
    `demo`, `validate`, `validate-json`, `impact`, `impact-json`, `upstream`,
    `upstream-json`, `status`, `status-json`, `roundtrip`, `snapshot`, `replay`,
    snapshot-backed `impact`, `snapshot-update`, `schema-check`, and
-   `column-lineage` (sixteen installed CLI workflows).
+   `column-lineage` (sixteen installed CLI workflows), plus rejection of an
+   unknown dataset target.
 9. Emits a machine-readable JSON evidence report with all CLI command results
    and the exact source hashes.
 

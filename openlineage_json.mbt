@@ -710,6 +710,10 @@ pub fn decode_dataset(
   value : Json,
   path : String,
 ) -> Result[DatasetRef, String] {
+  match validate_json_value_nesting_limit(value, MAX_JSON_NESTING_DEPTH) {
+    Ok(_) => ()
+    Err(message) => return Err("\{path}: \{message}")
+  }
   let object = match expect_object(value, path) {
     Ok(object) => object
     Err(message) => return Err(message)
@@ -813,6 +817,10 @@ fn decode_datasets(
 
 ///|
 pub fn decode_run_event(value : Json) -> Result[LineageEvent, String] {
+  match validate_json_value_nesting_limit(value, MAX_JSON_NESTING_DEPTH) {
+    Ok(_) => ()
+    Err(message) => return Err("$: \{message}")
+  }
   let object = match expect_object(value, "$") {
     Ok(value) => value
     Err(message) => return Err(message)

@@ -118,6 +118,10 @@ pub fn decode_schema_text(
 /// Decodes an already parsed OpenLineage dataset or schema JSON value using
 /// the same validation policy as `decode_schema_text`.
 pub fn decode_schema_json(value : Json) -> Result[Array[SchemaField], String] {
+  match validate_json_value_nesting_limit(value, MAX_JSON_NESTING_DEPTH) {
+    Ok(_) => ()
+    Err(message) => return Err("$: \{message}")
+  }
   match value {
     Object(object) => {
       if object.contains("namespace") && object.contains("name") {

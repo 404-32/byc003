@@ -35,7 +35,39 @@ pub struct ColumnLineageReport {
 
 ///|
 fn column_source_key(source : ColumnSource) -> String {
-  "\{source.table.length()}:\{source.table}:\{source.column}"
+  let table = normalize_sql_identifier(source.table)
+  let column = normalize_sql_identifier(source.column)
+  "\{table.length()}:\{table}:\{column}"
+}
+
+///|
+fn normalize_sql_identifier(value : String) -> String {
+  let normalized = StringBuilder()
+  for char in value {
+    normalized.write_char(char.to_ascii_lowercase())
+  }
+  normalized.to_string()
+}
+
+///|
+fn sql_word_equals(left : String, right : String) -> Bool {
+  if left.length() != right.length() {
+    return false
+  }
+  let left_units = left.code_units()
+  let right_units = right.code_units()
+  let mut index = 0
+  while index < left_units.length() {
+    let a = left_units[index].to_int()
+    let b = right_units[index].to_int()
+    let a_lower = if a >= 65 && a <= 90 { a + 32 } else { a }
+    let b_lower = if b >= 65 && b <= 90 { b + 32 } else { b }
+    if a_lower != b_lower {
+      return false
+    }
+    index += 1
+  }
+  true
 }
 
 ///|
@@ -105,7 +137,7 @@ fn tokenize_sql(input : StringView) -> Result[Array[SqlToken], String] {
     if char.is_ascii_alphabetic() ||
       char == '_' ||
       (in_word && char.is_ascii_digit()) {
-      word.write_char(char.to_ascii_lowercase())
+      word.write_char(char)
       in_word = true
       continue
     }
@@ -194,7 +226,7 @@ fn SqlParser::take_word(
 fn SqlParser::consume_word(self : SqlParser, keyword : String) -> Bool {
   match self.peek() {
     Some(Word(value)) =>
-      if value == keyword {
+      if sql_word_equals(value, keyword) {
         self.index += 1
         true
       } else {
@@ -283,9 +315,14 @@ fn SqlParser::parse_projection(self : SqlParser) -> Result[Projection, String] {
 fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
   if !self.consume_word("select") {
     match self.peek() {
-      Some(Word("with")) =>
-        return Err("unsupported SQL construct: WITH/CTE is not supported")
-      Some(Word(value)) => return Err("expected SELECT, found '\{value}'")
+      Some(Word(value)) =>
+        if sql_word_equals(value, "with") {
+          return Err("unsupported SQL construct: WITH/CTE is not supported")
+        } else {
+          return Err(
+            "expected SELECT, found '\{normalize_sql_identifier(value)}'",
+          )
+        }
       _ => return Err("expected SELECT")
     }
   }
@@ -309,7 +346,7 @@ fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
     Err(message) => return Err(message)
   }
   let aliases : Map[String, Bool] = Map([])
-  aliases.set(first_source.source_alias, true)
+  aliases.set(normalize_sql_identifier(first_source.source_alias), true)
   sources.push(first_source)
   while self.consume_word("inner") {
     if !self.consume_word("join") {
@@ -319,12 +356,13 @@ fn SqlParser::parse_select(self : SqlParser) -> Result[ParsedSelect, String] {
       Ok(value) => value
       Err(message) => return Err(message)
     }
-    if aliases.get(second_source.source_alias) is Some(_) {
+    let second_alias = normalize_sql_identifier(second_source.source_alias)
+    if aliases.get(second_alias) is Some(_) {
       return Err(
         "duplicate source alias '\{second_source.source_alias}' in INNER JOIN",
       )
     }
-    aliases.set(second_source.source_alias, true)
+    aliases.set(second_alias, true)
     sources.push(second_source)
     if !self.consume_word("on") {
       return Err("expected ON after INNER JOIN source")
@@ -373,7 +411,8 @@ fn SqlParser::parse_join_condition(
     Ok(_) => ()
     Err(message) => return Err(message)
   }
-  if aliases.get(left_table) is None || aliases.get(right_table) is None {
+  if aliases.get(normalize_sql_identifier(left_table)) is None ||
+    aliases.get(normalize_sql_identifier(right_table)) is None {
     return Err("JOIN condition references an unknown source alias")
   }
   Ok(())
@@ -383,18 +422,22 @@ fn SqlParser::parse_join_condition(
 fn compile_select(parsed : ParsedSelect) -> Result[ColumnMappings, String] {
   let tables_by_alias : Map[String, String] = Map([])
   for source in parsed.sources {
-    tables_by_alias.set(source.source_alias, source.name)
+    tables_by_alias.set(
+      normalize_sql_identifier(source.source_alias),
+      source.name,
+    )
   }
   let output_names : Map[String, Bool] = Map([])
   let mappings : ColumnMappings = []
   for projection in parsed.projections {
-    if output_names.get(projection.output) is Some(_) {
+    let output_key = normalize_sql_identifier(projection.output)
+    if output_names.get(output_key) is Some(_) {
       return Err("duplicate output column '\{projection.output}'")
     }
-    output_names.set(projection.output, true)
+    output_names.set(output_key, true)
     let table = match projection.qualifier {
       Some(qualifier) =>
-        match tables_by_alias.get(qualifier) {
+        match tables_by_alias.get(normalize_sql_identifier(qualifier)) {
           Some(value) => value
           None =>
             return Err(
@@ -480,7 +523,7 @@ pub fn parse_column_lineage_sql(
     match parser.peek() {
       Some(Word(value)) =>
         return Err(
-          "unsupported SQL construct or clause: '\{value}'; supported grammar is SELECT, FROM, INNER JOINs, and UNION ALL",
+          "unsupported SQL construct or clause: '\{normalize_sql_identifier(value)}'; supported grammar is SELECT, FROM, INNER JOINs, and UNION ALL",
         )
       _ => return Err("unexpected token after SQL query")
     }
@@ -503,8 +546,9 @@ pub fn parse_column_lineage_sql(
   }
   for parsed in branches {
     for source in parsed.sources {
-      if source_table_seen.get(source.name) is None {
-        source_table_seen.set(source.name, true)
+      let source_key = normalize_sql_identifier(source.name)
+      if source_table_seen.get(source_key) is None {
+        source_table_seen.set(source_key, true)
         source_tables.push(source.name)
       }
     }
@@ -520,7 +564,8 @@ pub fn parse_column_lineage_sql(
     }
     let mut output_index = 0
     while output_index < outputs.length() {
-      if outputs[output_index].output != branch[output_index].output {
+      if normalize_sql_identifier(outputs[output_index].output) !=
+        normalize_sql_identifier(branch[output_index].output) {
         return Err(
           "UNION ALL column names must match in the same order; expected '\{outputs[output_index].output}', found '\{branch[output_index].output}'",
         )

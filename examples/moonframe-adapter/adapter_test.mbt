@@ -250,3 +250,45 @@ async test "run metadata orders leap seconds before the next minute" {
   )
   assert_true(valid is Ok(_))
 }
+
+///|
+async test "library run rejects non-regular and missing inputs before output" {
+  let root = "_build/moonframe_adapter"
+  @fs.mkdir(root, recursive=true, allow_existing=true)
+  let directory_input = "\{root}/library-directory-input"
+  @fs.mkdir(directory_input, recursive=true, allow_existing=true)
+  let directory_output = "\{root}/library-directory-output.parquet"
+  @fs.remove(directory_output, allow_missing=true) catch {
+    _ => ()
+  }
+  let result = @adapter.run_dataframe_adapter(
+    directory_input, directory_output, "88888888-8888-4888-8888-888888888888", "2026-12-22T22:00:00Z",
+    "2026-12-22T22:01:00Z",
+  )
+  match result {
+    Ok(_) => fail("directory input must fail before output creation")
+    Err(message) =>
+      assert_true(
+        message.contains("regular file") ||
+        message.contains("cannot read input"),
+      )
+  }
+  assert_false(@fs.exists(directory_output) catch { _ => true })
+
+  let missing_output = "\{root}/library-missing-input-output.parquet"
+  @fs.remove(missing_output, allow_missing=true) catch {
+    _ => ()
+  }
+  let result = @adapter.run_dataframe_adapter(
+    "\{root}/does-not-exist-for-library.csv",
+    missing_output,
+    "88888888-8888-4888-8888-888888888888",
+    "2026-12-22T22:00:00Z",
+    "2026-12-22T22:01:00Z",
+  )
+  match result {
+    Ok(_) => fail("missing input must fail before output creation")
+    Err(message) => assert_true(message.contains("cannot read input"))
+  }
+  assert_false(@fs.exists(missing_output) catch { _ => true })
+}

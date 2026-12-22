@@ -2,6 +2,9 @@
 pub const ADAPTER_SCHEMA = "moonlineage.moonframe-adapter.v1"
 
 ///|
+const ADAPTER_MAX_INPUT_BYTES : Int64 = 67_108_864
+
+///|
 pub struct AdapterResult {
   events : Array[@moonlineage.LineageEvent]
   input_rows : Int32
@@ -338,13 +341,13 @@ async fn write_parquet_atomic(
 
 ///|
 async fn run_inner(
+  raw : @moonframe.DataFrame,
   input_path : String,
   output_path : String,
   run_id : String,
   start_time : String,
   complete_time : String,
 ) -> AdapterResult raise @moonframe.DataError {
-  let raw = @moonframe.read_csv(input_path)
   let curated = raw
     .drop_nulls(subset=[@moonframe.col("order_id"), @moonframe.col("amount")])
     .select(@moonframe.cols(["order_id", "customer_id", "amount", "status"]))
@@ -391,6 +394,52 @@ async fn run_inner(
 }
 
 ///|
+async fn read_stable_input(
+  input_path : String,
+) -> Result[@moonframe.DataFrame, String] {
+  let file = @fs.open(input_path, mode=@fs.Mode::ReadOnly) catch {
+    error => return Err("cannot read input: \{error}")
+  }
+  defer file.close()
+  if file.kind() != @fs.FileKind::Regular {
+    return Err("input must be a regular file")
+  }
+  file.lock(@fs.Lock::Shared) catch {
+    error => return Err("cannot lock input: \{error}")
+  }
+  let size = file.size() catch {
+    error => return Err("cannot inspect input: \{error}")
+  }
+  if size > ADAPTER_MAX_INPUT_BYTES {
+    return Err("input exceeds the 67108864-byte limit (actual: \{size} bytes)")
+  }
+  let before_mtime = file.mtime() catch {
+    error => return Err("cannot inspect input: \{error}")
+  }
+  let before_realpath = @fs.realpath(input_path) catch {
+    error => return Err("cannot resolve input identity: \{error}")
+  }
+  let raw = @moonframe.read_csv(input_path) catch {
+    error => return Err(error.to_string())
+  }
+  let after_size = file.size() catch {
+    error => return Err("cannot inspect input: \{error}")
+  }
+  let after_mtime = file.mtime() catch {
+    error => return Err("cannot inspect input: \{error}")
+  }
+  let after_realpath = @fs.realpath(input_path) catch {
+    _ => return Err("input changed while reading; retry with a stable file")
+  }
+  if after_size != size ||
+    after_mtime != before_mtime ||
+    normalize_path_case(after_realpath) != normalize_path_case(before_realpath) {
+    return Err("input changed while reading; retry with a stable file")
+  }
+  Ok(raw)
+}
+
+///|
 pub async fn run_dataframe_adapter(
   input_path : String,
   output_path : String,
@@ -409,8 +458,12 @@ pub async fn run_dataframe_adapter(
     Ok(_) => ()
     Err(message) => return Err(message)
   }
+  let raw = match read_stable_input(input_path) {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
   Ok(
-    run_inner(input_path, output_path, run_id, start_time, complete_time) catch {
+    run_inner(raw, input_path, output_path, run_id, start_time, complete_time) catch {
       error => return Err(error.to_string())
     },
   )
