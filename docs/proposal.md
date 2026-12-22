@@ -63,7 +63,7 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
-受限但真实可用的列级 SQL 血缘、122 个 MoonBit 核心测试、356 个去重独立场景、
+受限但真实可用的列级 SQL 血缘、124 个 MoonBit 核心测试、363 个去重独立场景、
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
 MoonFrame CSV→Parquet 适配与 9 个额外集成测试、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
@@ -75,8 +75,10 @@ Parquet 临时文件原子发布、硬链接输入保护、跨平台文件系统
 嵌套 Schema 子字段递归回写、事件构造器深拷贝、Schema Diff 路径转义、适配器双事件 Schema 隔离、目标预检与闰秒排序、CLI 未知数据集目标严格拒绝、
 Windows 最大路径边界原子暂存、有界空白行检查、
 RFC 3986 组件级 URI 校验、
-SQL 标识符大小写保真、程序化 JSON 迭代深度检查、共享锁稳定文件读取、
+SQL 标识符大小写保真、程序化 JSON 迭代深度检查、前置普通文件校验的共享锁稳定读取、
 OpenLineage Python 消费者时间兼容检查、适配器 CLI 事务清单/备份/回滚/恢复、
+清单与输出/备份跨平台路径别名防护、1 MiB 清单稳定读取边界、
+清空或恢复 Schema facet 时与保留原始字段保持一致、
 内存索引与有序邻接查询、每任务 run 索引、1 万 run/1 万共享数据集任务规模验证、
 Wasm/Wasm GC/JS/native CI、精确版本发布消费验证，以及官方 Schema、
 独立格式守卫与消费者 CI。核心

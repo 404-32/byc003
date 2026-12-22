@@ -104,8 +104,9 @@ development. Event/schema input files are bounded to 64 MiB, snapshot text to
 snapshot replay to 10,000 events, and text JSON nesting to 256 levels for
 events/schemas (258 for the snapshot envelope) before parsing; programmatic
 `Json` decoder inputs are checked with the same limits using an explicit stack.
-Input files are opened once, shared-locked, decoded through the opened handle,
-and rechecked for size/mtime changes. Snapshots are
+Input paths are checked for regular-file kind before open to avoid blocking on
+FIFOs/devices, then opened once, shared-locked, decoded through the opened
+handle, and rechecked for size/mtime changes. Snapshots are
 serialized as compact JSON with preserved number literals. Human-readable
 dataset and job labels, error diagnostics, and JSON string values
 escape ASCII/C1 controls, Unicode line separators, and all standard
@@ -120,7 +121,9 @@ destination parent is near `MAX_PATH`, root CLI and adapter staging switch to
 exclusive 1-4 character base36 candidates with bounded retries and never reuse
 the output basename. Adapter CLI publication across Parquet and events is
 coordinated by a validated system-temporary transaction manifest with backups,
-automatic rollback, and explicit recovery. Core
+automatic rollback, and explicit recovery. Manifest reads are regular-file
+checked, shared-locked, and bounded to 1 MiB; manifest, output, and backup paths
+must be pairwise distinct under OS alias rules before any file is changed. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

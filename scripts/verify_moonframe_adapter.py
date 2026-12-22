@@ -27,6 +27,7 @@ def run(
     command: list[str],
     cwd: Path,
     expected: int = 0,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
         command,
@@ -35,6 +36,7 @@ def run(
         capture_output=True,
         text=True,
         encoding="utf-8",
+        env=env,
     )
     if result.returncode != expected:
         raise AssertionError(
@@ -864,6 +866,299 @@ def main() -> int:
                 "invalid recovery manifest must not modify or delete files"
             )
         invalid_manifest.unlink()
+
+        manifest_collision_dir = root / "manifest-collision"
+        manifest_collision_dir.mkdir()
+        manifest_collision_run_id = (
+            "aaaaaaaa-0000-4000-8000-000000000005"
+        )
+        manifest_collision_parquet = (
+            transaction_temp
+            / f"moonlineage-adapter-{manifest_collision_run_id}.txn.json"
+        )
+        manifest_collision_events = (
+            manifest_collision_dir / "events.ndjson"
+        )
+        manifest_collision = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(manifest_collision_parquet),
+                str(manifest_collision_events),
+                manifest_collision_run_id,
+                "2026-12-22T22:00:00Z",
+                "2026-12-22T22:01:00Z",
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "transaction manifest and output paths" not in manifest_collision.stderr
+            or manifest_collision_parquet.exists()
+            or manifest_collision_events.exists()
+        ):
+            raise AssertionError(
+                "transaction manifest/output collision must fail without "
+                f"creating or deleting outputs: {manifest_collision.stderr}"
+            )
+
+        case_probe = root / "TransactionCaseProbe"
+        case_probe.write_bytes(b"probe")
+        case_insensitive_fs = (root / "transactioncaseprobe").exists()
+        case_probe.unlink()
+        if case_insensitive_fs:
+            case_manifest_dir = root / "manifest-case-alias"
+            case_manifest_dir.mkdir()
+            case_manifest_run_id = (
+                "aaaaaaaa-0000-4000-8000-000000000009"
+            )
+            case_manifest_path = (
+                transaction_temp
+                / f"moonlineage-adapter-{case_manifest_run_id}.txn.json"
+            )
+            case_manifest_alias = case_manifest_path.with_name(
+                case_manifest_path.name.upper()
+            )
+            case_manifest_events = case_manifest_dir / "events.ndjson"
+            case_manifest = run(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    str(FIXTURE),
+                    str(case_manifest_alias),
+                    str(case_manifest_events),
+                    case_manifest_run_id,
+                    "2026-12-22T22:00:00Z",
+                    "2026-12-22T22:01:00Z",
+                ],
+                ADAPTER,
+                expected=2,
+            )
+            if (
+                "paths must use distinct paths" not in case_manifest.stderr
+                or case_manifest_path.exists()
+                or case_manifest_alias.exists()
+                or case_manifest_events.exists()
+            ):
+                raise AssertionError(
+                    "case-equivalent manifest/output collision must fail on "
+                    f"case-insensitive filesystems: {case_manifest.stderr}"
+                )
+
+        cross_path_dir = root / "recover-cross-path"
+        cross_path_dir.mkdir()
+        cross_parquet = cross_path_dir / "orders.parquet"
+        cross_events = cross_path_dir / "events.ndjson"
+        cross_parquet.write_bytes(b"new-parquet")
+        cross_events.write_bytes(b"victim-events")
+        cross_run_id = "aaaaaaaa-0000-4000-8000-000000000006"
+        cross_manifest = (
+            transaction_temp / f"moonlineage-adapter-{cross_run_id}.txn.json"
+        )
+        cross_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": cross_run_id,
+                    "parquet": {
+                        "output": str(cross_parquet.resolve()),
+                        "backup": str(cross_events.resolve()),
+                        "existed": True,
+                    },
+                    "events": {
+                        "output": str(cross_events.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        cross_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                cross_run_id,
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "outputs and backups must use distinct paths"
+            not in cross_recovery.stderr
+            or cross_parquet.read_bytes() != b"new-parquet"
+            or cross_events.read_bytes() != b"victim-events"
+            or not cross_manifest.exists()
+        ):
+            raise AssertionError(
+                "cross-role backup collision must be rejected before recovery "
+                f"modifies files: {cross_recovery.stderr}"
+            )
+        cross_manifest.unlink()
+
+        self_backup_run_id = "aaaaaaaa-0000-4000-8000-000000000007"
+        self_backup_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{self_backup_run_id}.txn.json"
+        )
+        self_backup_output = (
+            transaction_temp
+            / f"moonlineage-recovery-output-{self_backup_run_id}.parquet"
+        )
+        self_backup_events = (
+            transaction_temp
+            / f"moonlineage-recovery-events-{self_backup_run_id}.ndjson"
+        )
+        self_backup_output.write_bytes(b"new-parquet")
+        self_backup_events.write_bytes(b"new-events")
+        self_backup_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": self_backup_run_id,
+                    "parquet": {
+                        "output": str(self_backup_output.resolve()),
+                        "backup": str(self_backup_manifest.resolve()),
+                        "existed": True,
+                    },
+                    "events": {
+                        "output": str(self_backup_events.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        self_backup_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                self_backup_run_id,
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "collide with the transaction manifest"
+            not in self_backup_recovery.stderr
+            or self_backup_output.read_bytes() != b"new-parquet"
+            or self_backup_events.read_bytes() != b"new-events"
+            or not self_backup_manifest.exists()
+        ):
+            raise AssertionError(
+                "recovery must reject a backup path that aliases its own "
+                f"manifest: {self_backup_recovery.stderr}"
+            )
+        self_backup_manifest.unlink()
+        self_backup_output.unlink()
+        self_backup_events.unlink()
+
+        oversized_manifest_dir = root / "recover-oversized-manifest"
+        oversized_manifest_dir.mkdir()
+        oversized_manifest_parquet = (
+            oversized_manifest_dir / "orders.parquet"
+        )
+        oversized_manifest_events = (
+            oversized_manifest_dir / "events.ndjson"
+        )
+        oversized_manifest_parquet.write_bytes(b"sentinel-parquet")
+        oversized_manifest_events.write_bytes(b"sentinel-events")
+        oversized_manifest_run_id = (
+            "aaaaaaaa-0000-4000-8000-000000000008"
+        )
+        oversized_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{oversized_manifest_run_id}.txn.json"
+        )
+        oversized_manifest.write_text(
+            "{" + (" " * 1_048_577) + "}",
+            encoding="utf-8",
+        )
+        oversized_manifest_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                oversized_manifest_run_id,
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "1048576-byte limit" not in oversized_manifest_recovery.stderr
+            or oversized_manifest_parquet.read_bytes() != b"sentinel-parquet"
+            or oversized_manifest_events.read_bytes() != b"sentinel-events"
+            or not oversized_manifest.exists()
+        ):
+            raise AssertionError(
+                "oversized recovery manifests must be rejected before "
+                f"touching files: {oversized_manifest_recovery.stderr}"
+            )
+        oversized_manifest.unlink()
+
+        empty_temp_dir = root / "empty-temp-env"
+        empty_temp_dir.mkdir()
+        empty_temp_env = os.environ.copy()
+        empty_temp_parquet = empty_temp_dir / "orders.parquet"
+        empty_temp_events = empty_temp_dir / "events.ndjson"
+        if os.name == "nt":
+            empty_temp_env["TEMP"] = ""
+            empty_temp_env["TMP"] = ""
+        else:
+            empty_temp_env["TMPDIR"] = ""
+        empty_temp = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(empty_temp_parquet),
+                str(empty_temp_events),
+            ],
+            ADAPTER,
+            expected=2 if os.name == "nt" else 0,
+            env=empty_temp_env,
+        )
+        if os.name == "nt":
+            if (
+                "cannot determine the system temporary directory"
+                not in empty_temp.stderr
+                or empty_temp_parquet.exists()
+                or empty_temp_events.exists()
+                or (
+                    ADAPTER / "moonlineage-adapter-"
+                    "11111111-2222-4333-8444-555555555555.txn.json"
+                ).exists()
+            ):
+                raise AssertionError(
+                    "empty Windows TEMP/TMP must fail without spilling a "
+                    f"relative transaction manifest: {empty_temp.stderr}"
+                )
+        elif not (
+            empty_temp_parquet.read_bytes()[:4] == b"PAR1"
+            and empty_temp_events.is_file()
+        ):
+            raise AssertionError(
+                "empty POSIX TMPDIR must fall back to /tmp: "
+                f"{empty_temp.stderr}"
+            )
 
         if (
             list(root.glob(".moonlineage-parquet-*"))

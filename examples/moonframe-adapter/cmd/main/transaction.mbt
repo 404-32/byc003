@@ -2,6 +2,9 @@
 const ADAPTER_TRANSACTION_SCHEMA : String = "moonlineage.adapter-transaction.v1"
 
 ///|
+const MAX_TRANSACTION_MANIFEST_BYTES : Int64 = 1_048_576
+
+///|
 priv struct AdapterTransactionOutput {
   output : String
   backup : String
@@ -17,18 +20,26 @@ priv struct AdapterTransaction {
 }
 
 ///|
+fn transaction_nonempty_env(name : String) -> String? {
+  match @env.get_env_var(name) {
+    Some(value) => if value.is_empty() { None } else { Some(value) }
+    None => None
+  }
+}
+
+///|
 fn transaction_temp_dir() -> String? {
   if @path.sep == '\\' {
-    match @env.get_env_var("TEMP") {
+    match transaction_nonempty_env("TEMP") {
       Some(value) => Some(value)
       None =>
-        match @env.get_env_var("TMP") {
+        match transaction_nonempty_env("TMP") {
           Some(value) => Some(value)
           None => None
         }
     }
   } else {
-    match @env.get_env_var("TMPDIR") {
+    match transaction_nonempty_env("TMPDIR") {
       Some(value) => Some(value)
       None => Some("/tmp")
     }
@@ -123,6 +134,51 @@ fn transaction_path_is_resolved(path : String) -> Bool {
 }
 
 ///|
+fn transaction_path_key(path : String) -> String {
+  let resolved = @path.Path(path).resolve() catch {
+    _ => @path.Path(path).normalize()
+  }
+  normalize_temp_case(resolved.to_string())
+}
+
+///|
+fn transaction_paths_pairwise_distinct(paths : Array[String]) -> Bool {
+  let seen : Map[String, Bool] = Map([])
+  for path in paths {
+    if !path.is_empty() {
+      let key = transaction_path_key(path)
+      if seen.get(key) is Some(_) {
+        return false
+      }
+      seen.set(key, true)
+    }
+  }
+  true
+}
+
+///|
+async fn validate_transaction_paths_distinct_os(
+  paths : Array[String],
+  message : String,
+) -> Result[Unit, String] {
+  let mut left = 0
+  while left < paths.length() {
+    if !paths[left].is_empty() {
+      let mut right = left + 1
+      while right < paths.length() {
+        if !paths[right].is_empty() &&
+          @adapter.paths_are_equivalent(paths[left], paths[right]) {
+          return Err(message)
+        }
+        right += 1
+      }
+    }
+    left += 1
+  }
+  Ok(())
+}
+
+///|
 fn transaction_paths_share_parent(left : String, right : String) -> Bool {
   let left_parent = @path.Path(left).dirname().resolve() catch {
       _ => return false
@@ -212,10 +268,13 @@ fn decode_adapter_transaction(
   if normalize_temp_case(parquet.output) == normalize_temp_case(events.output) {
     return Err("$: transaction outputs must be distinct")
   }
-  if parquet.existed &&
-    events.existed &&
-    normalize_temp_case(parquet.backup) == normalize_temp_case(events.backup) {
-    return Err("$: transaction backups must be distinct")
+  if !transaction_paths_pairwise_distinct([
+      parquet.output,
+      parquet.backup,
+      events.output,
+      events.backup,
+    ]) {
+    return Err("$: transaction outputs and backups must use distinct paths")
   }
   Ok({ run_id, manifest_path: "", parquet, events, })
 }
@@ -233,7 +292,7 @@ async fn choose_transaction_backup_path(
     let candidate = resolved.to_string()
     let mut conflict = false
     for value in reserved {
-      if normalize_temp_case(value) == normalize_temp_case(candidate) {
+      if transaction_path_key(value) == transaction_path_key(candidate) {
         conflict = true
       }
     }
@@ -301,13 +360,24 @@ async fn prepare_adapter_transaction(
   }
   let parquet = parquet_resolved.to_string()
   let events = events_resolved.to_string()
+  if !transaction_paths_pairwise_distinct([manifest_path, parquet, events]) {
+    return Err("transaction manifest and output paths must use distinct paths")
+  }
+  match
+    validate_transaction_paths_distinct_os(
+      [manifest_path, parquet, events],
+      "transaction manifest and output paths must use distinct paths",
+    ) {
+    Ok(_) => ()
+    Err(message) => return Err(message)
+  }
   let parquet_existed = @fs.exists(parquet) catch {
     _ => return Err("cannot inspect Parquet output: \{parquet}")
   }
   let events_existed = @fs.exists(events) catch {
     _ => return Err("cannot inspect event output: \{events}")
   }
-  let reserved = [parquet, events]
+  let reserved = [parquet, events, manifest_path]
   let parquet_backup = if parquet_existed {
     match choose_transaction_backup_path(parquet, reserved) {
       Ok(value) => {
@@ -336,6 +406,20 @@ async fn prepare_adapter_transaction(
       existed: parquet_existed,
     },
     events: { output: events, backup: events_backup, existed: events_existed, },
+  }
+  match
+    validate_transaction_paths_distinct_os(
+      [
+        manifest_path,
+        transaction.parquet.output,
+        transaction.parquet.backup,
+        transaction.events.output,
+        transaction.events.backup,
+      ],
+      "transaction outputs and backups must use distinct paths",
+    ) {
+    Ok(_) => ()
+    Err(message) => return Err(message)
   }
   match create_transaction_manifest(transaction) {
     Ok(_) => ()
@@ -414,13 +498,61 @@ async fn commit_adapter_transaction(
 }
 
 ///|
+async fn read_transaction_manifest_text(
+  run_id : String,
+  manifest_path : String,
+) -> Result[String, String] {
+  let path_kind = @fs.kind(manifest_path) catch {
+    _ => return Err("no recoverable transaction manifest for run \{run_id}")
+  }
+  if path_kind != @fs.FileKind::Regular {
+    return Err("invalid transaction manifest: expected a regular file")
+  }
+  let file = @fs.open(manifest_path, mode=@fs.Mode::ReadOnly) catch {
+    _ => return Err("no recoverable transaction manifest for run \{run_id}")
+  }
+  defer file.close()
+  if file.kind() != @fs.FileKind::Regular {
+    return Err("invalid transaction manifest: expected a regular file")
+  }
+  file.lock(@fs.Lock::Shared) catch {
+    _ => return Err("invalid transaction manifest: cannot lock manifest")
+  }
+  let size = file.size() catch {
+    _ => return Err("invalid transaction manifest: cannot inspect manifest")
+  }
+  if size > MAX_TRANSACTION_MANIFEST_BYTES {
+    return Err(
+      "invalid transaction manifest: input exceeds the 1048576-byte limit (actual: \{size} bytes)",
+    )
+  }
+  let before_mtime = file.mtime() catch {
+    _ => return Err("invalid transaction manifest: cannot inspect manifest")
+  }
+  let text = file.text.read_all() catch {
+    _ => return Err("invalid transaction manifest: cannot read manifest")
+  }
+  let after_size = file.size() catch {
+    _ => return Err("invalid transaction manifest: cannot inspect manifest")
+  }
+  let after_mtime = file.mtime() catch {
+    _ => return Err("invalid transaction manifest: cannot inspect manifest")
+  }
+  if after_size != size || after_mtime != before_mtime {
+    return Err("invalid transaction manifest: manifest changed while reading")
+  }
+  Ok(text)
+}
+
+///|
 async fn recover_adapter_transaction(run_id : String) -> Result[String, String] {
   let manifest_path = match transaction_manifest_path_for_run(run_id) {
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  let text = @fs.read_text(manifest_path) catch {
-    _ => return Err("no recoverable transaction manifest for run \{run_id}")
+  let text = match read_transaction_manifest_text(run_id, manifest_path) {
+    Ok(value) => value
+    Err(message) => return Err(message)
   }
   let value = @json.parse(text, reject_duplicate_keys=true) catch {
     error => return Err("invalid transaction manifest: \{error}")
@@ -437,6 +569,31 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
     manifest_path,
     parquet: transaction.parquet,
     events: transaction.events,
+  }
+  if !transaction_paths_pairwise_distinct([
+      manifest_path,
+      with_manifest.parquet.output,
+      with_manifest.parquet.backup,
+      with_manifest.events.output,
+      with_manifest.events.backup,
+    ]) {
+    return Err(
+      "invalid transaction manifest: transaction paths collide with the transaction manifest",
+    )
+  }
+  match
+    validate_transaction_paths_distinct_os(
+      [
+        manifest_path,
+        with_manifest.parquet.output,
+        with_manifest.parquet.backup,
+        with_manifest.events.output,
+        with_manifest.events.backup,
+      ],
+      "invalid transaction manifest: transaction paths must use distinct paths",
+    ) {
+    Ok(_) => ()
+    Err(message) => return Err(message)
   }
   match rollback_adapter_transaction(with_manifest) {
     Ok(_) => Ok(manifest_path)

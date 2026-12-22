@@ -397,6 +397,12 @@ async fn run_inner(
 async fn read_stable_input(
   input_path : String,
 ) -> Result[@moonframe.DataFrame, String] {
+  let initial_kind = @fs.kind(input_path) catch {
+    error => return Err("cannot read input: \{error}")
+  }
+  if initial_kind != @fs.FileKind::Regular {
+    return Err("input must be a regular file")
+  }
   let file = @fs.open(input_path, mode=@fs.Mode::ReadOnly) catch {
     error => return Err("cannot read input: \{error}")
   }

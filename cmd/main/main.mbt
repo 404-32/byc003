@@ -40,6 +40,12 @@ fn utf8_byte_length(text : StringView) -> Int64 {
 
 ///|
 async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
+  let initial_kind = @fs.kind(path) catch {
+    error => raise Failure::Failure("cannot read \{path}: \{error}")
+  }
+  if initial_kind != @fs.FileKind::Regular {
+    raise Failure::Failure("\{path}: expected a regular file")
+  }
   let file = @fs.open(path, mode=@fs.Mode::ReadOnly) catch {
     error => raise Failure::Failure("cannot read \{path}: \{error}")
   }

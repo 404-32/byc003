@@ -100,9 +100,15 @@ The CLI coordinates the two final outputs with a transaction manifest in the
 system temporary directory. Existing outputs are moved to same-directory
 backups before publication; handled failures restore them automatically. On
 interruption, `moon run cmd/main -- recover <run-id>` validates the resolved
-manifest paths and restores both outputs before deleting the manifest. If the
-system temporary directory is lost before recovery, that recovery record is
-unavailable. Direct `run_dataframe_adapter` callers still receive events for
+manifest paths and restores both outputs before deleting the manifest.
+Manifest, output, and backup paths must be pairwise distinct under exact,
+case, and filesystem-normalization alias checks; a manifest that aliases an
+output or backup is rejected before recovery changes files. Recovery reads a
+regular manifest through a shared lock, rejects manifests over 1 MiB or that
+change during reading, and ignores empty `TEMP`/`TMP` (or `TMPDIR` on POSIX)
+values so a relative manifest is never spilled into the working directory. If
+the system temporary directory is lost before recovery, that recovery record
+is unavailable. Direct `run_dataframe_adapter` callers still receive events for
 their own publication and remain responsible for coordinating that second
 write.
 
@@ -129,7 +135,11 @@ OpenLineage schema, and proves a hardlink alias leaves the CSV bytes unchanged
 while publishing a valid detached Parquet file. It verifies handled-failure
 rollback, successful replacement of existing outputs, recovery of both partial
 and existing-output transactions, and rejection of an invalid manifest whose
-backup path escapes the output directory.
+backup path escapes the output directory. It also checks manifest/output
+collisions (including case-equivalent paths on case-insensitive filesystems),
+cross-role backup collisions, a backup alias to the manifest itself, oversized
+or changing manifest bounds, and empty temporary-directory environment
+fallback/failure behavior.
 
 The standalone adapter module declares `wasm` and `native` support because its
 atomic filesystem publication uses MoonBit's async filesystem backend. The

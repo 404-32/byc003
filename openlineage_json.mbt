@@ -1054,6 +1054,10 @@ fn encode_schema_facet(dataset : DatasetRef, producer : String) -> Json {
   }
   let fields = encode_schema_field_values(dataset.schema, existing_fields)
   let facet = clone_map(existing_facet)
+  match facet.get("_deleted") {
+    Some(True) => facet.remove("_deleted")
+    _ => ()
+  }
   if !facet.contains("_producer") {
     facet.set("_producer", Json::string(producer))
   }
@@ -1070,7 +1074,15 @@ pub fn encode_dataset(dataset : DatasetRef, producer : String) -> Json {
   object.set("namespace", Json::string(dataset.id.namespace_id))
   object.set("name", Json::string(dataset.id.name))
   let facets = clone_map(dataset.facets)
-  if !dataset.schema.is_empty() {
+  let active_schema_facet = match facets.get("schema") {
+    Some(Object(value)) =>
+      match value.get("_deleted") {
+        Some(True) => false
+        _ => true
+      }
+    _ => false
+  }
+  if !dataset.schema.is_empty() || active_schema_facet {
     facets.set("schema", encode_schema_facet(dataset, producer))
   }
   if dataset.has_facets || !facets.is_empty() {

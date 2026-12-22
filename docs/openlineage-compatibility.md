@@ -35,7 +35,9 @@ MoonLineage currently supports the three OpenLineage core event families:
   positions with exact decimal-integer validation, nested fields, and the
   MoonLineage nullability extension.
 - Boolean `_deleted` metadata on Job/Dataset facets; deleted schema facets stay
-  lossless in events but are not projected as active schema fields.
+  lossless in events but are not projected as active schema fields. Clearing a
+  decoded active schema replaces preserved raw fields with `fields: []`, while
+  adding fields to a deleted facet clears `_deleted` during encoding.
 - Unknown facet payloads and extension properties are retained.
 - Numeric literal spellings in parsed event and snapshot text are retained, so
   lossless round trips do not expand scientific notation or decimal padding.

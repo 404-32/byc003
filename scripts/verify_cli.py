@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -12,7 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_cli(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+def run_cli(
+    moon: str,
+    args: list[str],
+    timeout: float | None = None,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [moon, "run", "cmd/main", "--", *args],
         cwd=ROOT,
@@ -20,6 +25,7 @@ def run_cli(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        timeout=timeout,
     )
 
 
@@ -1467,6 +1473,25 @@ def main() -> int:
             "regular file" in directory_result.stderr,
             "directory input diagnostic is missing",
         )
+        if hasattr(os, "mkfifo"):
+            fifo_input = temp_root / "blocking-input.fifo"
+            os.mkfifo(fifo_input)
+            try:
+                fifo_result = run_cli(
+                    args.moon,
+                    ["validate", str(fifo_input)],
+                    timeout=10,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise AssertionError(
+                    "non-regular FIFO input blocked before the regular-file check"
+                ) from error
+            expect(
+                fifo_result.returncode == 2
+                and "regular file" in fifo_result.stderr,
+                "FIFO input must fail fast with a regular-file diagnostic: "
+                f"{fifo_result.stderr}",
+            )
 
         deleted_schema = temp_root / "deleted-schema.json"
         deleted_payload = json.loads(

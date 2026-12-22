@@ -2525,6 +2525,50 @@ test "updated nested schema children replace stale raw facet fields" {
 }
 
 ///|
+test "clearing decoded schema replaces stale persisted fields" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-22T21:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"79999999-9999-4999-8999-999999999999"},"job":{"namespace":"check","name":"cleared-schema"},"outputs":[{"namespace":"check","name":"cleared-schema","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","custom":"keep","fields":[{"name":"legacy","type":"STRING","description":"old-meta"}]}}}]}
+  let event = @moonlineage.decode_run_event_text(source).unwrap()
+  assert_eq(event.outputs[0].schema.length(), 1)
+  event.outputs[0].schema.clear()
+  let encoded = @moonlineage.encode_run_event_text(event)
+  assert_true(encoded.contains("\"custom\":\"keep\""))
+  assert_false(encoded.contains("old-meta"))
+  assert_false(encoded.contains("\"name\":\"legacy\""))
+  let decoded = @moonlineage.decode_run_event_text(encoded).unwrap()
+  assert_eq(decoded.outputs[0].schema.length(), 0)
+  let graph = @moonlineage.LineageGraph::new()
+  assert_true(graph.apply(event))
+  let replayed = @moonlineage.replay_snapshot_json_text(
+    graph.snapshot_json_text(),
+  ).unwrap()
+  match replayed.source_events()[0] {
+    @moonlineage.Run(replayed_event) =>
+      assert_eq(replayed_event.outputs[0].schema.length(), 0)
+    _ => fail("snapshot must preserve the cleared RunEvent")
+  }
+}
+
+///|
+test "reviving a deleted schema facet clears deletion state" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-22T21:01:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"7aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},"job":{"namespace":"check","name":"revived-schema"},"outputs":[{"namespace":"check","name":"revived-schema","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","_deleted":true,"custom":"keep","fields":[]}}}]}
+  let event = @moonlineage.decode_run_event_text(source).unwrap()
+  assert_eq(event.outputs[0].schema.length(), 0)
+  let deleted = @moonlineage.encode_run_event_text(event)
+  assert_true(deleted.contains("\"_deleted\":true"))
+  event.outputs[0].schema.push(
+    @moonlineage.SchemaField::new("fresh", "LONG", false),
+  )
+  let active = @moonlineage.encode_run_event_text(event)
+  assert_false(active.contains("\"_deleted\":true"))
+  assert_true(active.contains("\"custom\":\"keep\""))
+  let decoded = @moonlineage.decode_run_event_text(active).unwrap()
+  assert_eq(decoded.outputs[0].schema.length(), 1)
+  assert_eq(decoded.outputs[0].schema[0].name, "fresh")
+}
+
+///|
 test "contains_dataset distinguishes referenced and unknown datasets" {
   let graph = @moonlineage.LineageGraph::new()
   let raw = @moonlineage.DatasetId::new("s3", "raw/orders")
