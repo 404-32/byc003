@@ -529,8 +529,11 @@ async fn read_transaction_manifest_text(
   let before_mtime = file.mtime() catch {
     _ => return Err("invalid transaction manifest: cannot inspect manifest")
   }
-  let text = file.text.read_all() catch {
+  let bytes = file.read_exactly(size.to_int()) catch {
     _ => return Err("invalid transaction manifest: cannot read manifest")
+  }
+  let text = @utf8.decode(bytes) catch {
+    _ => return Err("invalid transaction manifest: malformed UTF-8")
   }
   let after_size = file.size() catch {
     _ => return Err("invalid transaction manifest: cannot inspect manifest")

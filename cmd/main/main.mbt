@@ -68,9 +68,12 @@ async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
   let before_mtime = file.mtime() catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
-  let text = file.text.read_all() catch {
+  let bytes = file.read_exactly(size.to_int()) catch {
     error =>
       raise Failure::Failure("cannot read \{path}: \{@debug.to_string(error)}")
+  }
+  let text = @utf8.decode(bytes) catch {
+    _ => raise Failure::Failure("cannot read \{path}: MalformedText")
   }
   let after_size = file.size() catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")

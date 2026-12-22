@@ -104,9 +104,10 @@ manifest paths and restores both outputs before deleting the manifest.
 Manifest, output, and backup paths must be pairwise distinct under exact,
 case, and filesystem-normalization alias checks; a manifest that aliases an
 output or backup is rejected before recovery changes files. Recovery reads a
-regular manifest through a shared lock, rejects manifests over 1 MiB or that
-change during reading, and ignores empty `TEMP`/`TMP` (or `TMPDIR` on POSIX)
-values so a relative manifest is never spilled into the working directory. If
+regular manifest through a shared lock with a validated-size bounded read,
+rejects manifests over 1 MiB or that change during reading, and ignores empty
+`TEMP`/`TMP` (or `TMPDIR` on POSIX) values so a relative manifest is never
+spilled into the working directory. If
 the system temporary directory is lost before recovery, that recovery record
 is unavailable. Direct `run_dataframe_adapter` callers still receive events for
 their own publication and remain responsible for coordinating that second

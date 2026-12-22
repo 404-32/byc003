@@ -106,7 +106,8 @@ events/schemas (258 for the snapshot envelope) before parsing; programmatic
 `Json` decoder inputs are checked with the same limits using an explicit stack.
 Input paths are checked for regular-file kind before open to avoid blocking on
 FIFOs/devices, then opened once, shared-locked, decoded through the opened
-handle, and rechecked for size/mtime changes. Snapshots are
+handle by reading exactly the validated byte count, and rechecked for
+size/mtime changes. Snapshots are
 serialized as compact JSON with preserved number literals. Human-readable
 dataset and job labels, error diagnostics, and JSON string values
 escape ASCII/C1 controls, Unicode line separators, and all standard
