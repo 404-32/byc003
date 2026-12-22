@@ -659,6 +659,101 @@ fn normalize_path_case(value : String) -> String {
 }
 
 ///|
+fn snapshot_lock_casefold(value : String) -> String {
+  let lowered = StringBuilder()
+  for char in value {
+    lowered.write_char(char.to_ascii_lowercase())
+  }
+  lowered.to_string()
+}
+
+///|
+fn snapshot_lock_nonempty_env(name : String) -> String? {
+  match @env.get_env_var(name) {
+    Some(value) => if value.is_empty() { None } else { Some(value) }
+    None => None
+  }
+}
+
+///|
+fn snapshot_lock_temp_dir() -> String? {
+  if @path.sep == '\\' {
+    match snapshot_lock_nonempty_env("TEMP") {
+      Some(value) => Some(value)
+      None =>
+        match snapshot_lock_nonempty_env("TMP") {
+          Some(value) => Some(value)
+          None => None
+        }
+    }
+  } else {
+    match snapshot_lock_nonempty_env("TMPDIR") {
+      Some(value) => Some(value)
+      None => Some("/tmp")
+    }
+  }
+}
+
+///|
+async fn snapshot_lock_identity(path : String) -> String {
+  let raw = @path.Path(path)
+  let parent = raw.dirname().to_string()
+  let parent_real = @fs.realpath(parent) catch {
+    _ => {
+      let resolved_parent = @path.Path(parent).resolve() catch {
+        _ => @path.Path(parent).normalize()
+      }
+      resolved_parent.to_string()
+    }
+  }
+  let identity = @path.Path(parent_real)
+    .join(@path.Path(raw.basename().to_owned()))
+    .to_string()
+  snapshot_lock_casefold(identity)
+}
+
+///|
+fn snapshot_lock_shard(identity : String) -> String {
+  let mut hash = 14695981039346656037UL
+  for unit in identity.code_units() {
+    hash = (hash ^ unit.to_uint64()) * 1099511628211UL
+  }
+  (hash % 256UL).to_string(radix=16)
+}
+
+///|
+async fn acquire_snapshot_update_lock(
+  output_path : String,
+) -> Result[@fs.File, String] {
+  let identity = snapshot_lock_identity(output_path)
+  let shard = snapshot_lock_shard(identity)
+  let directory = match snapshot_lock_temp_dir() {
+    None => return Err("cannot determine the system temporary directory")
+    Some(value) => value
+  }
+  let lock_path = @path.Path(directory)
+    .join(@path.Path("moonlineage-snapshot-output-\{shard}.lock"))
+    .to_string()
+  if snapshot_lock_identity(lock_path) == identity {
+    return Err("snapshot output path collides with the coordination lock")
+  }
+  let file = @fs.open(
+    lock_path,
+    mode=@fs.Mode::ReadWrite,
+    create_mode=@fs.CreateMode::OpenOrCreate,
+  ) catch {
+    error => return Err("cannot open snapshot update lock: \{error}")
+  }
+  file.lock(@fs.Lock::Exclusive) catch {
+    _ => {
+      file.close()
+      return Err("cannot lock snapshot update output")
+    }
+  }
+  Ok(file)
+}
+
+///|
 async fn aliases_existing_file(
   input_path : String,
   output_path : String,
@@ -696,6 +791,14 @@ async fn update_snapshot_file(
     raise Failure::Failure(
       "events input and snapshot output paths must be distinct",
     )
+  }
+  let output_lock = match acquire_snapshot_update_lock(output_path) {
+    Ok(value) => value
+    Err(message) => raise Failure::Failure(message)
+  }
+  defer {
+    output_lock.unlock()
+    output_lock.close()
   }
   let graph = load_snapshot(snapshot_path)
   let events = load_events(events_path)

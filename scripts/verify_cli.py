@@ -1155,6 +1155,103 @@ def main() -> int:
             and updated_snapshot.read_bytes() == updated_before_invalid,
             "failed snapshot update must preserve the destination snapshot",
         )
+        concurrent_base_events = temp_root / "concurrent-base.ndjson"
+        concurrent_base_events.write_text(
+            first_order + "\n",
+            encoding="utf-8",
+        )
+        concurrent_snapshot = temp_root / "concurrent-update.snapshot.json"
+        concurrent_base = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(concurrent_base_events),
+                str(concurrent_snapshot),
+            ],
+        )
+        expect(
+            concurrent_base.returncode == 0,
+            f"concurrent snapshot base creation failed:\n"
+            f"{concurrent_base.stdout}\n{concurrent_base.stderr}",
+        )
+        concurrent_updates = []
+        for index in range(4):
+            event = {
+                "eventType": "COMPLETE",
+                "eventTime": f"2026-12-03T09:1{index}:00Z",
+                "producer": "https://github.com/404-32/byc003",
+                "schemaURL": (
+                    "https://openlineage.io/spec/2-0-2/"
+                    "OpenLineage.json#/$defs/RunEvent"
+                ),
+                "run": {
+                    "runId": (
+                        "44444444-4444-4444-8444-"
+                        f"55555555555{index}"
+                    ),
+                },
+                "job": {
+                    "namespace": "orders",
+                    "name": f"concurrent_{index}",
+                },
+                "inputs": [],
+                "outputs": [
+                    {
+                        "namespace": "s3",
+                        "name": f"concurrent-{index}",
+                    }
+                ],
+            }
+            path = temp_root / f"concurrent-update-{index}.ndjson"
+            path.write_text(
+                json.dumps(event, separators=(",", ":")) + "\n",
+                encoding="utf-8",
+            )
+            concurrent_updates.append(path)
+        processes = [
+            subprocess.Popen(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    "snapshot-update",
+                    str(concurrent_snapshot),
+                    str(update_path),
+                    str(concurrent_snapshot),
+                ],
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+            )
+            for update_path in concurrent_updates
+        ]
+        concurrent_results = [
+            process.communicate(timeout=30)
+            for process in processes
+        ]
+        expect(
+            all(process.returncode == 0 for process in processes),
+            "concurrent in-place snapshot updates must all succeed: "
+            f"{[(process.returncode, result) for process, result in zip(processes, concurrent_results)]}",
+        )
+        concurrent_payload = json.loads(
+            concurrent_snapshot.read_text(encoding="utf-8")
+        )
+        concurrent_jobs = {
+            event["job"]["name"]
+            for event in concurrent_payload["events"]
+        }
+        expect(
+            len(concurrent_payload["events"]) == 5
+            and {
+                f"concurrent_{index}" for index in range(4)
+            }.issubset(concurrent_jobs),
+            "serialized in-place snapshot updates lost an update: "
+            f"{concurrent_jobs}",
+        )
         big_number_prefix = (
             '{"eventType":"COMPLETE","eventTime":"2026-12-19T10:00:00Z",'
             '"producer":"https://example.com/producer","schemaURL":'

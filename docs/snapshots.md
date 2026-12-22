@@ -62,9 +62,13 @@ uses bounded 1-4 character exclusive candidate names that fit beside a short
 destination basename and retry collisions without reusing the output name.
 `snapshot-update` loads and verifies both inputs before writing, preserves the
 original ingestion order, de-duplicates exact semantic duplicates, and never
-replaces the destination when validation or the output budget fails. Snapshot
-updates remain whole-file rewrites; incremental database indexes, concurrent
-writers merging, and snapshot compression remain future work.
+replaces the destination when validation or the output budget fails. In-place
+updates to the same snapshot output acquire an exclusive sharded advisory lock
+before reading the base snapshot, so concurrent batches are applied in
+sequence without losing updates. Snapshot updates remain whole-file rewrites;
+merging concurrent streams into a shared distinct destination from an
+unchanged base, incremental database indexes, and snapshot compression remain
+future work.
 Using the base snapshot itself as the output path is supported as an atomic
 in-place update; format-changing overwrites of the events input are rejected.
 An abrupt process kill before the final rename can leave a staging file, but

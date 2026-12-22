@@ -58,6 +58,7 @@ CLI_SCENARIOS = [
     "cli/snapshot-update-invalid-preserves",
     "cli/snapshot-update-events-output-rejected",
     "cli/snapshot-update-inputs-identical-rejected",
+    "cli/concurrent-snapshot-update-serialized",
     "cli/max-path-atomic-output",
     "cli/exact-number-dedup",
     "cli/snapshot-depth-boundary",
