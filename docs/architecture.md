@@ -124,7 +124,9 @@ the output basename. Adapter CLI publication across Parquet and events is
 coordinated by a validated system-temporary transaction manifest with backups,
 automatic rollback, and explicit recovery. Manifest reads are regular-file
 checked, shared-locked, and bounded to 1 MiB; manifest, output, and backup paths
-must be pairwise distinct under OS alias rules before any file is changed. Core
+must be pairwise distinct under OS alias rules before any file is changed. The
+adapter library reads CSV bytes from its locked handle and parses the decoded
+text in memory, so it does not reopen the input path. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

@@ -115,6 +115,7 @@ ADAPTER_SCENARIOS = [
     "adapter/diagnostic-control-escaping",
     "adapter/nullable-key-cleaning-values",
     "adapter/missing-column-clean-failure",
+    "adapter/invalid-utf8-input-rejected",
     "adapter/oversized-input-clean-failure",
     "adapter/native-module-tests",
     "adapter/native-cli-smoke",

@@ -585,6 +585,33 @@ def main() -> int:
         if bad_events.exists():
             raise AssertionError("failed adapter run must not emit lineage events")
 
+        invalid_utf8_csv = root / "invalid-utf8.csv"
+        invalid_utf8_csv.write_bytes(b"order_id,amount\nA-1,\xff\n")
+        invalid_utf8_parquet = root / "invalid-utf8.parquet"
+        invalid_utf8_events = root / "invalid-utf8.ndjson"
+        invalid_utf8 = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(invalid_utf8_csv),
+                str(invalid_utf8_parquet),
+                str(invalid_utf8_events),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "MalformedText" not in invalid_utf8.stderr
+            or invalid_utf8_parquet.exists()
+            or invalid_utf8_events.exists()
+        ):
+            raise AssertionError(
+                "invalid UTF-8 CSV must fail on the locked-handle read without "
+                f"creating outputs: {invalid_utf8.stderr}"
+            )
+
         rollback_parquet = root / "rollback.parquet"
         rollback_events = root / "rollback.ndjson"
         rollback_parquet.write_bytes(b"previous-parquet")

@@ -425,8 +425,11 @@ async fn read_stable_input(
   let before_realpath = @fs.realpath(input_path) catch {
     error => return Err("cannot resolve input identity: \{error}")
   }
-  let raw = @moonframe.read_csv(input_path) catch {
-    error => return Err(error.to_string())
+  let bytes = file.read_exactly(size.to_int()) catch {
+    _ => return Err("cannot read input")
+  }
+  let text = @utf8.decode(bytes) catch {
+    _ => return Err("cannot read input: MalformedText")
   }
   let after_size = file.size() catch {
     error => return Err("cannot inspect input: \{error}")
@@ -441,6 +444,9 @@ async fn read_stable_input(
     after_mtime != before_mtime ||
     normalize_path_case(after_realpath) != normalize_path_case(before_realpath) {
     return Err("input changed while reading; retry with a stable file")
+  }
+  let raw = @moonframe_io.parse_csv_str(text) catch {
+    error => return Err(error.to_string())
   }
   Ok(raw)
 }

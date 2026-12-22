@@ -63,8 +63,11 @@ characters so hostile paths cannot inject terminal sequences or forge lines.
 The CLI requires a regular input file, rejects inputs above 64 MiB before
 MoonFrame reads them, and exits with a diagnostic when the input is a directory
 or another special file. Both the library and CLI open the CSV once, acquire a
-shared advisory lock, check size/mtime before and after reading, and fail if
-the source changes during the read. Parquet and lineage event files are each written
+shared advisory lock, read exactly the validated byte count, strictly decode
+UTF-8, check size/mtime/realpath before and after reading, and fail if the
+source changes during the read. The decoded text goes to MoonFrame's
+`parse_csv_str` in memory instead of reopening the path, so the locked handle
+and 64 MiB allocation bound cover the actual CSV read. Parquet and lineage event files are each written
 through a uniquely named short-prefix same-directory temporary file, so
 near-limit output basenames remain usable, and replaced atomically.
 At the Windows max-path boundary, including long parent directories with
