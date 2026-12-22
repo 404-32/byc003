@@ -1053,8 +1053,12 @@ def main() -> int:
             expected=2,
         )
         if (
-            "collide with the transaction manifest"
-            not in self_backup_recovery.stderr
+            (
+                "collide with the transaction manifest"
+                not in self_backup_recovery.stderr
+                and "transaction paths must use distinct paths"
+                not in self_backup_recovery.stderr
+            )
             or self_backup_output.read_bytes() != b"new-parquet"
             or self_backup_events.read_bytes() != b"new-events"
             or not self_backup_manifest.exists()
