@@ -107,7 +107,9 @@ events/schemas (258 for the snapshot envelope) before parsing; programmatic
 Input paths are checked for regular-file kind before open to avoid blocking on
 FIFOs/devices, then opened once, shared-locked, decoded through the opened
 handle by reading exactly the validated byte count, and rechecked for
-size/mtime changes. Snapshots are
+path and handle size/mtime changes. NDJSON records are scanned by reusing
+string views between newline code units rather than materializing a split
+array for every physical line. Snapshots are
 serialized as compact JSON with preserved number literals. Human-readable
 dataset and job labels, error diagnostics, and JSON string values
 escape ASCII/C1 controls, Unicode line separators, and all standard
@@ -115,7 +117,9 @@ escape ASCII/C1 controls, Unicode line separators, and all standard
 forge report lines. JSON values use `\uXXXX` escapes inside strings and remain
 semantically identical for consumers. CLI and adapter output staging files are
 created exclusively before writing, then atomically renamed after the event
-stream is synced or the staged Parquet file is reopened and validated.
+stream is synced or the staged Parquet file is reopened and validated. Text
+staging writes through the exclusively created file handle before syncing,
+closing, and renaming.
 Staging paths use short fixed-prefix names in the destination directory instead
 of appending long suffixes to near-limit output basenames. When a Windows
 destination parent is near `MAX_PATH`, root CLI and adapter staging switch to
@@ -125,13 +129,17 @@ coordinated by a validated system-temporary transaction manifest with backups,
 automatic rollback, and explicit recovery. Manifest reads are regular-file
 checked, shared-locked, and bounded to 1 MiB; manifest, output, and backup paths
 must be pairwise distinct under OS alias rules before any file is changed.
-In-place `snapshot-update` commands acquire an exclusive sharded output lock
-in the system temporary directory before loading the base snapshot. The
+In-place `snapshot-update` commands acquire a read-only-opened exclusive
+sharded output lock in the system temporary directory before loading the base
+snapshot. The
 adapter library reads CSV bytes from its locked handle and parses the decoded
 text in memory, so it does not reopen the input path. Adapter CLI writers that
 share an output path acquire ordered, sharded exclusive advisory locks in the
 system temporary directory and hold them through publication or recovery, so
-overlapping different-run publications cannot mix Parquet and event pairs. Core
+overlapping different-run publications cannot mix Parquet and event pairs.
+Valid incomplete transaction manifests with overlapping outputs block new runs
+until recovered. Programmatic events are depth-checked and normalized through
+the official decoders before graph state stores them. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

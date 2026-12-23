@@ -45,6 +45,10 @@ MoonLineage currently supports the three OpenLineage core event families:
   distinguished and preserved. Adding datasets to a decoded sparse RunEvent
   or JobEvent causes the corresponding array to be emitted and retained in
   snapshots instead of being hidden by the earlier absence flag.
+- Programmatic events admitted to a graph are encoded and passed through the
+  same RunEvent, JobEvent, or DatasetEvent decoder used for text input.
+  Invalid metadata, over-depth facets or schema trees, duplicate fields, and
+  other non-replayable values are not stored in graph state.
 - Repeated RUNNING and OTHER events are retained when their content differs.
 - Idempotency buckets use an order-independent structural JSON fingerprint and
   canonical exact-decimal number keys followed by exact recursive equality, so

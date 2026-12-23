@@ -372,6 +372,18 @@ def main() -> int:
                 f"{result.stderr}"
             )
 
+        blank_flood = root / "blank-line-flood.ndjson"
+        blank_flood.write_bytes(b"\n" * 5_000_000)
+        result = run_cli(args.moon, blank_flood, mode_args)
+        if (
+            result.returncode != 2
+            or "input contains no OpenLineage events" not in result.stderr
+        ):
+            raise AssertionError(
+                "blank-line flood must fail as an empty event stream without "
+                f"materializing a split array: {result.stderr}"
+            )
+
         exact_event = copy.deepcopy(BASE)
         exact_event["x-padding"] = ""
         exact_overhead = len(
@@ -585,7 +597,7 @@ def main() -> int:
     print(
         f"MoonLineage input matrix: 1 valid baseline, 4 accepted boundary cases, "
         f"1 max-scale roundtrip, {len(matrix)} malformed, and "
-        "8 resource-limit failures passed"
+        "9 resource-limit failures passed"
     )
     return 0
 

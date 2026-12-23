@@ -212,15 +212,36 @@ pub fn DatasetRef::with_facets(
 }
 
 ///|
+priv enum SchemaFieldCloneTask {
+  CloneSchemaField(SchemaField, Array[SchemaField])
+}
+
+///|
 fn clone_schema_fields(fields : Array[SchemaField]) -> Array[SchemaField] {
-  let result = []
-  for field in fields {
-    result.push({
-      name: field.name,
-      data_type: field.data_type,
-      nullable: field.nullable,
-      children: clone_schema_fields(field.children),
-    })
+  let result : Array[SchemaField] = []
+  let tasks : Array[SchemaFieldCloneTask] = []
+  let mut index = fields.length() - 1
+  while index >= 0 {
+    tasks.push(CloneSchemaField(fields[index], result))
+    index -= 1
+  }
+  while !tasks.is_empty() {
+    match tasks.unsafe_pop() {
+      CloneSchemaField(field, target) => {
+        let children : Array[SchemaField] = []
+        target.push({
+          name: field.name,
+          data_type: field.data_type,
+          nullable: field.nullable,
+          children,
+        })
+        let mut child_index = field.children.length() - 1
+        while child_index >= 0 {
+          tasks.push(CloneSchemaField(field.children[child_index], children))
+          child_index -= 1
+        }
+      }
+    }
   }
   result
 }
@@ -555,6 +576,105 @@ pub struct LineageGraph {
   priv mut loaded_event_count : Int32
   priv source_events : Array[OpenLineageEvent]
   priv source_event_indices : Map[String, Array[Int32]]
+}
+
+///|
+fn json_map_within_encoded_depth(
+  values : Map[String, Json],
+  prefix_depth : Int32,
+) -> Bool {
+  let limit = MAX_JSON_NESTING_DEPTH - prefix_depth
+  if limit <= 0 {
+    return false
+  }
+  validate_json_value_nesting_limit(Json::object(values), limit) is Ok(_)
+}
+
+///|
+fn schema_fields_within_encoded_depth(
+  fields : Array[SchemaField],
+  start_depth : Int32,
+) -> Bool {
+  let pending_fields : Array[Array[SchemaField]] = [fields]
+  let pending_depths : Array[Int32] = [start_depth]
+  while !pending_fields.is_empty() {
+    let current = pending_fields.unsafe_pop()
+    let depth = pending_depths.unsafe_pop()
+    if depth > MAX_JSON_NESTING_DEPTH {
+      return false
+    }
+    let child_depth = depth + 2
+    for field in current {
+      if !field.children.is_empty() {
+        if child_depth > MAX_JSON_NESTING_DEPTH {
+          return false
+        }
+        pending_fields.push(field.children)
+        pending_depths.push(child_depth)
+      }
+    }
+  }
+  true
+}
+
+///|
+fn dataset_ref_within_encoded_depth(
+  dataset : DatasetRef,
+  dataset_depth : Int32,
+) -> Bool {
+  json_map_within_encoded_depth(dataset.extensions, dataset_depth - 1) &&
+  json_map_within_encoded_depth(dataset.facets, dataset_depth) &&
+  json_map_within_encoded_depth(dataset.input_facets, dataset_depth) &&
+  json_map_within_encoded_depth(dataset.output_facets, dataset_depth) &&
+  schema_fields_within_encoded_depth(dataset.schema, dataset_depth + 4)
+}
+
+///|
+fn lineage_event_within_encoded_depth(event : LineageEvent) -> Bool {
+  if !json_map_within_encoded_depth(event.extensions, 0) ||
+    !json_map_within_encoded_depth(event.run_extensions, 1) ||
+    !json_map_within_encoded_depth(event.run_facets, 2) ||
+    !json_map_within_encoded_depth(event.job_extensions, 1) ||
+    !json_map_within_encoded_depth(event.job_facets, 2) {
+    return false
+  }
+  for dataset in event.inputs {
+    if !dataset_ref_within_encoded_depth(dataset, 3) {
+      return false
+    }
+  }
+  for dataset in event.outputs {
+    if !dataset_ref_within_encoded_depth(dataset, 3) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn job_event_within_encoded_depth(event : JobEvent) -> Bool {
+  if !json_map_within_encoded_depth(event.extensions, 0) ||
+    !json_map_within_encoded_depth(event.job_extensions, 1) ||
+    !json_map_within_encoded_depth(event.job_facets, 2) {
+    return false
+  }
+  for dataset in event.inputs {
+    if !dataset_ref_within_encoded_depth(dataset, 3) {
+      return false
+    }
+  }
+  for dataset in event.outputs {
+    if !dataset_ref_within_encoded_depth(dataset, 3) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn dataset_event_within_encoded_depth(event : DatasetEvent) -> Bool {
+  json_map_within_encoded_depth(event.extensions, 0) &&
+  dataset_ref_within_encoded_depth(event.dataset, 2)
 }
 
 ///|
@@ -1243,12 +1363,19 @@ fn run_record_precedes_record(left : RunRecord, right : RunRecord) -> Bool {
 
 ///|
 pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
+  if parse_event_time(event.event_time) is Invalid ||
+    !lineage_event_within_encoded_depth(event) {
+    return false
+  }
+  let event = match decode_run_event(encode_run_event(event)) {
+    Ok(value) => value
+    Err(_) => return false
+  }
   let lookup_source = Run(event)
   let source_key = source_event_bucket_key(lookup_source)
   if contains_source_event(self, lookup_source, source_key) {
     return false
   }
-  let event = clone_lineage_event(event)
   let source_event = Run(event)
   let ingestion_order = self.next_event_order
   self.next_event_order += 1
@@ -1314,12 +1441,19 @@ pub fn LineageGraph::apply_job_event(
   self : LineageGraph,
   event : JobEvent,
 ) -> Unit {
+  if parse_event_time(event.event_time) is Invalid ||
+    !job_event_within_encoded_depth(event) {
+    return
+  }
+  let event = match decode_job_event(encode_job_event(event)) {
+    Ok(value) => value
+    Err(_) => return
+  }
   let lookup_source = Job(event)
   let source_key = source_event_bucket_key(lookup_source)
   if contains_source_event(self, lookup_source, source_key) {
     return
   }
-  let event = clone_job_event(event)
   let source_event = Job(event)
   record_source_event(self, source_event, source_key)
   self.loaded_event_count += 1
@@ -1375,12 +1509,19 @@ pub fn LineageGraph::apply_dataset_event(
   self : LineageGraph,
   event : DatasetEvent,
 ) -> Unit {
+  if parse_event_time(event.event_time) is Invalid ||
+    !dataset_event_within_encoded_depth(event) {
+    return
+  }
+  let event = match decode_dataset_event(encode_dataset_event(event)) {
+    Ok(value) => value
+    Err(_) => return
+  }
   let lookup_source = Dataset(event)
   let source_key = source_event_bucket_key(lookup_source)
   if contains_source_event(self, lookup_source, source_key) {
     return
   }
-  let event = clone_dataset_event(event)
   let source_event = Dataset(event)
   record_source_event(self, source_event, source_key)
   self.loaded_event_count += 1
@@ -1698,50 +1839,94 @@ fn schema_path(prefix : String, name : String) -> String {
 }
 
 ///|
+priv enum SchemaDiffTask {
+  DiffOldField(SchemaField, Map[String, SchemaField], String)
+  DiffAddedFields(Array[SchemaField], Map[String, Bool], String)
+}
+
+///|
+fn schema_fields_by_name(
+  fields : Array[SchemaField],
+) -> Map[String, SchemaField] {
+  let by_name : Map[String, SchemaField] = Map([])
+  for field in fields {
+    by_name.set(field.name, field)
+  }
+  by_name
+}
+
+///|
+fn schema_field_names(fields : Array[SchemaField]) -> Map[String, Bool] {
+  let before_names : Map[String, Bool] = Map([])
+  for field in fields {
+    before_names.set(field.name, true)
+  }
+  before_names
+}
+
+///|
 fn diff_schema_fields(
   before : Array[SchemaField],
   after : Array[SchemaField],
   prefix : String,
   changes : Array[SchemaChange],
 ) -> Unit {
-  let after_by_name : Map[String, SchemaField] = Map([])
-  for field in after {
-    after_by_name.set(field.name, field)
+  let tasks : Array[SchemaDiffTask] = []
+  let after_by_name = schema_fields_by_name(after)
+  tasks.push(DiffAddedFields(after, schema_field_names(before), prefix))
+  let mut index = before.length() - 1
+  while index >= 0 {
+    tasks.push(DiffOldField(before[index], after_by_name, prefix))
+    index -= 1
   }
-  let before_names : Map[String, Bool] = Map([])
-  for field in before {
-    before_names.set(field.name, true)
-  }
-  for old_field in before {
-    let path = schema_path(prefix, old_field.name)
-    match after_by_name.get(old_field.name) {
-      Some(new_field) => {
-        if old_field.data_type != new_field.data_type {
-          changes.push(
-            TypeChanged(path, old_field.data_type, new_field.data_type),
-          )
+  while !tasks.is_empty() {
+    match tasks.unsafe_pop() {
+      DiffAddedFields(new_fields, existing_names, parent_prefix) =>
+        for new_field in new_fields {
+          if existing_names.get(new_field.name) is None {
+            changes.push(
+              Added(
+                schema_path(parent_prefix, new_field.name),
+                new_field.data_type,
+              ),
+            )
+          }
         }
-        match (old_field.nullable, new_field.nullable) {
-          (Some(before), Some(after)) =>
-            if before != after {
-              changes.push(NullabilityChanged(path, before, after))
+      DiffOldField(old_field, after_by_name, parent_prefix) => {
+        let path = schema_path(parent_prefix, old_field.name)
+        match after_by_name.get(old_field.name) {
+          Some(new_field) => {
+            if old_field.data_type != new_field.data_type {
+              changes.push(
+                TypeChanged(path, old_field.data_type, new_field.data_type),
+              )
             }
-          _ => ()
+            match (old_field.nullable, new_field.nullable) {
+              (Some(before), Some(after)) =>
+                if before != after {
+                  changes.push(NullabilityChanged(path, before, after))
+                }
+              _ => ()
+            }
+            tasks.push(
+              DiffAddedFields(
+                new_field.children,
+                schema_field_names(old_field.children),
+                path,
+              ),
+            )
+            let child_after = schema_fields_by_name(new_field.children)
+            let mut child_index = old_field.children.length() - 1
+            while child_index >= 0 {
+              tasks.push(
+                DiffOldField(old_field.children[child_index], child_after, path),
+              )
+              child_index -= 1
+            }
+          }
+          None => changes.push(Removed(path, old_field.data_type))
         }
-        diff_schema_fields(
-          old_field.children,
-          new_field.children,
-          path,
-          changes,
-        )
       }
-      None => changes.push(Removed(path, old_field.data_type))
-    }
-  }
-  for new_field in after {
-    let path = schema_path(prefix, new_field.name)
-    if before_names.get(new_field.name) is None {
-      changes.push(Added(path, new_field.data_type))
     }
   }
 }

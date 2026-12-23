@@ -29,6 +29,21 @@ def run_cli(
     )
 
 
+def lock_shard_for_path(path: Path) -> str:
+    parent = os.path.realpath(str(path.parent))
+    identity = os.path.join(parent, path.name)
+    identity = "".join(
+        chr(ord(char) + 32) if "A" <= char <= "Z" else char
+        for char in identity
+    )
+    value = 14695981039346656037
+    encoded = identity.encode("utf-16-le")
+    for offset in range(0, len(encoded), 2):
+        unit = encoded[offset] | (encoded[offset + 1] << 8)
+        value = ((value ^ unit) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return format(value % 4096, "x")
+
+
 def expect(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
@@ -1252,6 +1267,100 @@ def main() -> int:
             "serialized in-place snapshot updates lost an update: "
             f"{concurrent_jobs}",
         )
+        if os.name != "nt":
+            readonly_lock = (
+                Path(tempfile.gettempdir())
+                / (
+                    "moonlineage-snapshot-output-"
+                    f"{lock_shard_for_path(concurrent_snapshot)}.lock"
+                )
+            )
+            previous_mode = (
+                readonly_lock.stat().st_mode & 0o777
+                if readonly_lock.exists()
+                else None
+            )
+            if not readonly_lock.exists():
+                readonly_lock.write_bytes(b"")
+            readonly_lock.chmod(0o444)
+            try:
+                readonly_update = run_cli(
+                    args.moon,
+                    [
+                        "snapshot-update",
+                        str(concurrent_snapshot),
+                        str(concurrent_updates[0]),
+                        str(concurrent_snapshot),
+                    ],
+                )
+                expect(
+                    readonly_update.returncode == 0
+                    and "snapshot updated: 5 unique OpenLineage events"
+                    in readonly_update.stdout,
+                    "read-only snapshot coordination lock blocked update: "
+                    f"{readonly_update.stdout}\n{readonly_update.stderr}",
+                )
+            finally:
+                if previous_mode is None:
+                    readonly_lock.unlink(missing_ok=True)
+                else:
+                    readonly_lock.chmod(previous_mode)
+        empty_temp_snapshot = temp_root / "empty-temp-base.snapshot.json"
+        empty_temp_base = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(concurrent_base_events),
+                str(empty_temp_snapshot),
+            ],
+        )
+        expect(
+            empty_temp_base.returncode == 0,
+            "failed to create the empty-temp snapshot fixture",
+        )
+        empty_temp_output = temp_root / "empty-temp-updated.snapshot.json"
+        empty_temp_env = os.environ.copy()
+        if os.name == "nt":
+            empty_temp_env["TEMP"] = ""
+            empty_temp_env["TMP"] = ""
+        else:
+            empty_temp_env["TMPDIR"] = ""
+        empty_temp_update = subprocess.run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "snapshot-update",
+                str(empty_temp_snapshot),
+                str(concurrent_updates[1]),
+                str(empty_temp_output),
+            ],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=empty_temp_env,
+        )
+        if os.name == "nt":
+            expect(
+                empty_temp_update.returncode == 2
+                and "cannot determine the system temporary directory"
+                in empty_temp_update.stderr
+                and not empty_temp_output.exists(),
+                "empty Windows TEMP/TMP must reject snapshot-update before "
+                "writing: "
+                f"{empty_temp_update.stdout}\n{empty_temp_update.stderr}",
+            )
+        else:
+            expect(
+                empty_temp_update.returncode == 0
+                and empty_temp_output.is_file(),
+                "empty POSIX TMPDIR must fall back to /tmp for snapshot "
+                "locking: "
+                f"{empty_temp_update.stdout}\n{empty_temp_update.stderr}",
+            )
         big_number_prefix = (
             '{"eventType":"COMPLETE","eventTime":"2026-12-19T10:00:00Z",'
             '"producer":"https://example.com/producer","schemaURL":'

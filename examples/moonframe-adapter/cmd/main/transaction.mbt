@@ -174,7 +174,7 @@ fn transaction_lock_shard(value : String) -> String {
   for unit in value.code_units() {
     hash = (hash ^ unit.to_uint64()) * 1099511628211UL
   }
-  (hash % 256UL).to_string(radix=16)
+  (hash % 4096UL).to_string(radix=16)
 }
 
 ///|
@@ -194,46 +194,48 @@ async fn acquire_adapter_output_locks(
   let events_identity = transaction_lock_identity(events_output)
   let parquet_shard = transaction_lock_shard(parquet_identity)
   let events_shard = transaction_lock_shard(events_identity)
-  let ordered = if parquet_shard <= events_shard {
-    [(parquet_shard, parquet_identity), (events_shard, events_identity)]
+  let shards = if parquet_shard == events_shard {
+    [parquet_shard]
+  } else if parquet_shard < events_shard {
+    [parquet_shard, events_shard]
   } else {
-    [(events_shard, events_identity), (parquet_shard, parquet_identity)]
+    [events_shard, parquet_shard]
   }
   let directory = match transaction_temp_dir() {
     None => return Err("cannot determine the system temporary directory")
     Some(value) => value
   }
-  let locks : Array[@fs.File] = []
-  let mut previous = ""
-  for entry in ordered {
-    if entry.0 != previous {
-      previous = entry.0
-      let lock_path = @path.Path(directory)
-        .join(@path.Path("moonlineage-adapter-output-\{entry.0}.lock"))
-        .to_string()
-      if transaction_lock_identity(lock_path) == entry.1 {
-        close_adapter_output_locks(locks)
-        return Err("output path collides with the adapter coordination lock")
-      }
-      let file = @fs.open(
-        lock_path,
-        mode=@fs.Mode::ReadWrite,
-        create_mode=@fs.CreateMode::OpenOrCreate,
-      ) catch {
-        _ => {
-          close_adapter_output_locks(locks)
-          return Err("cannot open the adapter output coordination lock")
-        }
-      }
-      file.lock(@fs.Lock::Exclusive) catch {
-        _ => {
-          file.close()
-          close_adapter_output_locks(locks)
-          return Err("cannot lock the adapter output paths")
-        }
-      }
-      locks.push(file)
+  let lock_paths : Array[String] = []
+  for shard in shards {
+    let lock_path = @path.Path(directory)
+      .join(@path.Path("moonlineage-adapter-output-\{shard}.lock"))
+      .to_string()
+    let lock_identity = transaction_lock_identity(lock_path)
+    if lock_identity == parquet_identity || lock_identity == events_identity {
+      return Err("output path collides with the adapter coordination lock")
     }
+    lock_paths.push(lock_path)
+  }
+  let locks : Array[@fs.File] = []
+  for lock_path in lock_paths {
+    let file = @fs.open(
+      lock_path,
+      mode=@fs.Mode::ReadOnly,
+      create_mode=@fs.CreateMode::OpenOrCreate,
+    ) catch {
+      _ => {
+        close_adapter_output_locks(locks)
+        return Err("cannot open the adapter output coordination lock")
+      }
+    }
+    file.lock(@fs.Lock::Exclusive) catch {
+      _ => {
+        file.close()
+        close_adapter_output_locks(locks)
+        return Err("cannot lock the adapter output paths")
+      }
+    }
+    locks.push(file)
   }
   Ok(locks)
 }
@@ -273,6 +275,56 @@ async fn validate_transaction_paths_distinct_os(
     left += 1
   }
   Ok(())
+}
+
+///|
+async fn find_overlapping_transaction(
+  parquet_output : String,
+  events_output : String,
+  current_run_id : String,
+) -> Result[String?, String] {
+  let directory = match transaction_temp_dir() {
+    None => return Err("cannot determine the system temporary directory")
+    Some(value) => value
+  }
+  let names = @fs.readdir(directory, include_hidden=true, sort=true) catch {
+    error => return Err("cannot inspect transaction manifests: \{error}")
+  }
+  let prefix = "moonlineage-adapter-"
+  let suffix = ".txn.json"
+  let current_name = "\{prefix}\{current_run_id}\{suffix}"
+  for name in names {
+    if name != current_name &&
+      name.has_prefix(prefix) &&
+      name.has_suffix(suffix) {
+      let path = @path.Path(directory).join(@path.Path(name)).to_string()
+      let text = match read_transaction_manifest_text(name, path) {
+        Ok(value) => value
+        Err(_) => continue
+      }
+      let value = @json.parse(text, reject_duplicate_keys=true) catch {
+        _ => continue
+      }
+      let transaction = match decode_adapter_transaction(value) {
+        Ok(value) => value
+        Err(_) => continue
+      }
+      if normalize_temp_case(name) !=
+        normalize_temp_case("\{prefix}\{transaction.run_id}\{suffix}") {
+        continue
+      }
+      if @adapter.paths_are_equivalent(
+          parquet_output,
+          transaction.parquet.output,
+        ) ||
+        @adapter.paths_are_equivalent(parquet_output, transaction.events.output) ||
+        @adapter.paths_are_equivalent(events_output, transaction.parquet.output) ||
+        @adapter.paths_are_equivalent(events_output, transaction.events.output) {
+        return Ok(Some(transaction.run_id))
+      }
+    }
+  }
+  Ok(None)
 }
 
 ///|
@@ -418,6 +470,7 @@ async fn create_transaction_manifest(
     text,
     sync=@fs.Full,
     create_mode=@fs.CreateMode::CreateNew,
+    permission=0o600,
   ) catch {
     error => return Err("cannot write transaction manifest: \{error}")
   }
@@ -466,6 +519,14 @@ async fn prepare_adapter_transaction(
       "transaction manifest and output paths must use distinct paths",
     ) {
     Ok(_) => ()
+    Err(message) => return Err(message)
+  }
+  match find_overlapping_transaction(parquet, events, run_id) {
+    Ok(Some(other_run_id)) =>
+      return Err(
+        "incomplete transaction exists for run \{other_run_id}; run recover \{other_run_id} first",
+      )
+    Ok(None) => ()
     Err(message) => return Err(message)
   }
   let parquet_existed = @fs.exists(parquet) catch {
@@ -605,12 +666,22 @@ async fn read_transaction_manifest_text(
   if path_kind != @fs.FileKind::Regular {
     return Err("invalid transaction manifest: expected a regular file")
   }
+  let initial_realpath = @fs.realpath(manifest_path) catch {
+    _ => return Err("no recoverable transaction manifest for run \{run_id}")
+  }
   let file = @fs.open(manifest_path, mode=@fs.Mode::ReadOnly) catch {
     _ => return Err("no recoverable transaction manifest for run \{run_id}")
   }
   defer file.close()
   if file.kind() != @fs.FileKind::Regular {
     return Err("invalid transaction manifest: expected a regular file")
+  }
+  let opened_realpath = @fs.realpath(manifest_path) catch {
+    _ => return Err("invalid transaction manifest: manifest changed while opening")
+  }
+  if normalize_temp_case(opened_realpath) !=
+    normalize_temp_case(initial_realpath) {
+    return Err("invalid transaction manifest: manifest changed while opening")
   }
   file.lock(@fs.Lock::Shared) catch {
     _ => return Err("invalid transaction manifest: cannot lock manifest")
@@ -626,6 +697,15 @@ async fn read_transaction_manifest_text(
   let before_mtime = file.mtime() catch {
     _ => return Err("invalid transaction manifest: cannot inspect manifest")
   }
+  let path_size = @fs.file_size(manifest_path) catch {
+    _ => return Err("invalid transaction manifest: manifest path changed")
+  }
+  let path_mtime = @fs.mtime(manifest_path) catch {
+    _ => return Err("invalid transaction manifest: manifest path changed")
+  }
+  if path_size != size || path_mtime != before_mtime {
+    return Err("invalid transaction manifest: manifest path changed")
+  }
   let bytes = file.read_exactly(size.to_int()) catch {
     _ => return Err("invalid transaction manifest: cannot read manifest")
   }
@@ -638,7 +718,20 @@ async fn read_transaction_manifest_text(
   let after_mtime = file.mtime() catch {
     _ => return Err("invalid transaction manifest: cannot inspect manifest")
   }
-  if after_size != size || after_mtime != before_mtime {
+  let after_realpath = @fs.realpath(manifest_path) catch {
+    _ => return Err("invalid transaction manifest: manifest changed while reading")
+  }
+  let after_path_size = @fs.file_size(manifest_path) catch {
+    _ => return Err("invalid transaction manifest: manifest changed while reading")
+  }
+  let after_path_mtime = @fs.mtime(manifest_path) catch {
+    _ => return Err("invalid transaction manifest: manifest changed while reading")
+  }
+  if after_size != size ||
+    after_mtime != before_mtime ||
+    after_path_size != size ||
+    after_path_mtime != before_mtime ||
+    normalize_temp_case(after_realpath) != normalize_temp_case(initial_realpath) {
     return Err("invalid transaction manifest: manifest changed while reading")
   }
   Ok(text)

@@ -74,30 +74,28 @@ fn atomic_temp_path(path : String, attempt : Int32) -> String {
 }
 
 ///|
-async fn reserve_atomic_placeholder(path : String) -> String? {
-  let placeholder = @fs.create(path, allow_existing=false) catch {
-    error => return Some(error.to_string())
-  }
-  placeholder.close()
-  None
-}
-
-///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
   let output_name = @path.Path(path).basename().to_owned()
   let mut attempt = 0
   let mut temporary = ""
   let mut last_error = "no atomic staging path was available"
+  let mut reserved_file : @fs.File? = None
   while attempt < 128 {
     let candidate = atomic_temp_path(path, attempt)
     let candidate_name = @path.Path(candidate).basename().to_owned()
     if normalize_temp_case(candidate_name) != normalize_temp_case(output_name) {
-      match reserve_atomic_placeholder(candidate) {
-        None => {
+      let placeholder : Result[@fs.File, String] = Ok(
+        @fs.create(candidate, allow_existing=false),
+      ) catch {
+        error => Err(error.to_string())
+      }
+      match placeholder {
+        Ok(file) => {
           temporary = candidate
+          reserved_file = Some(file)
           break
         }
-        Some(message) => last_error = message
+        Err(message) => last_error = message
       }
     }
     attempt += 1
@@ -107,8 +105,26 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
       "cannot reserve temporary event output for \{path}: \{last_error}",
     )
   }
-  errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
-  @fs.write_text(temporary, text, sync=@fs.Full)
+  let file = reserved_file.unwrap()
+  let mut file_closed = false
+  errdefer {
+    if !file_closed {
+      file.close()
+    }
+    @fs.remove(temporary, allow_missing=true) catch {
+      _ => ()
+    }
+  }
+  file.text.write_string(text) catch {
+    _ =>
+      raise Failure::Failure("cannot write temporary event output for \{path}")
+  }
+  file.sync(only_data=false) catch {
+    _ =>
+      raise Failure::Failure("cannot sync temporary event output for \{path}")
+  }
+  file.close()
+  file_closed = true
   @fs.rename(temporary, path, replace=true)
 }
 

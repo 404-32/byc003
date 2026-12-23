@@ -156,30 +156,28 @@ fn atomic_temp_path(path : String, attempt : Int32) -> String {
 }
 
 ///|
-async fn reserve_atomic_placeholder(path : String) -> String? {
-  let placeholder = @fs.create(path, allow_existing=false) catch {
-    error => return Some(error.to_string())
-  }
-  placeholder.close()
-  None
-}
-
-///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
   let output_name = @path.Path(path).basename().to_owned()
   let mut attempt = 0
   let mut temporary = ""
   let mut last_error = "no atomic staging path was available"
+  let mut reserved_file : @fs.File? = None
   while attempt < 128 {
     let candidate = atomic_temp_path(path, attempt)
     let candidate_name = @path.Path(candidate).basename().to_owned()
     if normalize_path_case(candidate_name) != normalize_path_case(output_name) {
-      match reserve_atomic_placeholder(candidate) {
-        None => {
+      let placeholder : Result[@fs.File, String] = Ok(
+        @fs.create(candidate, allow_existing=false),
+      ) catch {
+        error => Err(error.to_string())
+      }
+      match placeholder {
+        Ok(file) => {
           temporary = candidate
+          reserved_file = Some(file)
           break
         }
-        Some(message) => last_error = message
+        Err(message) => last_error = message
       }
     }
     attempt += 1
@@ -189,8 +187,30 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
       "cannot reserve temporary output for \{path}: \{last_error}",
     )
   }
-  errdefer (@fs.remove(temporary, allow_missing=true) catch { _ => () })
-  @fs.write_text(temporary, text, sync=@fs.Full)
+  let file = reserved_file.unwrap()
+  let mut file_closed = false
+  errdefer {
+    if !file_closed {
+      file.close()
+    }
+    @fs.remove(temporary, allow_missing=true) catch {
+      _ => ()
+    }
+  }
+  file.text.write_string(text) catch {
+    error =>
+      raise Failure::Failure(
+        "cannot write temporary output for \{path}: \{@debug.to_string(error)}",
+      )
+  }
+  file.sync(only_data=false) catch {
+    error =>
+      raise Failure::Failure(
+        "cannot sync temporary output for \{path}: \{@debug.to_string(error)}",
+      )
+  }
+  file.close()
+  file_closed = true
   @fs.rename(temporary, path, replace=true)
 }
 
@@ -492,7 +512,15 @@ async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
   let events = []
   let mut line_number = 0
   let mut event_count = 0
-  for part in text.split("\n") {
+  let mut line_start = 0
+  let mut search_start = 0
+  while true {
+    let line_end = match
+      text.clamped_view(start=search_start).find_code_unit(10) {
+      Some(relative) => search_start + relative
+      None => text.length()
+    }
+    let part = text.clamped_view(start=line_start, end=line_end)
     line_number += 1
     let line = part.trim()
     let measured_line = match part.strip_suffix("\r") {
@@ -517,6 +545,11 @@ async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
           raise Failure::Failure("line \{line_number}: \{message}")
       }
     }
+    if line_end == text.length() {
+      break
+    }
+    search_start = line_end + 1
+    line_start = search_start
   }
   if events.is_empty() {
     raise Failure::Failure("input contains no OpenLineage events")
@@ -718,7 +751,7 @@ fn snapshot_lock_shard(identity : String) -> String {
   for unit in identity.code_units() {
     hash = (hash ^ unit.to_uint64()) * 1099511628211UL
   }
-  (hash % 256UL).to_string(radix=16)
+  (hash % 4096UL).to_string(radix=16)
 }
 
 ///|
@@ -739,7 +772,7 @@ async fn acquire_snapshot_update_lock(
   }
   let file = @fs.open(
     lock_path,
-    mode=@fs.Mode::ReadWrite,
+    mode=@fs.Mode::ReadOnly,
     create_mode=@fs.CreateMode::OpenOrCreate,
   ) catch {
     error => return Err("cannot open snapshot update lock: \{error}")

@@ -64,8 +64,9 @@ destination basename and retry collisions without reusing the output name.
 original ingestion order, de-duplicates exact semantic duplicates, and never
 replaces the destination when validation or the output budget fails. In-place
 updates to the same snapshot output acquire an exclusive sharded advisory lock
-before reading the base snapshot, so concurrent batches are applied in
-sequence without losing updates. Snapshot updates remain whole-file rewrites;
+before reading the base snapshot; the lock file is opened read-only and may be
+read-only on disk, so concurrent batches are applied in sequence without
+losing updates. Snapshot updates remain whole-file rewrites;
 merging concurrent streams into a shared distinct destination from an
 unchanged base, incremental database indexes, and snapshot compression remain
 future work.

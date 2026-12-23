@@ -25,6 +25,21 @@ from verify_openlineage import (  # noqa: E402
 )
 
 
+def lock_shard_for_path(path: Path) -> str:
+    parent = os.path.realpath(str(path.parent))
+    identity = os.path.join(parent, path.name)
+    identity = "".join(
+        chr(ord(char) + 32) if "A" <= char <= "Z" else char
+        for char in identity
+    )
+    value = 14695981039346656037
+    encoded = identity.encode("utf-16-le")
+    for offset in range(0, len(encoded), 2):
+        unit = encoded[offset] | (encoded[offset + 1] << 8)
+        value = ((value ^ unit) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return format(value % 4096, "x")
+
+
 def run(
     command: list[str],
     cwd: Path,
@@ -732,6 +747,15 @@ def main() -> int:
                 "first concurrent adapter did not enter its transaction: "
                 f"{first_stdout}\n{first_stderr}"
             )
+        if os.name != "nt":
+            manifest_mode = first_manifest.stat().st_mode & 0o777
+            if manifest_mode & 0o077 != 0:
+                first_process.kill()
+                first_process.communicate()
+                raise AssertionError(
+                    "transaction manifest must not be readable by other "
+                    f"users: mode {oct(manifest_mode)}"
+                )
         second_process = subprocess.Popen(
             [
                 args.moon,
@@ -924,6 +948,165 @@ def main() -> int:
             )
         if (hostile_parent / "out.parquet").exists():
             raise AssertionError("hostile output path must not create a file")
+
+        overlap_dir = root / "overlap-stale-transaction"
+        overlap_dir.mkdir()
+        overlap_parquet = overlap_dir / "orders.parquet"
+        overlap_events = overlap_dir / "events.ndjson"
+        overlap_old_run_id = "aaaaaaaa-0000-4000-8000-000000000010"
+        overlap_new_run_id = "aaaaaaaa-0000-4000-8000-000000000011"
+        overlap_old_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{overlap_old_run_id}.txn.json"
+        )
+        overlap_new_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{overlap_new_run_id}.txn.json"
+        )
+        overlap_old_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": overlap_old_run_id,
+                    "parquet": {
+                        "output": str(overlap_parquet.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                    "events": {
+                        "output": str(overlap_events.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        overlap_attempt = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(overlap_parquet),
+                str(overlap_events),
+                overlap_new_run_id,
+                "2026-12-22T22:00:00Z",
+                "2026-12-22T22:01:00Z",
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            f"incomplete transaction exists for run {overlap_old_run_id}"
+            not in overlap_attempt.stderr
+            or overlap_parquet.exists()
+            or overlap_events.exists()
+            or not overlap_old_manifest.exists()
+            or overlap_new_manifest.exists()
+        ):
+            raise AssertionError(
+                "a new run must not overlap a different incomplete "
+                f"transaction: {overlap_attempt.stderr}"
+            )
+        overlap_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                overlap_old_run_id,
+            ],
+            ADAPTER,
+        )
+        overlap_retry = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(overlap_parquet),
+                str(overlap_events),
+                overlap_new_run_id,
+                "2026-12-22T22:00:00Z",
+                "2026-12-22T22:01:00Z",
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter transaction recovered" not in overlap_recovery.stdout
+            or "adapter: 4 input rows" not in overlap_retry.stdout
+            or not overlap_parquet.is_file()
+            or not overlap_events.is_file()
+            or overlap_old_manifest.exists()
+            or overlap_new_manifest.exists()
+        ):
+            raise AssertionError(
+                "recovering the stale transaction must unblock the new run"
+            )
+
+        misnamed_dir = root / "misnamed-stale-manifest"
+        misnamed_dir.mkdir()
+        misnamed_parquet = misnamed_dir / "orders.parquet"
+        misnamed_events = misnamed_dir / "events.ndjson"
+        misnamed_file_run_id = "aaaaaaaa-0000-4000-8000-000000000012"
+        misnamed_content_run_id = "aaaaaaaa-0000-4000-8000-000000000013"
+        misnamed_run_id = "aaaaaaaa-0000-4000-8000-000000000014"
+        misnamed_manifest_path = (
+            transaction_temp
+            / f"moonlineage-adapter-{misnamed_file_run_id}.txn.json"
+        )
+        misnamed_manifest_path.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": misnamed_content_run_id,
+                    "parquet": {
+                        "output": str(misnamed_parquet.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                    "events": {
+                        "output": str(misnamed_events.resolve()),
+                        "backup": "",
+                        "existed": False,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        try:
+            misnamed_run = run(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    str(FIXTURE),
+                    str(misnamed_parquet),
+                    str(misnamed_events),
+                    misnamed_run_id,
+                    "2026-12-22T22:00:00Z",
+                    "2026-12-22T22:01:00Z",
+                ],
+                ADAPTER,
+            )
+            if (
+                "adapter: 4 input rows" not in misnamed_run.stdout
+                or not misnamed_parquet.is_file()
+                or not misnamed_events.is_file()
+            ):
+                raise AssertionError(
+                    "a manifest whose filename and runId disagree must not "
+                    "block a new run"
+                )
+        finally:
+            misnamed_manifest_path.unlink(missing_ok=True)
 
         recovery_existing = root / "recover-existing"
         recovery_existing.mkdir()
@@ -1331,6 +1514,89 @@ def main() -> int:
                 f"touching files: {oversized_manifest_recovery.stderr}"
             )
         oversized_manifest.unlink()
+
+        lock_collision_parquet = root / "lock-collision.parquet"
+        lock_collision_path = (
+            transaction_temp
+            / (
+                "moonlineage-adapter-output-"
+                f"{lock_shard_for_path(lock_collision_parquet)}.lock"
+            )
+        )
+        lock_collision_existed = lock_collision_path.exists()
+        lock_collision = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(lock_collision_parquet),
+                str(lock_collision_path),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "output path collides with the adapter coordination lock"
+            not in lock_collision.stderr
+            or lock_collision_parquet.exists()
+            or lock_collision_path.exists() != lock_collision_existed
+        ):
+            raise AssertionError(
+                "an output path equal to another output's coordination lock "
+                f"must be rejected: {lock_collision.stderr}"
+            )
+
+        if os.name != "nt":
+            readonly_lock_parquet = root / "readonly-lock.parquet"
+            readonly_lock_events = root / "readonly-lock.ndjson"
+            readonly_locks = []
+            try:
+                for output_path in (
+                    readonly_lock_parquet,
+                    readonly_lock_events,
+                ):
+                    shard = lock_shard_for_path(output_path)
+                    lock_path = (
+                        transaction_temp
+                        / f"moonlineage-adapter-output-{shard}.lock"
+                    )
+                    previous_mode = (
+                        lock_path.stat().st_mode & 0o777
+                        if lock_path.exists()
+                        else None
+                    )
+                    if not lock_path.exists():
+                        lock_path.write_bytes(b"")
+                    lock_path.chmod(0o444)
+                    readonly_locks.append((lock_path, previous_mode))
+                readonly_lock_run = run(
+                    [
+                        args.moon,
+                        "run",
+                        "cmd/main",
+                        "--",
+                        str(FIXTURE),
+                        str(readonly_lock_parquet),
+                        str(readonly_lock_events),
+                    ],
+                    ADAPTER,
+                )
+                if (
+                    "adapter: 4 input rows" not in readonly_lock_run.stdout
+                    or not readonly_lock_parquet.is_file()
+                    or not readonly_lock_events.is_file()
+                ):
+                    raise AssertionError(
+                        "read-only coordination lock blocked publication"
+                    )
+            finally:
+                for lock_path, previous_mode in readonly_locks:
+                    if previous_mode is None:
+                        lock_path.unlink(missing_ok=True)
+                    else:
+                        lock_path.chmod(previous_mode)
 
         empty_temp_dir = root / "empty-temp-env"
         empty_temp_dir.mkdir()

@@ -423,12 +423,22 @@ async fn read_stable_input(
   if initial_kind != @fs.FileKind::Regular {
     return Err("input must be a regular file")
   }
+  let initial_realpath = @fs.realpath(input_path) catch {
+    error => return Err("cannot resolve input identity: \{error}")
+  }
   let file = @fs.open(input_path, mode=@fs.Mode::ReadOnly) catch {
     error => return Err("cannot read input: \{error}")
   }
   defer file.close()
   if file.kind() != @fs.FileKind::Regular {
     return Err("input must be a regular file")
+  }
+  let opened_realpath = @fs.realpath(input_path) catch {
+    _ => return Err("input changed while opening; retry with a stable file")
+  }
+  if normalize_path_case(opened_realpath) !=
+    normalize_path_case(initial_realpath) {
+    return Err("input changed while opening; retry with a stable file")
   }
   file.lock(@fs.Lock::Shared) catch {
     error => return Err("cannot lock input: \{error}")
@@ -442,8 +452,14 @@ async fn read_stable_input(
   let before_mtime = file.mtime() catch {
     error => return Err("cannot inspect input: \{error}")
   }
-  let before_realpath = @fs.realpath(input_path) catch {
-    error => return Err("cannot resolve input identity: \{error}")
+  let path_size = @fs.file_size(input_path) catch {
+    error => return Err("cannot inspect input path: \{error}")
+  }
+  let path_mtime = @fs.mtime(input_path) catch {
+    error => return Err("cannot inspect input path: \{error}")
+  }
+  if path_size != size || path_mtime != before_mtime {
+    return Err("input path identity changed before reading")
   }
   let bytes = file.read_exactly(size.to_int()) catch {
     _ => return Err("cannot read input")
@@ -461,9 +477,17 @@ async fn read_stable_input(
   let after_realpath = @fs.realpath(input_path) catch {
     _ => return Err("input changed while reading; retry with a stable file")
   }
+  let after_path_size = @fs.file_size(input_path) catch {
+    _ => return Err("input changed while reading; retry with a stable file")
+  }
+  let after_path_mtime = @fs.mtime(input_path) catch {
+    _ => return Err("input changed while reading; retry with a stable file")
+  }
   if after_size != size ||
     after_mtime != before_mtime ||
-    normalize_path_case(after_realpath) != normalize_path_case(before_realpath) {
+    after_path_size != size ||
+    after_path_mtime != before_mtime ||
+    normalize_path_case(after_realpath) != normalize_path_case(initial_realpath) {
     return Err("input changed while reading; retry with a stable file")
   }
   let raw = @moonframe_io.parse_csv_str(text) catch {

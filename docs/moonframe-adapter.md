@@ -64,7 +64,8 @@ The CLI requires a regular input file, rejects inputs above 64 MiB before
 MoonFrame reads them, and exits with a diagnostic when the input is a directory
 or another special file. Both the library and CLI open the CSV once, acquire a
 shared advisory lock, read exactly the validated byte count, strictly decode
-UTF-8, check size/mtime/realpath before and after reading, and fail if the
+UTF-8, check path and handle size/mtime plus realpath before and after reading,
+and fail if the
 source changes during the read. The decoded text goes to MoonFrame's
 `parse_csv_str` in memory instead of reopening the path, so the locked handle
 and 64 MiB allocation bound cover the actual CSV read. Gzip-magic content is
@@ -110,7 +111,8 @@ Manifest, output, and backup paths must be pairwise distinct under exact,
 case, and filesystem-normalization alias checks; a manifest that aliases an
 output or backup is rejected before recovery changes files. Recovery reads a
 regular manifest through a shared lock with a validated-size bounded read,
-rejects manifests over 1 MiB or that change during reading, and ignores empty
+rechecks path and handle identity plus size/mtime, rejects manifests over 1 MiB
+or that change during reading, and ignores empty
 `TEMP`/`TMP` (or `TMPDIR` on POSIX) values so a relative manifest is never
 spilled into the working directory. If
 the system temporary directory is lost before recovery, that recovery record
@@ -120,12 +122,23 @@ write.
 
 Adapter CLI processes that target the same output path coordinate through
 ordered, sharded exclusive advisory lock files in the system temporary
-directory. Locks are held across transaction preparation, publication, and
-commit or rollback; recovery takes the same locks before changing files.
+directory. Lock files are opened read-only because they contain no payload and
+may be read-only after backup restoration. Locks are held across transaction
+preparation, publication, and commit or rollback; recovery takes the same locks
+before changing files.
 Concurrent runs with different run IDs therefore complete in one serialized
 order, and the final Parquet/event pair always belongs to the same run. The
 zero-byte lock files are intentionally retained for safe reuse across
-processes; there are at most 256 shard files in one temporary directory.
+processes; there are at most 4,096 shard files in one temporary directory.
+Output paths that collide with any coordination lock path used by the run are
+rejected.
+
+A new run scans the system temporary directory for valid incomplete
+transaction manifests. If any unresolved manifest references either output
+path, the new run fails and names the run that must be recovered first.
+Corrupt manifests and manifests whose filename disagrees with their stored run
+ID are ignored because the recovery command cannot address them. Manifests are
+created with owner-only permissions.
 
 It also runs the adapter against a CSV missing `customer_id` and requires:
 
@@ -153,10 +166,13 @@ and existing-output transactions, and rejection of an invalid manifest whose
 backup path escapes the output directory. It also checks manifest/output
 collisions (including case-equivalent paths on case-insensitive filesystems),
 cross-role backup collisions, a backup alias to the manifest itself, oversized
-or changing manifest bounds, and empty temporary-directory environment
-fallback/failure behavior. A big-input/small-input concurrency test proves the
-second same-output writer cannot complete before the first releases its output
-locks and that the final serialized pair is internally consistent.
+or changing manifest bounds, overlapping and misnamed stale transactions,
+output paths colliding with coordination lock paths, read-only lock files on
+POSIX, owner-only manifest permissions, and empty temporary-directory
+environment fallback/failure behavior. A big-input/small-input concurrency
+test proves the second same-output writer cannot complete before the first
+releases its output locks and that the final serialized pair is internally
+consistent.
 
 The standalone adapter module declares `wasm` and `native` support because its
 atomic filesystem publication uses MoonBit's async filesystem backend. The

@@ -68,26 +68,74 @@ fn optional_object_map(
 }
 
 ///|
-fn clone_json(value : Json) -> Json {
-  match value {
-    Null => Json::null()
-    True => Json::boolean(true)
-    False => Json::boolean(false)
-    Number(number, repr~) =>
-      match repr {
-        Some(value) => Json::number(number, repr=value)
-        None => Json::number(number)
-      }
-    String(value) => Json::string(value)
-    Array(values) => {
-      let result = []
-      for item in values {
-        result.push(clone_json(item))
-      }
-      Json::array(result)
-    }
-    Object(values) => Json::object(clone_map(values))
+priv enum JsonCloneTarget {
+  ArrayTarget(Array[Json])
+  ObjectTarget(Map[String, Json], String)
+}
+
+///|
+priv enum JsonCloneTask {
+  Visit(Json, JsonCloneTarget)
+}
+
+///|
+fn json_clone_put(target : JsonCloneTarget, value : Json) -> Unit {
+  match target {
+    ArrayTarget(values) => values.push(value)
+    ObjectTarget(values, key) => values.set(key, value)
   }
+}
+
+///|
+fn clone_json(value : Json) -> Json {
+  let roots : Array[Json] = []
+  let tasks : Array[JsonCloneTask] = [Visit(value, ArrayTarget(roots))]
+  while !tasks.is_empty() {
+    match tasks.unsafe_pop() {
+      Visit(current, target) =>
+        match current {
+          Null => json_clone_put(target, Json::null())
+          True => json_clone_put(target, Json::boolean(true))
+          False => json_clone_put(target, Json::boolean(false))
+          Number(number, repr~) =>
+            json_clone_put(
+              target,
+              match repr {
+                Some(value) => Json::number(number, repr=value)
+                None => Json::number(number)
+              },
+            )
+          String(value) => json_clone_put(target, Json::string(value))
+          Array(values) => {
+            let copied : Array[Json] = []
+            json_clone_put(target, Json::array(copied))
+            let mut index = values.length() - 1
+            while index >= 0 {
+              tasks.push(Visit(values[index], ArrayTarget(copied)))
+              index -= 1
+            }
+          }
+          Object(values) => {
+            let copied : Map[String, Json] = Map([])
+            json_clone_put(target, Json::object(copied))
+            let keys : Array[String] = []
+            let children : Array[Json] = []
+            for key, child in values {
+              keys.push(key)
+              children.push(child)
+            }
+            let mut index = keys.length() - 1
+            while index >= 0 {
+              tasks.push(
+                Visit(children[index], ObjectTarget(copied, keys[index])),
+              )
+              index -= 1
+            }
+          }
+        }
+    }
+  }
+  roots[0]
 }
 
 ///|
@@ -989,57 +1037,80 @@ fn existing_schema_fields_by_name(
 }
 
 ///|
+priv enum EncodeSchemaFieldTask {
+  EncodeSchemaField(SchemaField, Map[String, Json], Array[Json])
+}
+
+///|
 fn encode_schema_field_values(
   fields : Array[SchemaField],
   existing_fields : Array[Json],
 ) -> Array[Json] {
   let existing_by_name = existing_schema_fields_by_name(existing_fields)
   let encoded : Array[Json] = []
-  for field in fields {
-    let existing = match existing_by_name.get(field.name) {
+  let tasks : Array[EncodeSchemaFieldTask] = []
+  let mut index = fields.length() - 1
+  while index >= 0 {
+    let existing = match existing_by_name.get(fields[index].name) {
       Some(value) => value
       None => Map([])
     }
-    encoded.push(encoded_schema_field(field, existing))
+    tasks.push(EncodeSchemaField(fields[index], existing, encoded))
+    index -= 1
+  }
+  while !tasks.is_empty() {
+    match tasks.unsafe_pop() {
+      EncodeSchemaField(field, existing, target) => {
+        let object = clone_map(existing)
+        object.set("name", Json::string(field.name))
+        if field.data_type.is_empty() {
+          match object.get("type") {
+            Some(String(value)) =>
+              if !value.is_empty() {
+                object.remove("type")
+              }
+            _ => object.remove("type")
+          }
+        } else {
+          object.set("type", Json::string(field.data_type))
+        }
+        match field.nullable {
+          Some(value) => object.set("nullable", Json::boolean(value))
+          None => object.remove("nullable")
+        }
+        if field.children.is_empty() {
+          match object.get("fields") {
+            Some(Array(_)) => object.set("fields", Json::array([]))
+            _ => object.remove("fields")
+          }
+        } else {
+          let existing_children = match object.get("fields") {
+            Some(Array(value)) => value
+            _ => []
+          }
+          let encoded_children : Array[Json] = []
+          object.set("fields", Json::array(encoded_children))
+          let children_by_name = existing_schema_fields_by_name(
+            existing_children,
+          )
+          let mut child_index = field.children.length() - 1
+          while child_index >= 0 {
+            let child = field.children[child_index]
+            let child_existing = match children_by_name.get(child.name) {
+              Some(value) => value
+              None => Map([])
+            }
+            tasks.push(
+              EncodeSchemaField(child, child_existing, encoded_children),
+            )
+            child_index -= 1
+          }
+        }
+        target.push(Json::object(object))
+      }
+    }
   }
   encoded
-}
-
-///|
-fn encoded_schema_field(
-  field : SchemaField,
-  existing : Map[String, Json],
-) -> Json {
-  let object = clone_map(existing)
-  object.set("name", Json::string(field.name))
-  if field.data_type.is_empty() {
-    match object.get("type") {
-      Some(String(value)) => if !value.is_empty() { object.remove("type") }
-      _ => object.remove("type")
-    }
-  } else {
-    object.set("type", Json::string(field.data_type))
-  }
-  match field.nullable {
-    Some(value) => object.set("nullable", Json::boolean(value))
-    None => object.remove("nullable")
-  }
-  if field.children.is_empty() {
-    match object.get("fields") {
-      Some(Array(_)) => object.set("fields", Json::array([]))
-      _ => object.remove("fields")
-    }
-  } else {
-    let existing_children = match object.get("fields") {
-      Some(Array(value)) => value
-      _ => []
-    }
-    object.set(
-      "fields",
-      Json::array(encode_schema_field_values(field.children, existing_children)),
-    )
-  }
-  Json::object(object)
 }
 
 ///|
