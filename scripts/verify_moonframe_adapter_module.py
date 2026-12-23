@@ -80,39 +80,64 @@ def moonlineage_tree_line(tree_output: str) -> str:
 
 
 def verify_checkout(moon: str) -> None:
-    refresh_dependencies(moon, ADAPTER)
-    tree = checked(moon, ["tree"])
-    dependency = moonlineage_tree_line(tree.stdout)
-    if "[workspace member]" not in dependency or "(local " not in dependency:
-        raise AssertionError(
-            "adapter checkout must resolve MoonLineage from the workspace:\n"
-            f"{dependency}\n{tree.stdout}"
+    with tempfile.TemporaryDirectory(
+        prefix="moonlineage-adapter-workspace-",
+    ) as temp:
+        workspace = Path(temp) / "moonlineage"
+        shutil.copytree(
+            ROOT,
+            workspace,
+            ignore=shutil.ignore_patterns(
+                "_build",
+                ".mooncakes",
+                ".git",
+                "__pycache__",
+                "*.pyc",
+            ),
         )
-    checked(moon, ["check", "--deny-warn"])
-    tests = checked(
-        moon,
-        ["test", "-p", "404-32/moonlineage_moonframe_adapter"],
-    )
-    if "Total tests: 10, passed: 10, failed: 0." not in tests.stdout:
-        raise AssertionError(
-            "MoonFrame adapter module tests did not report 10/10 passing:\n"
-            f"{tests.stdout}"
+        (workspace / "moon.work").write_text(
+            'members = [\n  ".",\n  "./examples/moonframe-adapter",\n]\n',
+            encoding="utf-8",
         )
-    native_tests = checked(
-        moon,
-        [
-            "test",
-            "-p",
-            "404-32/moonlineage_moonframe_adapter",
-            "--target",
-            "native",
-        ],
-    )
-    if "Total tests: 10, passed: 10, failed: 0." not in native_tests.stdout:
-        raise AssertionError(
-            "MoonFrame adapter native tests did not report 10/10 passing:\n"
-            f"{native_tests.stdout}"
+        adapter_copy = workspace / "examples" / "moonframe-adapter"
+        refresh_dependencies(moon, adapter_copy)
+        tree = checked(moon, ["tree"], adapter_copy)
+        dependency = moonlineage_tree_line(tree.stdout)
+        if (
+            "[workspace member]" not in dependency
+            or "(local " not in dependency
+        ):
+            raise AssertionError(
+                "adapter checkout must resolve MoonLineage from the "
+                f"temporary workspace:\n{dependency}\n{tree.stdout}"
+            )
+        checked(moon, ["check", "--deny-warn"], adapter_copy)
+        tests = checked(
+            moon,
+            ["test", "-p", "404-32/moonlineage_moonframe_adapter"],
+            adapter_copy,
         )
+        if "Total tests: 10, passed: 10, failed: 0." not in tests.stdout:
+            raise AssertionError(
+                "current-source MoonFrame adapter tests did not report 10/10 "
+                f"passing:\n{tests.stdout}"
+            )
+        native_tests = checked(
+            moon,
+            [
+                "test",
+                "-p",
+                "404-32/moonlineage_moonframe_adapter",
+                "--target",
+                "native",
+            ],
+            adapter_copy,
+        )
+        if "Total tests: 10, passed: 10, failed: 0." not in native_tests.stdout:
+            raise AssertionError(
+                "current-source MoonFrame adapter native tests did not "
+                f"report 10/10 passing:\n{native_tests.stdout}"
+            )
 
 
 def verify_published_dependency(moon: str) -> None:

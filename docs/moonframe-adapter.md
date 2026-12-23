@@ -13,12 +13,12 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
 MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is
-declared as `404-32/moonlineage@0.20.4`, and the repository `moon.work` maps
-that dependency to the current local source during development so adapter
-changes cannot silently bypass the library under review. The module verifier
-also copies the adapter into an isolated temporary project and runs the same
-tests through the published `0.20.4` dependency, preserving a clean consumer
-check.
+declared as `404-32/moonlineage@0.20.4`. To prevent adapter changes from
+silently bypassing the library under review without making root builds depend
+on MoonFrame, the module verifier copies the repository into a temporary
+workspace mapping the adapter to current local source. It also copies the
+adapter into an isolated temporary project and runs the same tests through the
+published `0.20.4` dependency, preserving both checks.
 
 ## Run
 
@@ -154,9 +154,10 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - no lineage event file on failure.
 
 `scripts/verify_moonframe_adapter_module.py` runs the nested module's ten tests
-against current workspace source and an isolated published dependency on both
-the default target and native in Windows/Linux CI, where a platform C compiler
-is available. The event-ownership test verifies that
+against a verifier-built temporary workspace with current source and an
+isolated published dependency on both the default target and native in
+Windows/Linux CI, where a platform C compiler is available. The
+event-ownership test verifies that
 clearing one returned event's Schema cannot mutate the other event. The
 destination-preflight test proves missing parents and directory destinations
 fail before an absent input CSV is read. Another test proves direct library
@@ -190,10 +191,11 @@ atomic filesystem publication uses MoonBit's async filesystem backend. The
 root MoonLineage library remains tested on default, Wasm GC, JS, and native
 targets.
 
-`scripts/verify_moonframe_adapter_module.py` checks both resolutions: the
-workspace member path against current local source and an isolated copy against
-published `404-32/moonlineage@0.20.4`. Both run strict checks, 10 default-target
-tests, and 10 native tests.
+`scripts/verify_moonframe_adapter_module.py` checks both resolutions in
+temporary directories: a generated workspace member against current local
+source and an isolated copy against published
+`404-32/moonlineage@0.20.4`. Both run strict checks, 10 default-target tests,
+and 10 native tests.
 
 ## Dependencies and licensing
 
