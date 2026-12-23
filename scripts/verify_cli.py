@@ -33,10 +33,9 @@ def run_cli(
 
 def lock_shard_for_path(path: Path) -> str:
     parent = os.path.realpath(str(path.parent))
-    identity = os.path.join(parent, path.name)
     identity = "".join(
         chr(ord(char) + 32) if "A" <= char <= "Z" else char
-        for char in identity
+        for char in parent
     )
     value = 14695981039346656037
     encoded = identity.encode("utf-16-le")
@@ -1447,6 +1446,107 @@ def main() -> int:
             for process in shared_processes:
                 if process.poll() is None:
                     process.communicate(timeout=10)
+        unicode_lower = temp_root / "ä-output.snapshot.json"
+        unicode_upper = temp_root / "Ä-output.snapshot.json"
+        unicode_base = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(concurrent_base_events),
+                str(unicode_lower),
+            ],
+        )
+        expect(
+            unicode_base.returncode == 0,
+            f"Unicode snapshot base creation failed:\n"
+            f"{unicode_base.stdout}\n{unicode_base.stderr}",
+        )
+        if not unicode_upper.exists():
+            unicode_base_upper = run_cli(
+                args.moon,
+                [
+                    "snapshot",
+                    str(concurrent_base_events),
+                    str(unicode_upper),
+                ],
+            )
+            expect(
+                unicode_base_upper.returncode == 0,
+                f"Unicode uppercase snapshot base creation failed:\n"
+                f"{unicode_base_upper.stdout}\n{unicode_base_upper.stderr}",
+            )
+        unicode_before = (
+            unicode_lower.read_bytes(),
+            unicode_upper.read_bytes(),
+        )
+        unicode_lock = (
+            Path(tempfile.gettempdir())
+            / (
+                "moonlineage-snapshot-output-"
+                f"{lock_shard_for_path(unicode_lower)}.lock"
+            )
+        )
+        unicode_process: subprocess.Popen[str] | None = None
+        try:
+            with hold_exclusive_lock(unicode_lock):
+                unicode_process = subprocess.Popen(
+                    [
+                        args.moon,
+                        "run",
+                        "cmd/main",
+                        "--",
+                        "snapshot-update",
+                        str(unicode_upper),
+                        str(concurrent_updates[0]),
+                        str(unicode_upper),
+                    ],
+                    cwd=ROOT,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                )
+                time.sleep(1.5)
+                expect(
+                    unicode_process.poll() is None,
+                    "Unicode/case output aliases must use the same "
+                    "directory lock",
+                )
+                expect(
+                    (
+                        unicode_lower.read_bytes(),
+                        unicode_upper.read_bytes(),
+                    )
+                    == unicode_before,
+                    "a Unicode/case alias modified its output while the "
+                    "directory lock was held",
+                )
+            unicode_stdout, unicode_stderr = unicode_process.communicate(
+                timeout=120
+            )
+            expect(
+                unicode_process.returncode == 0
+                and "snapshot updated: 2 unique OpenLineage events"
+                in unicode_stdout,
+                "serialized Unicode/case alias update failed:\n"
+                f"{unicode_stdout}\n{unicode_stderr}",
+            )
+            if os.name == "nt":
+                expect(
+                    unicode_lower.samefile(unicode_upper),
+                    "Windows Unicode output spellings must resolve to one file",
+                )
+            unicode_payload = json.loads(
+                unicode_upper.read_text(encoding="utf-8")
+            )
+            expect(
+                len(unicode_payload["events"]) == 2,
+                "Unicode/case alias update lost the merged event",
+            )
+        finally:
+            if unicode_process is not None and unicode_process.poll() is None:
+                unicode_process.kill()
+                unicode_process.communicate(timeout=10)
         if os.name != "nt":
             readonly_lock = (
                 Path(tempfile.gettempdir())

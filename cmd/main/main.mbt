@@ -798,10 +798,9 @@ async fn snapshot_lock_identity(path : String) -> String {
       resolved_parent.to_string()
     }
   }
-  let identity = @path.Path(parent_real)
-    .join(@path.Path(raw.basename().to_owned()))
-    .to_string()
-  snapshot_lock_casefold(identity)
+  // Lock at directory granularity so OS case and normalization aliases of
+  // the same output cannot select different lock files.
+  snapshot_lock_casefold(parent_real)
 }
 
 ///|
@@ -831,7 +830,7 @@ async fn acquire_snapshot_update_lock(
   let lock_path = @path.Path(directory)
     .join(@path.Path("moonlineage-snapshot-output-\{shard}.lock"))
     .to_string()
-  if snapshot_lock_identity(lock_path) == identity {
+  if aliases_existing_file(lock_path, output_path) {
     return Err("snapshot output path collides with the coordination lock")
   }
   let file = @fs.open(

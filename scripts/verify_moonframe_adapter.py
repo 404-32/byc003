@@ -27,10 +27,9 @@ from verify_openlineage import (  # noqa: E402
 
 def lock_shard_for_path(path: Path) -> str:
     parent = os.path.realpath(str(path.parent))
-    identity = os.path.join(parent, path.name)
     identity = "".join(
         chr(ord(char) + 32) if "A" <= char <= "Z" else char
-        for char in identity
+        for char in parent
     )
     value = 14695981039346656037
     encoded = identity.encode("utf-16-le")

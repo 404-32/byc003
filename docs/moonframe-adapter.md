@@ -123,12 +123,14 @@ is unavailable. Direct `run_dataframe_adapter` callers still receive events for
 their own publication and remain responsible for coordinating that second
 write.
 
-Adapter CLI processes that target the same output path coordinate through
-ordered, sharded exclusive advisory lock files in the system temporary
-directory. Lock files are opened read-only because they contain no payload and
-may be read-only after backup restoration. Locks are held across transaction
-preparation, publication, and commit or rollback; recovery takes the same locks
-before changing files.
+Adapter CLI processes that target the same canonical output directory
+coordinate through ordered, sharded exclusive advisory lock files in the
+system temporary directory. Using the realpath of the directory means case or
+Unicode aliases of the same output cannot select different locks on
+case-insensitive filesystems. Lock files are opened read-only because they
+contain no payload and may be read-only after backup restoration. Locks are
+held across transaction preparation, publication, and commit or rollback;
+recovery takes the same locks before changing files.
 Concurrent runs with different run IDs therefore complete in one serialized
 order, and the final Parquet/event pair always belongs to the same run. The
 zero-byte lock files are intentionally retained for safe reuse across
@@ -151,14 +153,16 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
 
-`scripts/verify_moonframe_adapter_module.py` runs the nested module's nine
-tests on both the default target and native in Windows/Linux CI, where a
-platform C compiler is available. The event-ownership test verifies that
+`scripts/verify_moonframe_adapter_module.py` runs the nested module's ten tests
+against current workspace source and an isolated published dependency on both
+the default target and native in Windows/Linux CI, where a platform C compiler
+is available. The event-ownership test verifies that
 clearing one returned event's Schema cannot mutate the other event. The
 destination-preflight test proves missing parents and directory destinations
 fail before an absent input CSV is read. Another test proves direct library
-calls reject non-regular or missing inputs before output creation. The leap-second test rejects a
-completion at `:60` when the start is the next minute. The nullable-data test contains missing
+calls reject non-regular or missing inputs before output creation. The
+leap-second tests place `:60` after `:59` and before the next minute. The
+nullable-data test contains missing
 `order_id` and `amount` keys plus a missing non-key `customer_id`; it verifies
 that only key-null rows are dropped, the retained rows and values survive
 Parquet write/reopen, and the remaining non-key null is preserved.
@@ -176,7 +180,7 @@ output paths colliding with coordination lock paths, read-only lock files on
 POSIX, owner-only manifest permissions, and empty temporary-directory
 environment fallback/failure behavior. A big-input/small-input concurrency
 test proves the second same-output writer cannot complete before the first
-releases its output locks and that the final serialized pair is internally
+releases its directory output locks and that the final serialized pair is internally
 consistent.
 
 The standalone adapter module declares `wasm` and `native` support because its

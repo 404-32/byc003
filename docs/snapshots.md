@@ -61,10 +61,13 @@ When a Windows parent directory is near the legacy max-path boundary, staging
 uses bounded 1-4 character exclusive candidate names that fit beside a short
 destination basename and retry collisions without reusing the output name.
 Both `snapshot` regeneration and `snapshot-update` acquire the same exclusive
-sharded advisory lock for their destination before loading input or base data;
-the lock file is opened read-only and may be read-only on disk. A full
-regeneration therefore cannot interleave with an in-place update, and parallel
-updates are applied in sequence without losing batches. `snapshot-update`
+advisory lock for the canonical destination directory before loading input or
+base data; the lock file is opened read-only and may be read-only on disk. The
+directory-level granularity ensures Windows/macOS case and Unicode aliases of
+one output select the same lock, while unrelated directories remain parallel
+through the 4,096-entry shard table. A full regeneration therefore cannot
+interleave with an in-place update, and parallel updates are applied in
+sequence without losing batches. `snapshot-update`
 loads and verifies both inputs before writing, preserves the original
 ingestion order, de-duplicates exact semantic duplicates, and never replaces
 the destination when validation or the output budget fails. Snapshot updates

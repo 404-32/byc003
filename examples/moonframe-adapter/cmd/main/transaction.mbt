@@ -216,10 +216,9 @@ async fn transaction_lock_identity(path : String) -> String {
       resolved_parent.to_string()
     }
   }
-  let identity = @path.Path(parent_real)
-    .join(@path.Path(raw.basename().to_owned()))
-    .to_string()
-  transaction_lock_casefold(identity)
+  // Lock at directory granularity so OS case and normalization aliases of
+  // either output cannot acquire different locks.
+  transaction_lock_casefold(parent_real)
 }
 
 ///|
@@ -272,8 +271,8 @@ async fn acquire_adapter_output_locks(
     let lock_path = @path.Path(directory)
       .join(@path.Path("moonlineage-adapter-output-\{shard}.lock"))
       .to_string()
-    let lock_identity = transaction_lock_identity(lock_path)
-    if lock_identity == parquet_identity || lock_identity == events_identity {
+    if @adapter.paths_are_equivalent(lock_path, parquet_output) ||
+      @adapter.paths_are_equivalent(lock_path, events_output) {
       return Err("output path collides with the adapter coordination lock")
     }
     lock_paths.push(lock_path)

@@ -131,14 +131,16 @@ coordinated by a validated system-temporary transaction manifest with backups,
 automatic rollback, and explicit recovery. Manifest reads are regular-file
 checked, shared-locked, and bounded to 1 MiB; manifest, output, and backup paths
 must be pairwise distinct under OS alias rules before any file is changed.
-Full `snapshot` regeneration and in-place `snapshot-update` commands sharing an
-output path acquire the same read-only-opened exclusive sharded output lock in
-the system temporary directory before loading their inputs. The
+Full `snapshot` regeneration and in-place `snapshot-update` commands targeting
+the same canonical output directory acquire the same read-only-opened
+exclusive sharded output lock in the system temporary directory before loading
+their inputs. Hashing the directory realpath avoids case and Unicode alias
+split-lock races on case-insensitive filesystems. The
 adapter library reads CSV bytes from its locked handle and parses the decoded
 text in memory, so it does not reopen the input path. Adapter CLI writers that
-share an output path acquire ordered, sharded exclusive advisory locks in the
-system temporary directory and hold them through publication or recovery, so
-overlapping different-run publications cannot mix Parquet and event pairs.
+share an output directory acquire ordered, sharded exclusive advisory locks in
+the system temporary directory and hold them through publication or recovery,
+so overlapping different-run publications cannot mix Parquet and event pairs.
 Valid incomplete transaction manifests with overlapping outputs block new runs
 until recovered; the temporary directory is streamed rather than sorted into
 one in-memory listing. Coordination-lock and transaction-manifest basenames
