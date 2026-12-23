@@ -1577,8 +1577,11 @@ def main() -> int:
                 )
                 expect(
                     swap_process.returncode == 2
-                    and "input changed while reading"
-                    in swap_stderr,
+                    and (
+                        "input path identity changed before reading"
+                        in swap_stderr
+                        or "input changed while reading" in swap_stderr
+                    ),
                     "input path replacement during a locked read must fail "
                     "instead of returning stale events:\n"
                     f"{swap_stdout}\n{swap_stderr}",
