@@ -1295,7 +1295,12 @@ def main() -> int:
             expected=2,
         )
         if (
-            "transaction manifest and output paths" not in manifest_collision.stderr
+            (
+                "transaction manifest and output paths"
+                not in manifest_collision.stderr
+                and "collides with the adapter coordination lock"
+                not in manifest_collision.stderr
+            )
             or manifest_collision_parquet.exists()
             or manifest_collision_events.exists()
         ):
@@ -1339,7 +1344,11 @@ def main() -> int:
                 expected=2,
             )
             if (
-                "paths must use distinct paths" not in case_manifest.stderr
+                (
+                    "paths must use distinct paths" not in case_manifest.stderr
+                    and "collides with the adapter coordination lock"
+                    not in case_manifest.stderr
+                )
                 or case_manifest_path.exists()
                 or case_manifest_alias.exists()
                 or case_manifest_events.exists()
@@ -1548,10 +1557,49 @@ def main() -> int:
                 f"must be rejected: {lock_collision.stderr}"
             )
 
+        manifest_namespace_output = (
+            transaction_temp
+            / "moonlineage-adapter-aaaaaaaa-0000-4000-8000-000000000099.txn.json"
+        )
+        manifest_namespace_events = root / "manifest-namespace.ndjson"
+        manifest_namespace_before = (
+            manifest_namespace_output.read_bytes()
+            if manifest_namespace_output.exists()
+            else None
+        )
+        manifest_namespace = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(manifest_namespace_output),
+                str(manifest_namespace_events),
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "collides with the adapter coordination lock"
+            not in manifest_namespace.stderr
+            or manifest_namespace_events.exists()
+            or (
+                manifest_namespace_output.read_bytes()
+                if manifest_namespace_output.exists()
+                else None
+            )
+            != manifest_namespace_before
+        ):
+            raise AssertionError(
+                "transaction manifest filenames must be reserved from adapter "
+                f"outputs: {manifest_namespace.stderr}"
+            )
+
         if os.name != "nt":
             readonly_lock_parquet = root / "readonly-lock.parquet"
             readonly_lock_events = root / "readonly-lock.ndjson"
-            readonly_locks = []
+            readonly_locks = {}
             try:
                 for output_path in (
                     readonly_lock_parquet,
@@ -1567,10 +1615,11 @@ def main() -> int:
                         if lock_path.exists()
                         else None
                     )
-                    if not lock_path.exists():
+                    if lock_path not in readonly_locks:
+                        readonly_locks[lock_path] = previous_mode
+                    if previous_mode is None:
                         lock_path.write_bytes(b"")
                     lock_path.chmod(0o444)
-                    readonly_locks.append((lock_path, previous_mode))
                 readonly_lock_run = run(
                     [
                         args.moon,
@@ -1592,7 +1641,7 @@ def main() -> int:
                         "read-only coordination lock blocked publication"
                     )
             finally:
-                for lock_path, previous_mode in readonly_locks:
+                for lock_path, previous_mode in readonly_locks.items():
                     if previous_mode is None:
                         lock_path.unlink(missing_ok=True)
                     else:

@@ -157,6 +157,11 @@ fn atomic_temp_path(path : String, attempt : Int32) -> String {
 
 ///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
+  if is_coordination_lock_basename(@path.Path(path).basename().to_owned()) {
+    raise Failure::Failure(
+      "output path uses a reserved MoonLineage temporary filename",
+    )
+  }
   let output_name = @path.Path(path).basename().to_owned()
   let mut attempt = 0
   let mut temporary = ""
@@ -701,6 +706,60 @@ fn snapshot_lock_casefold(value : String) -> String {
 }
 
 ///|
+fn is_coordination_lock_basename(name : String) -> Bool {
+  let lowered = snapshot_lock_casefold(name)
+  let prefixes = ["moonlineage-adapter-output-", "moonlineage-snapshot-output-"]
+  for prefix in prefixes {
+    if lowered.has_prefix(prefix) && lowered.has_suffix(".lock") {
+      let middle_length = lowered.length() - prefix.length() - 5
+      if middle_length >= 1 && middle_length <= 4 {
+        let mut valid = true
+        let mut index = prefix.length()
+        let end = prefix.length() + middle_length
+        while index < end {
+          let unit = lowered.code_unit_at(index).to_int()
+          if !((unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)) {
+            valid = false
+            break
+          }
+          index += 1
+        }
+        if valid {
+          return true
+        }
+      }
+    }
+  }
+  if lowered.has_prefix("moonlineage-adapter-") &&
+    lowered.has_suffix(".txn.json") {
+    let middle_length = lowered.length() - 20 - 9
+    if middle_length >= 1 && middle_length <= 128 {
+      let mut valid = true
+      let mut index = 20
+      let end = 20 + middle_length
+      while index < end {
+        let unit = lowered.code_unit_at(index).to_int()
+        if !((unit >= 48 && unit <= 57) ||
+          (unit >= 97 && unit <= 122) ||
+          unit == 45 ||
+          unit == 95) {
+          valid = false
+          break
+        }
+        index += 1
+      }
+      if valid {
+        return true
+      }
+    }
+  }
+  if lowered.has_prefix(".moonlineage-txn-") && lowered.has_suffix(".tmp") {
+    return true
+  }
+  false
+}
+
+///|
 fn snapshot_lock_nonempty_env(name : String) -> String? {
   match @env.get_env_var(name) {
     Some(value) => if value.is_empty() { None } else { Some(value) }
@@ -758,6 +817,11 @@ fn snapshot_lock_shard(identity : String) -> String {
 async fn acquire_snapshot_update_lock(
   output_path : String,
 ) -> Result[@fs.File, String] {
+  if is_coordination_lock_basename(
+      @path.Path(output_path).basename().to_owned(),
+    ) {
+    return Err("snapshot output path collides with the coordination lock")
+  }
   let identity = snapshot_lock_identity(output_path)
   let shard = snapshot_lock_shard(identity)
   let directory = match snapshot_lock_temp_dir() {

@@ -63,7 +63,7 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
-受限但真实可用的列级 SQL 血缘、131 个 MoonBit 核心测试、375 个去重独立场景、
+受限但真实可用的列级 SQL 血缘、132 个 MoonBit 核心测试、379 个去重独立场景、
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
 MoonFrame CSV→Parquet 适配与 9 个额外集成测试、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
@@ -83,6 +83,7 @@ OpenLineage Python 消费者时间兼容检查、适配器 CLI 事务清单/备�
 重叠未完成事务阻断、程序化事件官方解码归一化与精确深度边界、
 迭代式 JSON/Schema 克隆编码差异、只读分片输出锁与句柄级原子写入、
 增量 NDJSON 行扫描、
+保留内部锁/清单命名空间与流式事务目录扫描、非有限程序化数字拒绝、
 清空或恢复 Schema facet 时与保留原始字段保持一致、
 内存索引与有序邻接查询、每任务 run 索引、1 万 run/1 万共享数据集任务规模验证、
 Wasm/Wasm GC/JS/native CI、精确版本发布消费验证，以及官方 Schema、

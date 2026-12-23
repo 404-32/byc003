@@ -151,6 +151,60 @@ fn transaction_lock_casefold(value : String) -> String {
 }
 
 ///|
+fn is_coordination_lock_basename(name : String) -> Bool {
+  let lowered = transaction_lock_casefold(name)
+  let prefixes = ["moonlineage-adapter-output-", "moonlineage-snapshot-output-"]
+  for prefix in prefixes {
+    if lowered.has_prefix(prefix) && lowered.has_suffix(".lock") {
+      let middle_length = lowered.length() - prefix.length() - 5
+      if middle_length >= 1 && middle_length <= 4 {
+        let mut valid = true
+        let mut index = prefix.length()
+        let end = prefix.length() + middle_length
+        while index < end {
+          let unit = lowered.code_unit_at(index).to_int()
+          if !((unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)) {
+            valid = false
+            break
+          }
+          index += 1
+        }
+        if valid {
+          return true
+        }
+      }
+    }
+  }
+  if lowered.has_prefix("moonlineage-adapter-") &&
+    lowered.has_suffix(".txn.json") {
+    let middle_length = lowered.length() - 20 - 9
+    if middle_length >= 1 && middle_length <= 128 {
+      let mut valid = true
+      let mut index = 20
+      let end = 20 + middle_length
+      while index < end {
+        let unit = lowered.code_unit_at(index).to_int()
+        if !((unit >= 48 && unit <= 57) ||
+          (unit >= 97 && unit <= 122) ||
+          unit == 45 ||
+          unit == 95) {
+          valid = false
+          break
+        }
+        index += 1
+      }
+      if valid {
+        return true
+      }
+    }
+  }
+  if lowered.has_prefix(".moonlineage-txn-") && lowered.has_suffix(".tmp") {
+    return true
+  }
+  false
+}
+
+///|
 async fn transaction_lock_identity(path : String) -> String {
   let raw = @path.Path(path)
   let parent = raw.dirname().to_string()
@@ -190,6 +244,14 @@ async fn acquire_adapter_output_locks(
   parquet_output : String,
   events_output : String,
 ) -> Result[Array[@fs.File], String] {
+  if is_coordination_lock_basename(
+      @path.Path(parquet_output).basename().to_owned(),
+    ) ||
+    is_coordination_lock_basename(
+      @path.Path(events_output).basename().to_owned(),
+    ) {
+    return Err("output path collides with the adapter coordination lock")
+  }
   let parquet_identity = transaction_lock_identity(parquet_output)
   let events_identity = transaction_lock_identity(events_output)
   let parquet_shard = transaction_lock_shard(parquet_identity)
@@ -287,41 +349,45 @@ async fn find_overlapping_transaction(
     None => return Err("cannot determine the system temporary directory")
     Some(value) => value
   }
-  let names = @fs.readdir(directory, include_hidden=true, sort=true) catch {
+  let entries = @fs.opendir(directory) catch {
     error => return Err("cannot inspect transaction manifests: \{error}")
   }
+  defer entries.close()
   let prefix = "moonlineage-adapter-"
   let suffix = ".txn.json"
   let current_name = "\{prefix}\{current_run_id}\{suffix}"
-  for name in names {
-    if name != current_name &&
-      name.has_prefix(prefix) &&
-      name.has_suffix(suffix) {
-      let path = @path.Path(directory).join(@path.Path(name)).to_string()
-      let text = match read_transaction_manifest_text(name, path) {
-        Ok(value) => value
-        Err(_) => continue
-      }
-      let value = @json.parse(text, reject_duplicate_keys=true) catch {
-        _ => continue
-      }
-      let transaction = match decode_adapter_transaction(value) {
-        Ok(value) => value
-        Err(_) => continue
-      }
-      if normalize_temp_case(name) !=
-        normalize_temp_case("\{prefix}\{transaction.run_id}\{suffix}") {
-        continue
-      }
-      if @adapter.paths_are_equivalent(
-          parquet_output,
-          transaction.parquet.output,
-        ) ||
-        @adapter.paths_are_equivalent(parquet_output, transaction.events.output) ||
-        @adapter.paths_are_equivalent(events_output, transaction.parquet.output) ||
-        @adapter.paths_are_equivalent(events_output, transaction.events.output) {
-        return Ok(Some(transaction.run_id))
-      }
+  while true {
+    let entry = match entries.next(include_hidden=true) {
+      Some(value) => value
+      None => break
+    }
+    let name = entry.name
+    if name == current_name ||
+      !name.has_prefix(prefix) ||
+      !name.has_suffix(suffix) {
+      continue
+    }
+    let path = @path.Path(directory).join(@path.Path(name)).to_string()
+    let text = match read_transaction_manifest_text(name, path) {
+      Ok(value) => value
+      Err(_) => continue
+    }
+    let value = @json.parse(text, reject_duplicate_keys=true) catch {
+      _ => continue
+    }
+    let transaction = match decode_adapter_transaction(value) {
+      Ok(value) => value
+      Err(_) => continue
+    }
+    if normalize_temp_case(name) !=
+      normalize_temp_case("\{prefix}\{transaction.run_id}\{suffix}") {
+      continue
+    }
+    if @adapter.paths_are_equivalent(parquet_output, transaction.parquet.output) ||
+      @adapter.paths_are_equivalent(parquet_output, transaction.events.output) ||
+      @adapter.paths_are_equivalent(events_output, transaction.parquet.output) ||
+      @adapter.paths_are_equivalent(events_output, transaction.events.output) {
+      return Ok(Some(transaction.run_id))
     }
   }
   Ok(None)
@@ -677,7 +743,8 @@ async fn read_transaction_manifest_text(
     return Err("invalid transaction manifest: expected a regular file")
   }
   let opened_realpath = @fs.realpath(manifest_path) catch {
-    _ => return Err("invalid transaction manifest: manifest changed while opening")
+    _ =>
+      return Err("invalid transaction manifest: manifest changed while opening")
   }
   if normalize_temp_case(opened_realpath) !=
     normalize_temp_case(initial_realpath) {
@@ -719,13 +786,16 @@ async fn read_transaction_manifest_text(
     _ => return Err("invalid transaction manifest: cannot inspect manifest")
   }
   let after_realpath = @fs.realpath(manifest_path) catch {
-    _ => return Err("invalid transaction manifest: manifest changed while reading")
+    _ =>
+      return Err("invalid transaction manifest: manifest changed while reading")
   }
   let after_path_size = @fs.file_size(manifest_path) catch {
-    _ => return Err("invalid transaction manifest: manifest changed while reading")
+    _ =>
+      return Err("invalid transaction manifest: manifest changed while reading")
   }
   let after_path_mtime = @fs.mtime(manifest_path) catch {
-    _ => return Err("invalid transaction manifest: manifest changed while reading")
+    _ =>
+      return Err("invalid transaction manifest: manifest changed while reading")
   }
   if after_size != size ||
     after_mtime != before_mtime ||

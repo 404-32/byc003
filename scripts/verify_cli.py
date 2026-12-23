@@ -1361,6 +1361,92 @@ def main() -> int:
                 "locking: "
                 f"{empty_temp_update.stdout}\n{empty_temp_update.stderr}",
             )
+        reserved_lock_output = (
+            Path(tempfile.gettempdir())
+            / "moonlineage-snapshot-output-dead.lock"
+        )
+        reserved_before = reserved_lock_output.read_bytes() if reserved_lock_output.exists() else None
+        reserved_update = run_cli(
+            args.moon,
+            [
+                "snapshot-update",
+                str(empty_temp_snapshot),
+                str(concurrent_updates[2]),
+                str(reserved_lock_output),
+            ],
+        )
+        expect(
+            reserved_update.returncode == 2
+            and "collides with the coordination lock" in reserved_update.stderr
+            and (
+                reserved_lock_output.read_bytes()
+                if reserved_lock_output.exists()
+                else None
+            )
+            == reserved_before,
+            "reserved coordination lock names must be rejected as snapshot "
+            f"outputs: {reserved_update.stderr}",
+        )
+        reserved_manifest_output = (
+            Path(tempfile.gettempdir())
+            / "moonlineage-adapter-aaaaaaaa-0000-4000-8000-000000000099.txn.json"
+        )
+        reserved_manifest_before = (
+            reserved_manifest_output.read_bytes()
+            if reserved_manifest_output.exists()
+            else None
+        )
+        reserved_manifest_update = run_cli(
+            args.moon,
+            [
+                "snapshot-update",
+                str(empty_temp_snapshot),
+                str(concurrent_updates[3]),
+                str(reserved_manifest_output),
+            ],
+        )
+        expect(
+            reserved_manifest_update.returncode == 2
+            and "collides with the coordination lock"
+            in reserved_manifest_update.stderr
+            and (
+                reserved_manifest_output.read_bytes()
+                if reserved_manifest_output.exists()
+                else None
+            )
+            == reserved_manifest_before,
+            "adapter manifest names must be reserved from snapshot outputs: "
+            f"{reserved_manifest_update.stderr}",
+        )
+        reserved_roundtrip_output = (
+            Path(tempfile.gettempdir()) / ".moonlineage-txn-reserved.tmp"
+        )
+        reserved_roundtrip_before = (
+            reserved_roundtrip_output.read_bytes()
+            if reserved_roundtrip_output.exists()
+            else None
+        )
+        reserved_roundtrip = run_cli(
+            args.moon,
+            [
+                "roundtrip",
+                str(ROOT / "examples" / "orders.ndjson"),
+                str(reserved_roundtrip_output),
+            ],
+        )
+        expect(
+            reserved_roundtrip.returncode == 2
+            and "reserved MoonLineage temporary filename"
+            in reserved_roundtrip.stderr
+            and (
+                reserved_roundtrip_output.read_bytes()
+                if reserved_roundtrip_output.exists()
+                else None
+            )
+            == reserved_roundtrip_before,
+            "roundtrip outputs must reject reserved temporary filenames: "
+            f"{reserved_roundtrip.stderr}",
+        )
         big_number_prefix = (
             '{"eventType":"COMPLETE","eventTime":"2026-12-19T10:00:00Z",'
             '"producer":"https://example.com/producer","schemaURL":'

@@ -3139,3 +3139,32 @@ test "programmatic graph ingestion rejects non-replayable metadata" {
   assert_false(graph.apply(invalid_producer))
   assert_eq(graph.loaded_event_count(), 0)
 }
+
+///|
+test "programmatic non-finite JSON numbers are rejected" {
+  let facets : Map[String, Json] = Map([])
+  let facet : Map[String, Json] = Map([])
+  facet.set("_producer", Json::string("https://example.com/producer"))
+  facet.set("_schemaURL", Json::string("https://example.com/facet"))
+  facet.set("payload", Json::number(@double.infinity))
+  facets.set("non_finite", Json::object(facet))
+  let event = @moonlineage.LineageEvent::with_facets(
+    "2026-12-23T22:05:00Z",
+    "https://example.com/producer",
+    @moonlineage.RUN_EVENT_SCHEMA_URL,
+    @moonlineage.Start,
+    "56565656-5656-4565-8565-565656565656",
+    @moonlineage.JobId::new("audit", "non-finite"),
+    facets,
+    Map([]),
+    [],
+    [],
+  )
+  let graph = @moonlineage.LineageGraph::new()
+  assert_false(graph.apply(event))
+  assert_eq(graph.loaded_event_count(), 0)
+  match @moonlineage.decode_run_event(@moonlineage.encode_run_event(event)) {
+    Ok(_) => fail("non-finite programmatic JSON must not decode")
+    Err(message) => assert_true(message.contains("must be finite"))
+  }
+}

@@ -72,6 +72,10 @@ fn validate_json_value_nesting_limit(
     index += 1
     let next_depth = depth + 1
     match current {
+      Number(number, repr~) =>
+        if repr is None && !number.is_finite() {
+          return Err("JSON number must be finite")
+        }
       Array(values) => {
         if next_depth > limit {
           return Err("JSON nesting depth exceeds the \{limit}-level limit")

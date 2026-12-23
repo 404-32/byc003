@@ -138,8 +138,11 @@ share an output path acquire ordered, sharded exclusive advisory locks in the
 system temporary directory and hold them through publication or recovery, so
 overlapping different-run publications cannot mix Parquet and event pairs.
 Valid incomplete transaction manifests with overlapping outputs block new runs
-until recovered. Programmatic events are depth-checked and normalized through
-the official decoders before graph state stores them. Core
+until recovered; the temporary directory is streamed rather than sorted into
+one in-memory listing. Coordination-lock and transaction-manifest basenames
+are reserved from CLI outputs. Programmatic events are depth-checked,
+finite-number checked, and normalized through the official decoders before
+graph state stores them. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
 

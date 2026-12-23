@@ -138,7 +138,9 @@ transaction manifests. If any unresolved manifest references either output
 path, the new run fails and names the run that must be recovered first.
 Corrupt manifests and manifests whose filename disagrees with their stored run
 ID are ignored because the recovery command cannot address them. Manifests are
-created with owner-only permissions.
+created with owner-only permissions. The directory scan streams entries
+instead of sorting the complete listing, and coordination-lock or
+transaction-manifest basenames are reserved from adapter outputs.
 
 It also runs the adapter against a CSV missing `customer_id` and requires:
 
