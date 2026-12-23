@@ -81,6 +81,9 @@ report: 1 downstream datasets, 1 affected jobs
 上游/下游任务列表和治理摘要。报告不加载网络脚本；所有名称都经过 HTML 转义，
 输入、未知目标和输出路径别名都会被预检。
 
+仓库中的 [订单影响报告示例](../examples/orders-impact-report.html) 是使用
+`examples/orders.ndjson` 运行同一命令生成的静态结果。
+
 ## 4. 生成并重放快照
 
 ```bash

@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MOONBIT_EXPECTED_VERSION: "0.1.20261126"
+  MOONBIT_INSTALL_CHANNEL: "pre-release"
 
 jobs:
   test:
@@ -31,16 +31,14 @@ jobs:
 
       - name: Install MoonBit on Unix
         if: runner.os != 'Windows'
-        env:
-          MOONBIT_INSTALL_VERSION: "0.1.20261126"
         run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s "$MOONBIT_INSTALL_VERSION"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s "$MOONBIT_INSTALL_CHANNEL"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
       - name: Install MoonBit on Windows
         if: runner.os == 'Windows'
         env:
-          MOONBIT_INSTALL_VERSION: "0.1.20261126"
+          MOONBIT_INSTALL_VERSION: "pre-release"
         run: |
           $ErrorActionPreference = "Stop"
           Set-ExecutionPolicy RemoteSigned -Scope CurrentUser

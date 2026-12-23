@@ -165,8 +165,10 @@ Wasm and JS targets when a platform C compiler is available.
   normalization, and iterative serialization.
 - `schema_diff.mbt`, `schema_policy.mbt`, `column_lineage.mbt`, `event_time.mbt`,
   `snapshot.mbt`, and `json_limits.mbt` hold bounded independent domains.
-- `cmd/main/main.mbt` and `cmd/main/report.mbt` separate file workflows from
-  HTML/SVG presentation.
+- `cmd/main/io.mbt`, `presentation.mbt`, `report.mbt`, and `main.mbt` separate
+  bounded file I/O, report formatting, HTML/SVG presentation, and routing.
+- Adapter transaction coordination and recovery live in separate files while
+  sharing one manifest contract.
 - Five `*_test.mbt` files group core blackbox tests by codec/graph, column/schema,
   state/codec, ownership/security, and deep/resource limits.
 

@@ -99,7 +99,8 @@ SQL 文本在分词前限制为 1 MiB。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 源码已按模型、图存储/摄取/查询、事件身份、JSON 编解码、URI、Schema、
-列级 SQL、快照与报告拆分；CI 固定 MoonBit `0.1.20261126`，并提供从
+列级 SQL、快照与报告拆分；CI 使用明确的 MoonBit `pre-release` 稳定通道并校验
+编译器最低版本，同时提供从
 MoonFrame CSV→Parquet 到影响查询、报告、快照和破坏性 Schema 阻断的完整案例。
 
 ## 行为范围与验收
