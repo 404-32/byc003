@@ -24,6 +24,7 @@ published `0.20.4` dependency, preserving both checks.
 
 ```bash
 cd examples/moonframe-adapter
+moon update
 moon test
 moon run cmd/main -- \
   data/orders.csv \
