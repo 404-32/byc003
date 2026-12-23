@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Resolve, check, and test the external-dependency MoonFrame adapter module."""
+"""Test the MoonFrame adapter against local and published MoonLineage."""
 
 from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -14,7 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "examples" / "moonframe-adapter"
 
 
-def run(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+def run(
+    moon: str,
+    args: list[str],
+    cwd: Path = ADAPTER,
+) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     if os.name == "nt":
         environment["GIT_CONFIG_COUNT"] = "1"
@@ -22,7 +28,7 @@ def run(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
         environment["GIT_CONFIG_VALUE_0"] = "openssl"
     return subprocess.run(
         [moon, *args],
-        cwd=ADAPTER,
+        cwd=cwd,
         check=False,
         capture_output=True,
         text=True,
@@ -32,8 +38,12 @@ def run(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def checked(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
-    result = run(moon, args)
+def checked(
+    moon: str,
+    args: list[str],
+    cwd: Path = ADAPTER,
+) -> subprocess.CompletedProcess[str]:
+    result = run(moon, args, cwd)
     print(f"$ moon {' '.join(args)}")
     if result.stdout:
         print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
@@ -47,9 +57,9 @@ def checked(moon: str, args: list[str]) -> subprocess.CompletedProcess[str]:
     return result
 
 
-def verify(moon: str) -> None:
+def refresh_dependencies(moon: str, cwd: Path) -> None:
     for attempt in range(1, 4):
-        result = run(moon, ["update"])
+        result = run(moon, ["update"], cwd)
         if result.returncode == 0:
             break
         print(f"moon update attempt {attempt} failed:")
@@ -59,20 +69,100 @@ def verify(moon: str) -> None:
             raise AssertionError("Mooncakes dependency refresh failed after 3 attempts")
         time.sleep(5)
 
-    checked(moon, ["tree"])
-    checked(moon, ["check", "--deny-warn"])
-    tests = checked(moon, ["test"])
-    if "Total tests: 9, passed: 9, failed: 0." not in tests.stdout:
+
+def moonlineage_tree_line(tree_output: str) -> str:
+    for line in tree_output.splitlines():
+        if "404-32/moonlineage ->" in line:
+            return line
+    raise AssertionError(
+        f"MoonLineage dependency is missing from moon tree:\n{tree_output}"
+    )
+
+
+def verify_checkout(moon: str) -> None:
+    refresh_dependencies(moon, ADAPTER)
+    tree = checked(moon, ["tree"])
+    dependency = moonlineage_tree_line(tree.stdout)
+    if "[workspace member]" not in dependency or "(local " not in dependency:
         raise AssertionError(
-            "MoonFrame adapter module tests did not report 9/9 passing:\n"
+            "adapter checkout must resolve MoonLineage from the workspace:\n"
+            f"{dependency}\n{tree.stdout}"
+        )
+    checked(moon, ["check", "--deny-warn"])
+    tests = checked(
+        moon,
+        ["test", "-p", "404-32/moonlineage_moonframe_adapter"],
+    )
+    if "Total tests: 10, passed: 10, failed: 0." not in tests.stdout:
+        raise AssertionError(
+            "MoonFrame adapter module tests did not report 10/10 passing:\n"
             f"{tests.stdout}"
         )
-    native_tests = checked(moon, ["test", "--target", "native"])
-    if "Total tests: 9, passed: 9, failed: 0." not in native_tests.stdout:
+    native_tests = checked(
+        moon,
+        [
+            "test",
+            "-p",
+            "404-32/moonlineage_moonframe_adapter",
+            "--target",
+            "native",
+        ],
+    )
+    if "Total tests: 10, passed: 10, failed: 0." not in native_tests.stdout:
         raise AssertionError(
-            "MoonFrame adapter native tests did not report 9/9 passing:\n"
+            "MoonFrame adapter native tests did not report 10/10 passing:\n"
             f"{native_tests.stdout}"
         )
+
+
+def verify_published_dependency(moon: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="moonlineage-adapter-release-") as temp:
+        isolated = Path(temp) / "moonframe-adapter"
+        shutil.copytree(
+            ADAPTER,
+            isolated,
+            ignore=shutil.ignore_patterns("_build", ".mooncakes"),
+        )
+        refresh_dependencies(moon, isolated)
+        tree = checked(moon, ["tree"], isolated)
+        dependency = moonlineage_tree_line(tree.stdout)
+        if (
+            "404-32/moonlineage@0.20.4" not in dependency
+            or "(local " in dependency
+            or "[workspace member]" in dependency
+        ):
+            raise AssertionError(
+                "isolated adapter copy did not resolve the published "
+                "MoonLineage dependency:\n"
+                f"{dependency}\n{tree.stdout}"
+            )
+        checked(moon, ["check", "--deny-warn"], isolated)
+        tests = checked(
+            moon,
+            ["test", "-p", "404-32/moonlineage_moonframe_adapter"],
+            isolated,
+        )
+        if "Total tests: 10, passed: 10, failed: 0." not in tests.stdout:
+            raise AssertionError(
+                "published-dependency adapter tests did not report 10/10 "
+                f"passing:\n{tests.stdout}"
+            )
+        native_tests = checked(
+            moon,
+            [
+                "test",
+                "-p",
+                "404-32/moonlineage_moonframe_adapter",
+                "--target",
+                "native",
+            ],
+            isolated,
+        )
+        if "Total tests: 10, passed: 10, failed: 0." not in native_tests.stdout:
+            raise AssertionError(
+                "published-dependency adapter native tests did not report "
+                f"10/10 passing:\n{native_tests.stdout}"
+            )
 
 
 def main() -> int:
@@ -83,7 +173,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        verify(args.moon)
+        verify_checkout(args.moon)
+        verify_published_dependency(args.moon)
     except Exception as error:
         message = str(error)
         escaped = (
@@ -93,7 +184,10 @@ def main() -> int:
         )
         print(f"::error title=MoonFrame adapter verification failed::{escaped}")
         return 1
-    print("MoonFrame adapter module: dependency resolution, check, and tests passed")
+    print(
+        "MoonFrame adapter module: workspace and published-dependency "
+        "check/build/test passed"
+    )
     return 0
 
 

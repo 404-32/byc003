@@ -121,6 +121,7 @@ ADAPTER_SCENARIOS = [
     "adapter/parquet-parent-preflight",
     "adapter/invalid-run-id-rejected",
     "adapter/inverted-time-range-rejected",
+    "adapter/leap-second-adjacent-ordering",
     "adapter/directory-input-rejected",
     "adapter/library-invalid-metadata-rejected",
     "adapter/library-path-collision-rejected",

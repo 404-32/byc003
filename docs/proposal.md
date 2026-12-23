@@ -63,16 +63,16 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
-受限但真实可用的列级 SQL 血缘、132 个 MoonBit 核心测试、380 个去重独立场景、
+受限但真实可用的列级 SQL 血缘、132 个 MoonBit 核心测试、381 个去重独立场景、
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
-MoonFrame CSV→Parquet 适配与 9 个额外集成测试、可复现端到端基准、
+MoonFrame CSV→Parquet 适配与 10 个额外集成测试（当前源码工作区与已发布依赖双验证）、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
 基于快照的六类查询与幂等 `snapshot-update` 合并、顺序无关去重指纹与
 相同去重桶压力验证、保留大整数与极小数的精确十进制去重、精确整数 ordinal_position 校验、
 CLI/适配器诊断与结构化 JSON 的 Bidi/控制字符转义、线性 SQL 别名/来源去重及高扇入数据集索引、
 Parquet 临时文件原子发布、硬链接输入保护、跨平台文件系统别名探针（Windows/macOS）及近上限输出名短暂存路径、
 图内部字段封装、事件与来源视图深拷贝、快照输入输出别名拒绝、
-嵌套 Schema 子字段递归回写、事件构造器深拷贝、Schema Diff 路径转义、适配器双事件 Schema 隔离、目标预检与闰秒排序、CLI 未知数据集目标严格拒绝、
+嵌套 Schema 子字段递归回写、事件构造器深拷贝、Schema Diff 路径转义、适配器双事件 Schema 隔离、目标预检与新旧解析器兼容的闰秒相邻秒排序、CLI 未知数据集目标严格拒绝、
 Windows 最大路径边界原子暂存、有界空白行检查、
 RFC 3986 组件级 URI 校验、
 SQL 标识符大小写保真、程序化 JSON 迭代深度检查、前置普通文件校验的共享锁稳定读取、

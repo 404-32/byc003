@@ -12,10 +12,13 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 5. reopen that Parquet dataset and verify its shape;
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
-MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is consumed
-as `404-32/moonlineage@0.14.1` by the adapter module so the example exercises a
-previously published Mooncakes release rather than a source-path shortcut or a
-self-referential dependency on the release being prepared.
+MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is
+declared as `404-32/moonlineage@0.20.4`, and the repository `moon.work` maps
+that dependency to the current local source during development so adapter
+changes cannot silently bypass the library under review. The module verifier
+also copies the adapter into an isolated temporary project and runs the same
+tests through the published `0.20.4` dependency, preserving a clean consumer
+check.
 
 ## Run
 
@@ -96,8 +99,8 @@ and async `run_dataframe_adapter` APIs enforce the same metadata, path, and
 destination-parent/regular-file contracts for direct library callers;
 identical or OS-equivalent input/output paths fail before CSV data is read.
 Run-time ordering resolves RFC 3339 `:60` leap seconds between `:59` and the
-next minute even though this standalone module remains pinned to MoonLineage
-`0.14.1`.
+next minute for both legacy published parsers and the current normalized
+parser.
 Parquet staging prevents a hardlink alias to the CSV input
 from overwriting that input under the output name; atomic replacement detaches
 the output directory entry from the input inode.
@@ -180,6 +183,11 @@ The standalone adapter module declares `wasm` and `native` support because its
 atomic filesystem publication uses MoonBit's async filesystem backend. The
 root MoonLineage library remains tested on default, Wasm GC, JS, and native
 targets.
+
+`scripts/verify_moonframe_adapter_module.py` checks both resolutions: the
+workspace member path against current local source and an isolated copy against
+published `404-32/moonlineage@0.20.4`. Both run strict checks, 10 default-target
+tests, and 10 native tests.
 
 ## Dependencies and licensing
 

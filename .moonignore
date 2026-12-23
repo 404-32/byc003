@@ -1,0 +1,11 @@
+moon.work
+_build/
+**/_build/
+target/
+**/target/
+.mooncakes/
+**/.mooncakes/
+__pycache__/
+**/__pycache__/
+*.log
+*.pyc

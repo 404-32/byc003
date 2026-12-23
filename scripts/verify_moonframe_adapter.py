@@ -557,6 +557,33 @@ def main() -> int:
         if inverted_parquet.exists() or inverted_events.exists():
             raise AssertionError("inverted time range must fail before writing outputs")
 
+        leap_parquet = root / "leap-adjacent.parquet"
+        leap_events = root / "leap-adjacent.ndjson"
+        leap_run = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(leap_parquet),
+                str(leap_events),
+                "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc",
+                "2026-12-31T23:59:59Z",
+                "2026-12-31T23:59:60Z",
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter: 4 input rows, 4 output rows, 4 columns"
+            not in leap_run.stdout
+            or leap_parquet.read_bytes()[:4] != b"PAR1"
+            or not leap_events.is_file()
+        ):
+            raise AssertionError(
+                "a completion at :60 must sort after a start at :59"
+            )
+
         directory_input = root / "directory-input"
         directory_input.mkdir()
         directory_parquet = root / "directory-input.parquet"

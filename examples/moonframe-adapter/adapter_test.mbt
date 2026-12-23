@@ -252,6 +252,21 @@ async test "run metadata orders leap seconds before the next minute" {
 }
 
 ///|
+async test "run metadata orders leap seconds after the previous second" {
+  let valid = @adapter.validate_run_metadata(
+    "77777777-7777-4777-8777-777777777778", "2026-12-31T23:59:59Z", "2026-12-31T23:59:60Z",
+  )
+  assert_true(valid is Ok(_))
+  let reversed = @adapter.validate_run_metadata(
+    "77777777-7777-4777-8777-777777777779", "2026-12-31T23:59:60Z", "2026-12-31T23:59:59Z",
+  )
+  match reversed {
+    Ok(_) => fail("a completion at :59 must precede a start at :60")
+    Err(message) => assert_true(message.contains("precedes start time"))
+  }
+}
+
+///|
 async test "library run rejects non-regular and missing inputs before output" {
   let root = "_build/moonframe_adapter"
   @fs.mkdir(root, recursive=true, allow_existing=true)

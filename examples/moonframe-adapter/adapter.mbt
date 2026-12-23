@@ -202,8 +202,16 @@ fn adapter_event_time(value : StringView) -> @moonlineage.EventTimeKey {
     return key
   }
   match key {
+    // Older published parsers count :60 as the next minute without a
+    // sub-second leap offset; current versions already encode the 1s offset.
+    // Normalize only the legacy representation so both remain ordered
+    // between :59 and the following minute.
     @moonlineage.Instant(seconds, nanos) =>
-      @moonlineage.Instant(seconds - 1L, nanos + 1_000_000_000)
+      if nanos < 1_000_000_000 {
+        @moonlineage.Instant(seconds - 1L, nanos + 1_000_000_000)
+      } else {
+        @moonlineage.Instant(seconds, nanos)
+      }
     @moonlineage.Invalid => @moonlineage.Invalid
   }
 }
