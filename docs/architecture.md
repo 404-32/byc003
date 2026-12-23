@@ -19,6 +19,7 @@ idempotent incremental graph
       |
       v
 CLI validation and impact reports
+HTML/SVG reports, snapshots, and portable artifacts
 ```
 
 ## Layers
@@ -93,8 +94,10 @@ preserve the first written form in reports.
 
 The CLI accepts newline-delimited OpenLineage events and exposes validation,
 round-trip, impact, upstream, status, snapshot, `snapshot-update`, replay,
-schema-check, and column-lineage workflows, including JSON validation, impact,
-upstream, and job-status reports. Query commands accept `--snapshot` to read a
+schema-check, `report`, and column-lineage workflows, including JSON validation,
+impact, upstream, and job-status reports. `report` renders a bounded,
+self-contained HTML/SVG impact view with escaped names, upstream and downstream
+job lists, and atomic replacement. Query commands accept `--snapshot` to read a
 persisted snapshot directly. `validate-json` emits a machine-readable summary that keeps
 accepted input event lines separate from de-duplicated RunEvents and emits no
 partial JSON on failure.
@@ -149,6 +152,23 @@ finite-number checked, and normalized through the official decoders before
 graph state stores them. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.
+
+### MoonBit source modules
+
+- `model.mbt` owns public event, dataset, job, schema, status, and change types.
+- `graph_storage.mbt`, `graph_ingest.mbt`, `graph_queries.mbt`, and
+  `event_identity.mbt` separate private graph state, admission, queries, and
+  exact event identity.
+- `openlineage_json_helpers.mbt`, `uri_validation.mbt`,
+  `openlineage_decode.mbt`, `openlineage_encode.mbt`, and
+  `openlineage_variants.mbt` separate JSON ownership, RFC 3986 checks, decode,
+  normalization, and iterative serialization.
+- `schema_diff.mbt`, `schema_policy.mbt`, `column_lineage.mbt`, `event_time.mbt`,
+  `snapshot.mbt`, and `json_limits.mbt` hold bounded independent domains.
+- `cmd/main/main.mbt` and `cmd/main/report.mbt` separate file workflows from
+  HTML/SVG presentation.
+- Five `*_test.mbt` files group core blackbox tests by codec/graph, column/schema,
+  state/codec, ownership/security, and deep/resource limits.
 
 ## Design boundaries
 

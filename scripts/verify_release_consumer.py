@@ -307,6 +307,25 @@ def main() -> int:
             ],
             '"direction": "downstream"',
         )
+        report_path = consumer / "installed-impact.html"
+        run_installed_cli(
+            "report",
+            [
+                "report",
+                "examples/orders.ndjson",
+                str(report_path),
+                "s3",
+                "raw/orders",
+            ],
+            "report: 3 downstream datasets, 3 affected jobs",
+        )
+        if (
+            not report_path.is_file()
+            or '<svg class="graph"' not in report_path.read_text(encoding="utf-8")
+        ):
+            raise AssertionError(
+                "published HTML impact report is missing its lineage graph"
+            )
         missing_dataset = run(
             [
                 args.moon,

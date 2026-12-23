@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="390" viewBox="0 0 1080 390" role="img" aria-labelledby="title desc">
+  <title id="title">MoonLineage end-to-end flow</title>
+  <desc id="desc">OpenLineage events and MoonFrame CSV-to-Parquet output enter the MoonBit MoonLineage core, which produces impact, status, schema, snapshot, and CI results. Independent Python verifiers check the MoonBit implementation.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .box{rx:14;stroke-width:2}
+      .moon{fill:#eef2ff;stroke:#4f46e5}
+      .input{fill:#ecfdf5;stroke:#059669}
+      .output{fill:#fff7ed;stroke:#ea580c}
+      .verify{fill:#f8fafc;stroke:#64748b}
+      .title{font:700 17px system-ui,sans-serif;fill:#0f172a}
+      .small{font:13px system-ui,sans-serif;fill:#334155}
+      .label{font:600 13px system-ui,sans-serif;fill:#475569}
+      .edge{stroke:#64748b;stroke-width:2;fill:none;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect x="8" y="8" width="1064" height="374" rx="20" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="38" y="43" class="title">MoonLineage end-to-end product flow</text>
+  <text x="38" y="66" class="small">MoonBit owns all production behavior; Python is an independent verification harness.</text>
+
+  <rect x="35" y="105" width="205" height="92" class="box input"/>
+  <text x="57" y="136" class="label">INPUT</text>
+  <text x="57" y="162" class="small">OpenLineage Run / Job / Dataset</text>
+  <text x="57" y="182" class="small">MoonFrame CSV → Parquet</text>
+
+  <rect x="300" y="95" width="270" height="190" class="box moon"/>
+  <text x="324" y="128" class="label">MOONBIT PRODUCTION CORE</text>
+  <text x="324" y="157" class="small">Strict codec + RFC 3986 + chronology</text>
+  <text x="324" y="180" class="small">Incremental lineage graph and indexes</text>
+  <text x="324" y="203" class="small">Schema diff + bounded SQL column lineage</text>
+  <text x="324" y="226" class="small">Versioned snapshots + exact decimal dedup</text>
+  <text x="324" y="249" class="small">Atomic staged writes + rollback / recovery</text>
+
+  <rect x="635" y="88" width="210" height="92" class="box output"/>
+  <text x="657" y="119" class="label">GOVERNANCE OUTPUTS</text>
+  <text x="657" y="145" class="small">Impact, upstream, job status</text>
+  <text x="657" y="165" class="small">Schema compatibility report</text>
+
+  <rect x="635" y="197" width="210" height="88" class="box output"/>
+  <text x="657" y="228" class="label">PORTABLE ARTIFACTS</text>
+  <text x="657" y="254" class="small">Snapshots, NDJSON, Parquet</text>
+  <text x="657" y="274" class="small">Recoverable event pairs</text>
+
+  <rect x="900" y="112" width="145" height="142" class="box input"/>
+  <text x="920" y="143" class="label">REAL WORKFLOWS</text>
+  <text x="920" y="169" class="small">CI data contracts</text>
+  <text x="920" y="192" class="small">Incident blast radius</text>
+  <text x="920" y="215" class="small">Pipeline audits</text>
+  <text x="920" y="238" class="small">Model provenance</text>
+
+  <rect x="300" y="318" width="545" height="42" class="box verify"/>
+  <text x="324" y="345" class="label">INDEPENDENT VERIFICATION</text>
+  <text x="492" y="345" class="small">Python oracles · malformed inputs · official OpenLineage Schema · exact-version consumer</text>
+
+  <path d="M240 151 H292" class="edge"/>
+  <path d="M570 139 H627" class="edge"/>
+  <path d="M570 235 H627" class="edge"/>
+  <path d="M845 142 H892" class="edge"/>
+  <path d="M845 236 H880 V185 H892" class="edge"/>
+  <path d="M570 285 V310" class="edge"/>
+</svg>

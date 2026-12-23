@@ -544,6 +544,9 @@ fn usage() -> Unit {
   println(
     "  moon run cmd/main -- --snapshot <snapshot.json> <impact|impact-json|upstream|upstream-json|status|status-json> ...",
   )
+  println(
+    "  moon run cmd/main -- report <events.ndjson> <report.html> <namespace> <dataset>",
+  )
   println("  moon run cmd/main -- schema-check <before.json> <after.json>")
   println("  moon run cmd/main -- column-lineage <query.sql>")
   println("")
@@ -1252,6 +1255,18 @@ async fn main {
         println(
           "replayed: \{graph.loaded_event_count()} events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
         )
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "report" =>
+      if args.length() == 6 {
+        report_file(args[2], args[3], args[4], args[5]) catch {
+          error => {
+            eprintln("report failed: \{cli_label(error.to_string())}")
+            @env.exit(2)
+          }
+        }
       } else {
         usage()
         @env.exit(2)

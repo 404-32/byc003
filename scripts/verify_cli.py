@@ -900,6 +900,128 @@ def main() -> int:
             "mixed-family roundtrip changed event content or order",
         )
 
+        report_html = temp_root / "impact-report.html"
+        report_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(ROOT / "examples" / "orders.ndjson"),
+                str(report_html),
+                "s3",
+                "raw/orders",
+            ],
+        )
+        expect(
+            report_result.returncode == 0
+            and "report: 3 downstream datasets, 3 affected jobs"
+            in report_result.stdout,
+            f"HTML impact report failed:\n"
+            f"{report_result.stdout}\n{report_result.stderr}",
+        )
+        report_text = report_html.read_text(encoding="utf-8")
+        expect(
+            report_text.startswith("<!doctype html>")
+            and '<svg class="graph"' in report_text
+            and "s3/raw/orders" in report_text
+            and "orders/clean" in report_text
+            and "ml/fraud-model-v3" in report_text
+            and "external network" in report_text,
+            "HTML impact report is missing graph or impact evidence",
+        )
+        hostile_report_input = temp_root / "hostile-report.ndjson"
+        hostile_focus = 'src<&"'
+        hostile_report_input.write_text(
+            json.dumps(
+                {
+                    "eventType": "COMPLETE",
+                    "eventTime": "2026-12-24T22:00:00Z",
+                    "producer": "https://example.com/producer",
+                    "schemaURL": (
+                        "https://openlineage.io/spec/2-0-2/"
+                        "OpenLineage.json#/$defs/RunEvent"
+                    ),
+                    "run": {
+                        "runId": "78787878-7878-4787-8787-878787878787"
+                    },
+                    "job": {
+                        "namespace": "hostile",
+                        "name": "<script>alert(1)</script>&",
+                    },
+                    "inputs": [
+                        {"namespace": "hostile", "name": hostile_focus}
+                    ],
+                    "outputs": [
+                        {
+                            "namespace": "hostile",
+                            "name": "dst\n&<",
+                        }
+                    ],
+                },
+                separators=(",", ":"),
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        hostile_report = temp_root / "hostile-report.html"
+        hostile_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(hostile_report_input),
+                str(hostile_report),
+                "hostile",
+                hostile_focus,
+            ],
+        )
+        hostile_html = (
+            hostile_report.read_text(encoding="utf-8")
+            if hostile_report.exists()
+            else ""
+        )
+        expect(
+            hostile_result.returncode == 0
+            and "<script>" not in hostile_html
+            and "&lt;script&gt;alert(1)&lt;/script&gt;&amp;"
+            in hostile_html
+            and "dst&#10;&amp;&lt;" in hostile_html,
+            "HTML report did not escape hostile lineage names: "
+            f"{hostile_result.stderr}",
+        )
+        unknown_report = temp_root / "unknown-report.html"
+        unknown_report_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(ROOT / "examples" / "orders.ndjson"),
+                str(unknown_report),
+                "s3",
+                "missing-dataset",
+            ],
+        )
+        expect(
+            unknown_report_result.returncode == 2
+            and "dataset not found" in unknown_report_result.stderr
+            and not unknown_report.exists(),
+            "HTML report must reject unknown datasets without output",
+        )
+        report_alias_before = hostile_report_input.read_bytes()
+        report_alias_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(hostile_report_input),
+                str(hostile_report_input),
+                "hostile",
+                hostile_focus,
+            ],
+        )
+        expect(
+            report_alias_result.returncode == 2
+            and "must be distinct" in report_alias_result.stderr
+            and hostile_report_input.read_bytes() == report_alias_before,
+            "HTML report must not overwrite its events input",
+        )
+
         snapshot = temp_root / "graph.snapshot.json"
         snapshot_result = run_cli(
             args.moon,

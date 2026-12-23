@@ -29,6 +29,7 @@ CLI_SCENARIOS = [
     "cli/validate-json",
     "cli/impact-downstream",
     "cli/impact-json",
+    "cli/html-impact-report",
     "cli/unknown-dataset-rejected",
     "cli/upstream-ancestry",
     "cli/upstream-json",

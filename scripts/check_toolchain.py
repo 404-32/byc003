@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -12,6 +13,24 @@ MIN_PRERELEASE = 1
 
 
 def main() -> int:
+    expected_moon = os.environ.get("MOONBIT_EXPECTED_VERSION")
+    if expected_moon:
+        moon_version = subprocess.check_output(
+            ["moon", "version"],
+            text=True,
+        ).strip()
+        match = re.search(r"\bmoon\s+(\S+)", moon_version)
+        if match is None:
+            raise SystemExit(
+                f"cannot determine MoonBit tool version from: {moon_version}"
+            )
+        installed = match.group(1)
+        if installed != expected_moon:
+            raise SystemExit(
+                f"expected pinned MoonBit version {expected_moon}; "
+                f"found {installed}"
+            )
+
     raw = subprocess.check_output(["moonc", "-v"], text=True).strip()
     match = re.fullmatch(
         r"v?(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?(?:\+[\w.-]+)?(?:\s+.*)?",
@@ -37,7 +56,8 @@ def main() -> int:
                 f"MoonLineage requires moonc >= 1.0.0-rc1; found {raw}"
             )
 
-    print(f"MoonBit compiler requirement satisfied: {raw}")
+    suffix = f" (pinned moon {expected_moon})" if expected_moon else ""
+    print(f"MoonBit compiler requirement satisfied: {raw}{suffix}")
     return 0
 
 

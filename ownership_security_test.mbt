@@ -1,0 +1,504 @@
+///|
+test "dedup fingerprints ignore JSON key order and numeric spelling" {
+  let run_a =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-18T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"11111111-1111-4111-8111-111111111111"},"job":{"namespace":"check","name":"dedup"},"x-number":120,"x-object":{"a":1,"b":2}}
+  let run_b =
+    #|{"x-object":{"b":2.0,"a":1.0},"x-number":120.0,"job":{"name":"dedup","namespace":"check"},"run":{"runId":"11111111-1111-4111-8111-111111111111"},"schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","producer":"https://example.com/producer","eventTime":"2026-12-18T10:00:00Z","eventType":"COMPLETE"}
+  let dataset_a =
+    #|{"eventTime":"2026-12-18T10:01:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"check","name":"dataset","x-meta":{"a":1,"b":2}}}
+  let dataset_b =
+    #|{"dataset":{"x-meta":{"b":2.0,"a":1.0},"name":"dataset","namespace":"check"},"schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","producer":"https://example.com/producer","eventTime":"2026-12-18T10:01:00Z"}
+  let job_a =
+    #|{"eventTime":"2026-12-18T10:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"job","x-meta":{"a":1,"b":2}}}
+  let job_b =
+    #|{"job":{"x-meta":{"b":2.0,"a":1.0},"name":"job","namespace":"check"},"schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","producer":"https://example.com/producer","eventTime":"2026-12-18T10:02:00Z"}
+  let graph = @moonlineage.LineageGraph::new()
+  let events = [
+    @moonlineage.decode_openlineage_event_text(run_a).unwrap(),
+    @moonlineage.decode_openlineage_event_text(run_b).unwrap(),
+    @moonlineage.decode_openlineage_event_text(dataset_a).unwrap(),
+    @moonlineage.decode_openlineage_event_text(dataset_b).unwrap(),
+    @moonlineage.decode_openlineage_event_text(job_a).unwrap(),
+    @moonlineage.decode_openlineage_event_text(job_b).unwrap(),
+  ]
+  for event in events {
+    graph.apply_openlineage_event(event)
+  }
+  assert_eq(graph.loaded_event_count(), 3)
+  assert_eq(graph.event_count(), 1)
+  assert_eq(graph.source_events().length(), 3)
+}
+
+///|
+test "dedup preserves exact large and underflow numeric values" {
+  let prefix = "{\"eventType\":\"COMPLETE\",\"eventTime\":\"2026-12-19T10:00:00Z\",\"producer\":\"https://example.com/producer\",\"schemaURL\":\"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent\",\"run\":{\"runId\":\"11111111-1111-4111-8111-111111111111\"},\"job\":{\"namespace\":\"check\",\"name\":\"large\"},\"x\":"
+  let values = [
+    "9007199254740992", "9007199254740993", "9007199254740992.0", "1e-400", "0",
+    "-0.00", "1e20", "100000000000000000000",
+  ]
+  let graph = @moonlineage.LineageGraph::new()
+  for value in values {
+    graph.apply_openlineage_event(
+      @moonlineage.decode_openlineage_event_text(prefix + value + "}").unwrap(),
+    )
+  }
+  assert_eq(graph.loaded_event_count(), 5)
+  assert_eq(graph.event_count(), 5)
+  assert_eq(graph.source_events().length(), 5)
+  let snapshot = graph.snapshot_json_text()
+  assert_true(snapshot.contains("\"x\":9007199254740992"))
+  assert_true(snapshot.contains("\"x\":9007199254740993"))
+  assert_true(snapshot.contains("\"x\":1e-400"))
+  assert_true(snapshot.contains("\"x\":1e20"))
+}
+
+///|
+test "dedup handles parsed numbers whose Double approximations overflow" {
+  let prefix = "{\"eventType\":\"COMPLETE\",\"eventTime\":\"2026-12-19T10:00:00Z\",\"producer\":\"https://example.com/producer\",\"schemaURL\":\"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent\",\"run\":{\"runId\":\"11111111-1111-4111-8111-111111111111\"},\"job\":{\"namespace\":\"check\",\"name\":\"overflow\"},\"x\":"
+  let graph = @moonlineage.LineageGraph::new()
+  for value in ["1e400", "2e400", "10e399"] {
+    graph.apply_openlineage_event(
+      @moonlineage.decode_openlineage_event_text(prefix + value + "}").unwrap(),
+    )
+  }
+  assert_eq(graph.loaded_event_count(), 2)
+  assert_eq(graph.event_count(), 2)
+  let snapshot = graph.snapshot_json_text()
+  assert_true(snapshot.contains("\"x\":1e400"))
+  assert_true(snapshot.contains("\"x\":2e400"))
+
+  let raw = StringBuilder()
+  raw.write("0.")
+  let mut index = 0
+  while index < 99_999 {
+    raw.write_char('0')
+    index += 1
+  }
+  raw.write_char('1')
+  raw.write_char('e')
+  raw.write_char('1')
+  index = 0
+  while index < 10_000 {
+    raw.write_char('0')
+    index += 1
+  }
+  let canonical = StringBuilder()
+  canonical.write("1e")
+  index = 0
+  while index < 9_995 {
+    canonical.write_char('9')
+    index += 1
+  }
+  canonical.write("00000")
+  let huge_graph = @moonlineage.LineageGraph::new()
+  for value in [raw.to_string(), canonical.to_string()] {
+    huge_graph.apply_openlineage_event(
+      @moonlineage.decode_openlineage_event_text(prefix + value + "}").unwrap(),
+    )
+  }
+  assert_eq(huge_graph.loaded_event_count(), 1)
+  assert_eq(huge_graph.event_count(), 1)
+}
+
+///|
+test "public event and snapshot views cannot mutate graph state" {
+  let event = sample_event()
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(graph.ingest([event]))
+  let before = graph.snapshot_json_text()
+  event.inputs.clear()
+  event.outputs.clear()
+  event.run_facets.set("late", Json::string("mutation"))
+  assert_eq(graph.snapshot_json_text(), before)
+  let exposed = graph.source_events()
+  match exposed[0] {
+    Run(view) => {
+      view.inputs.clear()
+      view.outputs.clear()
+      view.run_facets.set("late", Json::string("view-mutation"))
+    }
+    _ => fail("expected a RunEvent source view")
+  }
+  assert_eq(graph.snapshot_json_text(), before)
+
+  let dataset_event = @moonlineage.decode_dataset_event(
+    @json.parse(
+      (
+        #|{"eventTime":"2026-12-18T11:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"check","name":"dataset","x-meta":{"owner":"before"}}}
+      ),
+    ),
+  ).unwrap()
+  let dataset_graph = @moonlineage.LineageGraph::new()
+  dataset_graph.apply_dataset_event(dataset_event)
+  let dataset_before = dataset_graph.snapshot_json_text()
+  dataset_event.dataset.extensions.set("late", Json::string("mutation"))
+  assert_eq(dataset_graph.snapshot_json_text(), dataset_before)
+  let dataset_views = dataset_graph.source_events()
+  match dataset_views[0] {
+    Dataset(view) =>
+      view.dataset.extensions.set("late", Json::string("view-mutation"))
+    _ => fail("expected a DatasetEvent source view")
+  }
+  assert_eq(dataset_graph.snapshot_json_text(), dataset_before)
+
+  let job_event = @moonlineage.decode_job_event(
+    @json.parse(
+      (
+        #|{"eventTime":"2026-12-18T12:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"job","x-job":{"owner":"before"}},"inputs":[{"namespace":"check","name":"input"}],"outputs":[{"namespace":"check","name":"output"}]}
+      ),
+    ),
+  ).unwrap()
+  let job_graph = @moonlineage.LineageGraph::new()
+  job_graph.apply_job_event(job_event)
+  let job_before = job_graph.snapshot_json_text()
+  job_event.inputs.clear()
+  job_event.outputs.clear()
+  job_event.job_extensions.set("late", Json::string("mutation"))
+  assert_eq(job_graph.snapshot_json_text(), job_before)
+  let job_views = job_graph.source_events()
+  match job_views[0] {
+    Job(view) => {
+      view.inputs.clear()
+      view.outputs.clear()
+      view.job_extensions.set("late", Json::string("view-mutation"))
+    }
+    _ => fail("expected a JobEvent source view")
+  }
+  assert_eq(job_graph.snapshot_json_text(), job_before)
+
+  let mutable_ref = @moonlineage.DatasetRef::new(
+    @moonlineage.DatasetId::new("check", "mutable-reference"),
+  )
+  let graph_with_ref = @moonlineage.LineageGraph::new()
+  ignore(
+    graph_with_ref.apply(
+      @moonlineage.LineageEvent::new(
+        "2026-12-18T13:00:00Z",
+        "https://example.com/producer",
+        @moonlineage.Complete,
+        "22222222-2222-4222-8222-222222222222",
+        @moonlineage.JobId::new("check", "copies-reference"),
+        [mutable_ref],
+        [],
+      ),
+    ),
+  )
+  let ref_before = graph_with_ref.snapshot_json_text()
+  mutable_ref.facets.set("late", Json::string("reference-mutation"))
+  assert_eq(graph_with_ref.snapshot_json_text(), ref_before)
+}
+
+///|
+test "LineageEvent::new detaches caller-owned nested datasets" {
+  let producer = "https://example.com/producer"
+  let input = @moonlineage.DatasetRef::new(
+    @moonlineage.DatasetId::new("check", "new-input"),
+  )
+  let struct_field = @moonlineage.SchemaField::new("payload", "STRUCT", false)
+  struct_field.children.push(@moonlineage.SchemaField::new("id", "LONG", false))
+  let schema_input = @moonlineage.DatasetRef::with_schema(input.id, [
+    struct_field,
+  ])
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-21T10:00:00Z",
+    producer,
+    @moonlineage.Complete,
+    "74444444-4444-4444-8444-444444444444",
+    @moonlineage.JobId::new("check", "new-detach"),
+    [schema_input],
+    [input],
+  )
+  schema_input.schema.clear()
+  schema_input.facets.set("late", Json::string("input-mutation"))
+  input.facets.set("late", Json::string("output-mutation"))
+  assert_eq(event.inputs.length(), 1)
+  assert_eq(event.inputs[0].schema.length(), 1)
+  assert_eq(event.inputs[0].schema[0].children.length(), 1)
+  assert_eq(event.inputs[0].schema[0].children[0].name, "id")
+  assert_true(event.inputs[0].facets.get("late") is None)
+  assert_true(event.outputs[0].facets.get("late") is None)
+}
+
+///|
+test "programmatic nested schema fields survive OpenLineage round trip" {
+  let struct_field = @moonlineage.SchemaField::new("address", "STRUCT", false)
+  let geo = @moonlineage.SchemaField::new("geo", "STRUCT", true)
+  geo.children.push(@moonlineage.SchemaField::new("lat", "DECIMAL", false))
+  struct_field.children.push(
+    @moonlineage.SchemaField::new("zip", "STRING", true),
+  )
+  struct_field.children.push(geo)
+  let output = @moonlineage.DatasetRef::with_schema(
+    @moonlineage.DatasetId::new("check", "nested-schema"),
+    [struct_field],
+  )
+  let event = @moonlineage.LineageEvent::new(
+    "2026-12-21T10:01:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    "75555555-5555-4555-8555-555555555555",
+    @moonlineage.JobId::new("check", "nested-roundtrip"),
+    [],
+    [output],
+  )
+  let decoded = @moonlineage.decode_run_event_text(
+    @moonlineage.encode_run_event_text(event),
+  ).unwrap()
+  let address = decoded.outputs[0].schema[0]
+  assert_eq(address.name, "address")
+  assert_eq(address.children.length(), 2)
+  assert_eq(address.children[0].name, "zip")
+  assert_eq(address.children[0].nullable, Some(true))
+  assert_eq(address.children[1].name, "geo")
+  assert_eq(address.children[1].children.length(), 1)
+  assert_eq(address.children[1].children[0].name, "lat")
+}
+
+///|
+test "updated nested schema children replace stale raw facet fields" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-21T10:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"76666666-6666-4666-8666-666666666666"},"job":{"namespace":"check","name":"nested-update"},"outputs":[{"namespace":"check","name":"nested-update","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","fields":[{"name":"payload","type":"STRUCT","description":"top-meta","ordinal_position":1,"fields":[{"name":"keep","type":"LONG","description":"keep-meta","ordinal_position":1},{"name":"retired","type":"STRING","description":"retired-meta","ordinal_position":2}]}]}}}]}
+  let event = @moonlineage.decode_run_event_text(source).unwrap()
+  let children = event.outputs[0].schema[0].children
+  children.clear()
+  children.push(@moonlineage.SchemaField::new("keep", "LONG", false))
+  children.push(@moonlineage.SchemaField::new("replace", "DECIMAL", true))
+  let encoded = @moonlineage.encode_run_event_text(event)
+  assert_true(encoded.contains("\"description\":\"top-meta\""))
+  assert_true(encoded.contains("\"description\":\"keep-meta\""))
+  assert_false(encoded.contains("retired-meta"))
+  let decoded = @moonlineage.decode_run_event_text(encoded).unwrap()
+  let payload = decoded.outputs[0].schema[0]
+  assert_eq(payload.children.length(), 2)
+  assert_eq(payload.children[0].name, "keep")
+  assert_eq(payload.children[1].name, "replace")
+  assert_eq(payload.children[1].data_type, "DECIMAL")
+  assert_eq(payload.children[1].nullable, Some(true))
+}
+
+///|
+test "clearing decoded schema replaces stale persisted fields" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-22T21:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"79999999-9999-4999-8999-999999999999"},"job":{"namespace":"check","name":"cleared-schema"},"outputs":[{"namespace":"check","name":"cleared-schema","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","custom":"keep","fields":[{"name":"legacy","type":"STRING","description":"old-meta"}]}}}]}
+  let event = @moonlineage.decode_run_event_text(source).unwrap()
+  assert_eq(event.outputs[0].schema.length(), 1)
+  event.outputs[0].schema.clear()
+  let encoded = @moonlineage.encode_run_event_text(event)
+  assert_true(encoded.contains("\"custom\":\"keep\""))
+  assert_false(encoded.contains("old-meta"))
+  assert_false(encoded.contains("\"name\":\"legacy\""))
+  let decoded = @moonlineage.decode_run_event_text(encoded).unwrap()
+  assert_eq(decoded.outputs[0].schema.length(), 0)
+  let graph = @moonlineage.LineageGraph::new()
+  assert_true(graph.apply(event))
+  let replayed = @moonlineage.replay_snapshot_json_text(
+    graph.snapshot_json_text(),
+  ).unwrap()
+  match replayed.source_events()[0] {
+    @moonlineage.Run(replayed_event) =>
+      assert_eq(replayed_event.outputs[0].schema.length(), 0)
+    _ => fail("snapshot must preserve the cleared RunEvent")
+  }
+}
+
+///|
+test "reviving a deleted schema facet clears deletion state" {
+  let source =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-22T21:01:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"7aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},"job":{"namespace":"check","name":"revived-schema"},"outputs":[{"namespace":"check","name":"revived-schema","facets":{"schema":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet","_deleted":true,"custom":"keep","fields":[]}}}]}
+  let event = @moonlineage.decode_run_event_text(source).unwrap()
+  assert_eq(event.outputs[0].schema.length(), 0)
+  let deleted = @moonlineage.encode_run_event_text(event)
+  assert_true(deleted.contains("\"_deleted\":true"))
+  event.outputs[0].schema.push(
+    @moonlineage.SchemaField::new("fresh", "LONG", false),
+  )
+  let active = @moonlineage.encode_run_event_text(event)
+  assert_false(active.contains("\"_deleted\":true"))
+  assert_true(active.contains("\"custom\":\"keep\""))
+  let decoded = @moonlineage.decode_run_event_text(active).unwrap()
+  assert_eq(decoded.outputs[0].schema.length(), 1)
+  assert_eq(decoded.outputs[0].schema[0].name, "fresh")
+}
+
+///|
+test "adding datasets to decoded sparse events persists in encoding" {
+  let run_source =
+    #|{"eventType":"START","eventTime":"2026-12-22T21:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"7bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"},"job":{"namespace":"check","name":"sparse-run"}}
+  let run_event = @moonlineage.decode_run_event_text(run_source).unwrap()
+  assert_eq(run_event.inputs.length(), 0)
+  assert_eq(run_event.outputs.length(), 0)
+  let dataset = @moonlineage.DatasetRef::new(
+    @moonlineage.DatasetId::new("check", "added"),
+  )
+  run_event.inputs.push(dataset)
+  let run_decoded = @moonlineage.decode_run_event_text(
+    @moonlineage.encode_run_event_text(run_event),
+  ).unwrap()
+  assert_eq(run_decoded.inputs.length(), 1)
+  assert_eq(run_decoded.inputs[0].id.name(), "added")
+  let graph = @moonlineage.LineageGraph::new()
+  assert_true(graph.apply(run_event))
+  let replayed = @moonlineage.replay_snapshot_json_text(
+    graph.snapshot_json_text(),
+  ).unwrap()
+  match replayed.source_events()[0] {
+    @moonlineage.Run(value) => assert_eq(value.inputs.length(), 1)
+    _ => fail("snapshot must preserve the sparse RunEvent addition")
+  }
+
+  let job_source =
+    #|{"eventTime":"2026-12-22T21:03:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"sparse-job"}}
+  let job_event = @moonlineage.decode_openlineage_event_text(job_source).unwrap()
+  match job_event {
+    @moonlineage.Job(value) => value.outputs.push(dataset)
+    _ => fail("expected a JobEvent")
+  }
+  let job_decoded = @moonlineage.decode_openlineage_event_text(
+    @moonlineage.encode_openlineage_event_text(job_event),
+  ).unwrap()
+  match job_decoded {
+    @moonlineage.Job(value) => {
+      assert_eq(value.outputs.length(), 1)
+      assert_eq(value.outputs[0].id.name(), "added")
+    }
+    _ => fail("encoded JobEvent lost its added output")
+  }
+}
+
+///|
+test "contains_dataset distinguishes referenced and unknown datasets" {
+  let graph = @moonlineage.LineageGraph::new()
+  let raw = @moonlineage.DatasetId::new("s3", "raw/orders")
+  let curated = @moonlineage.DatasetId::new("s3", "curated/orders")
+  let unknown = @moonlineage.DatasetId::new("s3", "unknown")
+  assert_false(graph.contains_dataset(raw))
+  ignore(graph.apply(sample_event()))
+  assert_true(graph.contains_dataset(raw))
+  assert_true(graph.contains_dataset(curated))
+  assert_false(graph.contains_dataset(unknown))
+  let dataset_event = @moonlineage.decode_dataset_event(
+    @json.parse(
+      (
+        #|{"eventTime":"2026-12-21T10:03:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog-only"}}
+      ),
+    ),
+  ).unwrap()
+  graph.apply_dataset_event(dataset_event)
+  assert_true(
+    graph.contains_dataset(@moonlineage.DatasetId::new("s3", "catalog-only")),
+  )
+}
+
+///|
+test "schema diff escapes literal dots and backslashes in field names" {
+  let literal_dot_before = @moonlineage.SchemaField::new("a.b", "LONG", false)
+  let literal_backslash_before = @moonlineage.SchemaField::new(
+    "a\\b", "LONG", false,
+  )
+  let parent_before = @moonlineage.SchemaField::new("a", "STRUCT", false)
+  parent_before.children.push(@moonlineage.SchemaField::new("b", "LONG", false))
+  let literal_dot_after = @moonlineage.SchemaField::new("a.b", "STRING", false)
+  let literal_backslash_after = @moonlineage.SchemaField::new(
+    "a\\b", "STRING", false,
+  )
+  let parent_after = @moonlineage.SchemaField::new("a", "STRUCT", false)
+  parent_after.children.push(
+    @moonlineage.SchemaField::new("b", "STRING", false),
+  )
+  let changes = @moonlineage.diff_schema(
+    [literal_dot_before, literal_backslash_before, parent_before],
+    [literal_dot_after, literal_backslash_after, parent_after],
+  )
+  let paths = []
+  for change in changes {
+    match change {
+      @moonlineage.TypeChanged(path, _, _) => paths.push(path)
+      _ => fail("expected only type changes")
+    }
+  }
+  assert_eq(paths, ["a\\.b", "a\\\\b", "a.b"])
+}
+
+///|
+test "leap-second timestamps sort before the following minute" {
+  let before = @moonlineage.parse_event_time("2026-12-31T23:59:59Z")
+  let leap = @moonlineage.parse_event_time("2026-12-31T23:59:60Z")
+  let after = @moonlineage.parse_event_time("2027-01-01T00:00:00Z")
+  assert_true(before < leap)
+  assert_true(leap < after)
+  let graph = @moonlineage.LineageGraph::new()
+  let job = @moonlineage.JobId::new("check", "leap-second")
+  ignore(
+    graph.apply(
+      @moonlineage.LineageEvent::new(
+        "2027-01-01T00:00:00Z",
+        "https://example.com/producer",
+        @moonlineage.Complete,
+        "77777777-7777-4777-8777-777777777777",
+        job,
+        [],
+        [],
+      ),
+    ),
+  )
+  ignore(
+    graph.apply(
+      @moonlineage.LineageEvent::new(
+        "2026-12-31T23:59:60Z",
+        "https://example.com/producer",
+        @moonlineage.Running,
+        "77777777-7777-4777-8777-777777777777",
+        job,
+        [],
+        [],
+      ),
+    ),
+  )
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.lifecycle_state, @moonlineage.Succeeded)
+  assert_eq(status.active_runs, 0)
+  assert_eq(status.latest_event_type, Some(@moonlineage.Complete))
+  assert_eq(status.latest_event_time, Some("2027-01-01T00:00:00Z"))
+}
+
+///|
+test "column lineage preserves mixed-case identifiers with case-insensitive resolution" {
+  let report = parse_column_report(
+    (
+      #|SELECT O.OrderID AS OrderID, o.Amount AS amount FROM RawOrders AS O INNER JOIN Customers AS C ON o.CustomerID = c.CustomerID
+    ),
+  )
+  assert_eq(report.source_tables, ["RawOrders", "Customers"])
+  assert_eq(report.outputs.length(), 2)
+  assert_eq(report.outputs[0].output, "OrderID")
+  assert_eq(report.outputs[0].inputs[0].table, "RawOrders")
+  assert_eq(report.outputs[0].inputs[0].column, "OrderID")
+  assert_eq(report.outputs[1].output, "amount")
+  assert_eq(report.outputs[1].inputs[0].table, "RawOrders")
+  assert_eq(report.outputs[1].inputs[0].column, "Amount")
+
+  let union_report = parse_column_report(
+    (
+      #|SELECT a.OrderID AS OrderID FROM Orders AS a UNION ALL SELECT b.orderid AS orderid FROM Archive AS b
+    ),
+  )
+  assert_eq(union_report.source_tables, ["Orders", "Archive"])
+  assert_eq(union_report.outputs.length(), 1)
+  assert_eq(union_report.outputs[0].output, "OrderID")
+  assert_eq(union_report.outputs[0].inputs.length(), 2)
+  assert_eq(union_report.outputs[0].inputs[1].table, "Archive")
+  assert_eq(union_report.outputs[0].inputs[1].column, "orderid")
+
+  let duplicate_output =
+    #|SELECT a.id AS OrderID, a.id AS orderid FROM Orders AS a
+  match @moonlineage.parse_column_lineage_sql(duplicate_output) {
+    Ok(_) => fail("case-equivalent duplicate outputs must fail")
+    Err(message) => assert_true(message.contains("duplicate output column"))
+  }
+  let duplicate_alias =
+    #|SELECT a.id FROM Orders AS A INNER JOIN Customers AS a ON A.id = a.id
+  match @moonlineage.parse_column_lineage_sql(duplicate_alias) {
+    Ok(_) => fail("case-equivalent aliases must fail")
+    Err(message) => assert_true(message.contains("duplicate source alias"))
+  }
+}

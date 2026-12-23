@@ -10,4 +10,5 @@ moon check
 moon test
 moon run cmd/main
 moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
+moon run cmd/main -- report examples/orders.ndjson _build/orders-impact.html s3 raw/orders
 ```
