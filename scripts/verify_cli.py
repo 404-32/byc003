@@ -8,6 +8,8 @@ import json
 import os
 import subprocess
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +44,86 @@ def lock_shard_for_path(path: Path) -> str:
         unit = encoded[offset] | (encoded[offset + 1] << 8)
         value = ((value ^ unit) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
     return format(value % 4096, "x")
+
+
+@contextmanager
+def hold_exclusive_lock(path: Path):
+    """Hold a MoonBit-compatible exclusive advisory lock on one file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(
+        path,
+        os.O_RDWR | os.O_CREAT,
+        0o600,
+    )
+    try:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+
+            class Overlapped(ctypes.Structure):
+                _fields_ = [
+                    ("internal", ctypes.c_size_t),
+                    ("internal_high", ctypes.c_size_t),
+                    ("offset", ctypes.c_uint32),
+                    ("offset_high", ctypes.c_uint32),
+                    ("event", ctypes.c_void_p),
+                ]
+
+            overlapped = Overlapped()
+            # MoonBit locks the last byte of the address space so advisory
+            # locking does not collide with ordinary reads or writes.
+            overlapped.offset = 0xFFFFFFFE
+            overlapped.offset_high = 0xFFFFFFFF
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            lock_file = kernel32.LockFileEx
+            lock_file.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.POINTER(Overlapped),
+            ]
+            lock_file.restype = ctypes.c_int
+            unlock_file = kernel32.UnlockFileEx
+            unlock_file.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.POINTER(Overlapped),
+            ]
+            unlock_file.restype = ctypes.c_int
+            handle = msvcrt.get_osfhandle(descriptor)
+            if not lock_file(
+                handle,
+                2,  # LOCKFILE_EXCLUSIVE_LOCK
+                0,
+                1,
+                0,
+                ctypes.byref(overlapped),
+            ):
+                raise OSError(ctypes.get_last_error(), "LockFileEx failed")
+            try:
+                yield
+            finally:
+                unlock_file(
+                    handle,
+                    0,
+                    1,
+                    0,
+                    ctypes.byref(overlapped),
+                )
+        else:
+            import fcntl
+
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+    finally:
+        os.close(descriptor)
 
 
 def expect(condition: bool, message: str) -> None:
@@ -1267,6 +1349,104 @@ def main() -> int:
             "serialized in-place snapshot updates lost an update: "
             f"{concurrent_jobs}",
         )
+        shared_snapshot = temp_root / "full-and-update-shared.snapshot.json"
+        shared_base = run_cli(
+            args.moon,
+            [
+                "snapshot",
+                str(concurrent_base_events),
+                str(shared_snapshot),
+            ],
+        )
+        expect(
+            shared_base.returncode == 0,
+            f"shared snapshot base creation failed:\n"
+            f"{shared_base.stdout}\n{shared_base.stderr}",
+        )
+        shared_before = shared_snapshot.read_bytes()
+        shared_lock = (
+            Path(tempfile.gettempdir())
+            / (
+                "moonlineage-snapshot-output-"
+                f"{lock_shard_for_path(shared_snapshot)}.lock"
+            )
+        )
+        shared_processes: list[subprocess.Popen[str]] = []
+        try:
+            with hold_exclusive_lock(shared_lock):
+                shared_processes = [
+                    subprocess.Popen(
+                        [
+                            args.moon,
+                            "run",
+                            "cmd/main",
+                            "--",
+                            "snapshot",
+                            str(concurrent_base_events),
+                            str(shared_snapshot),
+                        ],
+                        cwd=ROOT,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        encoding="utf-8",
+                    ),
+                    subprocess.Popen(
+                        [
+                            args.moon,
+                            "run",
+                            "cmd/main",
+                            "--",
+                            "snapshot-update",
+                            str(shared_snapshot),
+                            str(concurrent_updates[0]),
+                            str(shared_snapshot),
+                        ],
+                        cwd=ROOT,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        encoding="utf-8",
+                    ),
+                ]
+                time.sleep(1.5)
+                expect(
+                    all(process.poll() is None for process in shared_processes),
+                    "snapshot and snapshot-update must both wait for the "
+                    "shared output lock",
+                )
+                expect(
+                    shared_snapshot.read_bytes() == shared_before,
+                    "a snapshot command modified its output while another "
+                    "process held the shared lock",
+                )
+            shared_results = [
+                process.communicate(timeout=120)
+                for process in shared_processes
+            ]
+            expect(
+                all(
+                    process.returncode == 0
+                    for process in shared_processes
+                ),
+                "serialized snapshot and snapshot-update must both succeed: "
+                f"{[(process.returncode, result) for process, result in zip(shared_processes, shared_results)]}",
+            )
+            shared_payload = json.loads(
+                shared_snapshot.read_text(encoding="utf-8")
+            )
+            expect(
+                len(shared_payload["events"]) in (1, 2),
+                "serialized snapshot and snapshot-update produced an "
+                "invalid final event count",
+            )
+        finally:
+            for process in shared_processes:
+                if process.poll() is None:
+                    process.kill()
+            for process in shared_processes:
+                if process.poll() is None:
+                    process.communicate(timeout=10)
         if os.name != "nt":
             readonly_lock = (
                 Path(tempfile.gettempdir())

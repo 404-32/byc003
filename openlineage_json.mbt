@@ -1210,6 +1210,60 @@ pub fn encode_run_event(event : LineageEvent) -> Json {
 }
 
 ///|
+priv enum JsonStringifyTask {
+  StringifyValue(Json)
+  StringifyText(String)
+}
+
+///|
+fn json_stringify_iterative(value : Json) -> String {
+  let output = StringBuilder()
+  let tasks : Array[JsonStringifyTask] = [StringifyValue(value)]
+  while !tasks.is_empty() {
+    match tasks.unsafe_pop() {
+      StringifyText(text) => output.write(text)
+      StringifyValue(current) =>
+        match current {
+          Array(values) => {
+            output.write_char('[')
+            tasks.push(StringifyText("]"))
+            let mut index = values.length() - 1
+            while index >= 0 {
+              tasks.push(StringifyValue(values[index]))
+              if index > 0 {
+                tasks.push(StringifyText(","))
+              }
+              index -= 1
+            }
+          }
+          Object(values) => {
+            output.write_char('{')
+            tasks.push(StringifyText("}"))
+            let keys : Array[String] = []
+            let children : Array[Json] = []
+            for key, child in values {
+              keys.push(key)
+              children.push(child)
+            }
+            let mut index = keys.length() - 1
+            while index >= 0 {
+              tasks.push(StringifyValue(children[index]))
+              tasks.push(StringifyText(":"))
+              tasks.push(StringifyText(Json::string(keys[index]).stringify()))
+              if index > 0 {
+                tasks.push(StringifyText(","))
+              }
+              index -= 1
+            }
+          }
+          scalar => output.write(scalar.stringify())
+        }
+    }
+  }
+  output.to_string()
+}
+
+///|
 pub fn encode_run_event_text(event : LineageEvent) -> String {
-  encode_run_event(event).stringify()
+  json_stringify_iterative(encode_run_event(event))
 }

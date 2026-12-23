@@ -316,5 +316,5 @@ pub fn encode_openlineage_event(event : OpenLineageEvent) -> Json {
 
 ///|
 pub fn encode_openlineage_event_text(event : OpenLineageEvent) -> String {
-  encode_openlineage_event(event).stringify()
+  json_stringify_iterative(encode_openlineage_event(event))
 }

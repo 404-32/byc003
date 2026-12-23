@@ -84,6 +84,7 @@ test "schema diff reports breaking changes" {
 test "OpenLineage JSON round trip" {
   let event = sample_event()
   let text = @moonlineage.encode_run_event_text(event)
+  assert_eq(text, @moonlineage.encode_run_event(event).stringify())
   match @moonlineage.decode_run_event_text(text) {
     Ok(decoded) => {
       let second = @moonlineage.encode_run_event_text(decoded)
@@ -539,6 +540,10 @@ test "DatasetEvent round trips without losing extensions" {
     @json.parse(@moonlineage.encode_openlineage_event_text(event)),
     @json.parse(source),
   )
+  assert_eq(
+    @moonlineage.encode_openlineage_event_text(event),
+    @moonlineage.encode_openlineage_event(event).stringify(),
+  )
 }
 
 ///|
@@ -555,6 +560,10 @@ test "JobEvent round trips and contributes static lineage" {
   assert_eq(
     @json.parse(@moonlineage.encode_openlineage_event_text(event)),
     @json.parse(source),
+  )
+  assert_eq(
+    @moonlineage.encode_openlineage_event_text(event),
+    @moonlineage.encode_openlineage_event(event).stringify(),
   )
   let graph = @moonlineage.LineageGraph::new()
   graph.apply_openlineage_event(event)
@@ -2240,6 +2249,7 @@ test "snapshot text is compact and preserves numeric literal spellings" {
   let graph = @moonlineage.LineageGraph::new()
   graph.apply_openlineage_event(event)
   let snapshot = graph.snapshot_json_text()
+  assert_eq(snapshot, graph.snapshot_json().stringify())
   assert_true(snapshot.contains("[1e9,1e20,1.00e+0]"))
   assert_false(snapshot.contains("\n"))
   let replayed = @moonlineage.replay_snapshot_json_text(snapshot).unwrap()
@@ -2933,6 +2943,9 @@ test "programmatic deeply nested facets clone iteratively" {
     }
   }
   assert_eq(levels, 12_000)
+  let text = @moonlineage.encode_run_event_text(event)
+  assert_true(text.has_prefix("{\"eventType\":\"START\""))
+  assert_true(text.has_suffix("}"))
   let graph = @moonlineage.LineageGraph::new()
   assert_false(graph.apply(event))
   assert_eq(graph.loaded_event_count(), 0)
@@ -2972,6 +2985,8 @@ test "programmatic graph ingestion enforces exact encoded facet depth" {
   let accepted_graph = @moonlineage.LineageGraph::new()
   assert_true(accepted_graph.apply(accepted))
   assert_eq(accepted_graph.loaded_event_count(), 1)
+  let accepted_snapshot = accepted_graph.snapshot_json()
+  assert_eq(accepted_graph.snapshot_json_text(), accepted_snapshot.stringify())
   let replayed = @moonlineage.replay_snapshot_json_text(
     accepted_graph.snapshot_json_text(),
   ).unwrap()

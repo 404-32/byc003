@@ -109,8 +109,10 @@ FIFOs/devices, then opened once, shared-locked, decoded through the opened
 handle by reading exactly the validated byte count, and rechecked for
 path and handle size/mtime changes. NDJSON records are scanned by reusing
 string views between newline code units rather than materializing a split
-array for every physical line. Snapshots are
-serialized as compact JSON with preserved number literals. Human-readable
+array for every physical line. Snapshots and event text are serialized as
+compact JSON through an iterative MoonBit task stack with preserved number
+literals; scalar values still use the standard serializer so numeric spellings
+and escaping remain byte-identical to `.stringify()`. Human-readable
 dataset and job labels, error diagnostics, and JSON string values
 escape ASCII/C1 controls, Unicode line separators, and all standard
 `Bidi_Control` characters so untrusted names cannot inject terminal escapes or
@@ -129,9 +131,9 @@ coordinated by a validated system-temporary transaction manifest with backups,
 automatic rollback, and explicit recovery. Manifest reads are regular-file
 checked, shared-locked, and bounded to 1 MiB; manifest, output, and backup paths
 must be pairwise distinct under OS alias rules before any file is changed.
-In-place `snapshot-update` commands acquire a read-only-opened exclusive
-sharded output lock in the system temporary directory before loading the base
-snapshot. The
+Full `snapshot` regeneration and in-place `snapshot-update` commands sharing an
+output path acquire the same read-only-opened exclusive sharded output lock in
+the system temporary directory before loading their inputs. The
 adapter library reads CSV bytes from its locked handle and parses the decoded
 text in memory, so it does not reopen the input path. Adapter CLI writers that
 share an output path acquire ordered, sharded exclusive advisory locks in the

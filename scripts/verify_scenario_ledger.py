@@ -59,6 +59,7 @@ CLI_SCENARIOS = [
     "cli/snapshot-update-events-output-rejected",
     "cli/snapshot-update-inputs-identical-rejected",
     "cli/concurrent-snapshot-update-serialized",
+    "cli/snapshot-and-update-share-output-lock",
     "cli/snapshot-readonly-lock-file-accepted",
     "cli/snapshot-update-empty-temp-env",
     "cli/snapshot-lock-namespace-reserved",

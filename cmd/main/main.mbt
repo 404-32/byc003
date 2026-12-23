@@ -870,6 +870,14 @@ async fn snapshot_file(input_path : String, output_path : String) -> Unit {
       "input events and snapshot output paths must be distinct",
     )
   }
+  let output_lock = match acquire_snapshot_update_lock(output_path) {
+    Ok(value) => value
+    Err(message) => raise Failure::Failure(message)
+  }
+  defer {
+    output_lock.unlock()
+    output_lock.close()
+  }
   let graph = load_graph(input_path)
   write_snapshot_atomic(output_path, graph)
   println("snapshot: \{graph.loaded_event_count()} OpenLineage events")

@@ -16,7 +16,7 @@ pub fn LineageGraph::snapshot_json(self : LineageGraph) -> Json {
 
 ///|
 pub fn LineageGraph::snapshot_json_text(self : LineageGraph) -> String {
-  self.snapshot_json().stringify()
+  json_stringify_iterative(self.snapshot_json())
 }
 
 ///|

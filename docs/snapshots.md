@@ -60,13 +60,15 @@ created with exclusive create semantics, then same-directory atomic replacement.
 When a Windows parent directory is near the legacy max-path boundary, staging
 uses bounded 1-4 character exclusive candidate names that fit beside a short
 destination basename and retry collisions without reusing the output name.
-`snapshot-update` loads and verifies both inputs before writing, preserves the
-original ingestion order, de-duplicates exact semantic duplicates, and never
-replaces the destination when validation or the output budget fails. In-place
-updates to the same snapshot output acquire an exclusive sharded advisory lock
-before reading the base snapshot; the lock file is opened read-only and may be
-read-only on disk, so concurrent batches are applied in sequence without
-losing updates. Snapshot updates remain whole-file rewrites;
+Both `snapshot` regeneration and `snapshot-update` acquire the same exclusive
+sharded advisory lock for their destination before loading input or base data;
+the lock file is opened read-only and may be read-only on disk. A full
+regeneration therefore cannot interleave with an in-place update, and parallel
+updates are applied in sequence without losing batches. `snapshot-update`
+loads and verifies both inputs before writing, preserves the original
+ingestion order, de-duplicates exact semantic duplicates, and never replaces
+the destination when validation or the output budget fails. Snapshot updates
+remain whole-file rewrites;
 merging concurrent streams into a shared distinct destination from an
 unchanged base, incremental database indexes, and snapshot compression remain
 future work.
