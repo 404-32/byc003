@@ -240,8 +240,9 @@ async fn report_file(
   let downstream_datasets = graph.downstream_datasets(target)
   let upstream_jobs = graph.upstream_jobs(target)
   let downstream_jobs = graph.impacted_jobs(target)
+  let source_label = @path.Path(input_path).basename().to_owned()
   let html = render_lineage_report_html(
-    graph, input_path, target, upstream_datasets, upstream_jobs, downstream_datasets,
+    graph, source_label, target, upstream_datasets, upstream_jobs, downstream_datasets,
     downstream_jobs,
   )
   write_text_atomic(output_path, html)

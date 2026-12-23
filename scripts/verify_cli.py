@@ -928,6 +928,11 @@ def main() -> int:
             and "external network" in report_text,
             "HTML impact report is missing graph or impact evidence",
         )
+        expect(
+            report_html.read_bytes()
+            == (ROOT / "examples" / "orders-impact-report.html").read_bytes(),
+            "checked-in sample impact report drifted from report output",
+        )
         hostile_report_input = temp_root / "hostile-report.ndjson"
         hostile_focus = 'src<&"'
         hostile_report_input.write_text(
