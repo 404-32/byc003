@@ -562,20 +562,20 @@ pub fn SchemaChange::describe(self : SchemaChange) -> String {
 ///|
 /// Incremental lineage graph. Events are idempotent by run/state/job signature.
 #derive(Eq, @debug.Debug)
-pub struct LineageGraph {
-  priv events : Array[LineageEvent]
-  priv jobs : Array[JobRecord]
-  priv job_indices : Map[String, Int32]
-  priv datasets : Array[DatasetId]
-  priv dataset_indices : Map[String, Int32]
-  priv input_jobs : Map[String, Array[Int32]]
-  priv output_jobs : Map[String, Array[Int32]]
-  priv runs : Array[RunRecord]
-  priv run_indices : Map[String, Int32]
-  priv mut next_event_order : Int32
-  priv mut loaded_event_count : Int32
-  priv source_events : Array[OpenLineageEvent]
-  priv source_event_indices : Map[String, Array[Int32]]
+struct LineageGraph {
+  events : Array[LineageEvent]
+  jobs : Array[JobRecord]
+  job_indices : Map[String, Int32]
+  datasets : Array[DatasetId]
+  dataset_indices : Map[String, Int32]
+  input_jobs : Map[String, Array[Int32]]
+  output_jobs : Map[String, Array[Int32]]
+  runs : Array[RunRecord]
+  run_indices : Map[String, Int32]
+  mut next_event_order : Int32
+  mut loaded_event_count : Int32
+  source_events : Array[OpenLineageEvent]
+  source_event_indices : Map[String, Array[Int32]]
 }
 
 ///|

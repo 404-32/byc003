@@ -233,9 +233,7 @@ pub fn LineageEvent::new(String, String, RunState, String, JobId, Array[DatasetR
 pub fn LineageEvent::with_facets(String, String, String, RunState, String, JobId, Map[String, @json.Json], Map[String, @json.Json], Array[DatasetRef], Array[DatasetRef]) -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct LineageGraph {
-  // private fields
-}
+type LineageGraph
 pub fn LineageGraph::apply(Self, LineageEvent) -> Bool
 pub fn LineageGraph::apply_dataset_event(Self, DatasetEvent) -> Unit
 pub fn LineageGraph::apply_job_event(Self, JobEvent) -> Unit
