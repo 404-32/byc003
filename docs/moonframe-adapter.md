@@ -114,8 +114,8 @@ Manifest, output, and backup paths must be pairwise distinct under exact,
 case, and filesystem-normalization alias checks; a manifest that aliases an
 output or backup is rejected before recovery changes files. Recovery reads a
 regular manifest through a shared lock with a validated-size bounded read,
-rechecks path and handle identity plus size/mtime, rejects manifests over 1 MiB
-or that change during reading, and ignores empty
+rechecks path and handle identity plus size/mtime, rejects manifests over 1 MiB,
+over 256 JSON nesting levels, or that change during reading, and ignores empty
 `TEMP`/`TMP` (or `TMPDIR` on POSIX) values so a relative manifest is never
 spilled into the working directory. If
 the system temporary directory is lost before recovery, that recovery record
@@ -178,7 +178,9 @@ cross-role backup collisions, a backup alias to the manifest itself, oversized
 or changing manifest bounds, overlapping and misnamed stale transactions,
 output paths colliding with coordination lock paths, read-only lock files on
 POSIX, owner-only manifest permissions, and empty temporary-directory
-environment fallback/failure behavior. A big-input/small-input concurrency
+environment fallback/failure behavior. Deeply nested corrupt manifests are
+ignored during overlap scans and fail explicitly on recovery before JSON-tree
+allocation. A big-input/small-input concurrency
 test proves the second same-output writer cannot complete before the first
 releases its directory output locks and that the final serialized pair is internally
 consistent.

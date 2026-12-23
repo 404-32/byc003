@@ -1548,6 +1548,46 @@ def main() -> int:
                 unicode_process.kill()
                 unicode_process.communicate(timeout=10)
         if os.name != "nt":
+            swapped_input = temp_root / "input-path-swap.ndjson"
+            swapped_input.write_bytes(concurrent_base_events.read_bytes())
+            replacement_input = temp_root / "input-path-swap-replacement.ndjson"
+            replacement_input.write_bytes(concurrent_updates[0].read_bytes())
+            swap_process: subprocess.Popen[str] | None = None
+            try:
+                with hold_exclusive_lock(swapped_input):
+                    swap_process = subprocess.Popen(
+                        [
+                            args.moon,
+                            "run",
+                            "cmd/main",
+                            "--",
+                            "validate",
+                            str(swapped_input),
+                        ],
+                        cwd=ROOT,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        encoding="utf-8",
+                    )
+                    time.sleep(1.5)
+                    os.replace(replacement_input, swapped_input)
+                swap_stdout, swap_stderr = swap_process.communicate(
+                    timeout=120
+                )
+                expect(
+                    swap_process.returncode == 2
+                    and "input changed while reading"
+                    in swap_stderr,
+                    "input path replacement during a locked read must fail "
+                    "instead of returning stale events:\n"
+                    f"{swap_stdout}\n{swap_stderr}",
+                )
+            finally:
+                if swap_process is not None and swap_process.poll() is None:
+                    swap_process.kill()
+                    swap_process.communicate(timeout=10)
+        if os.name != "nt":
             readonly_lock = (
                 Path(tempfile.gettempdir())
                 / (

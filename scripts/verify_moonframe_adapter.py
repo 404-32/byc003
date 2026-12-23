@@ -1550,6 +1550,58 @@ def main() -> int:
             )
         oversized_manifest.unlink()
 
+        deep_manifest_run_id = "aaaaaaaa-0000-4000-8000-00000000000a"
+        deep_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{deep_manifest_run_id}.txn.json"
+        )
+        deep_manifest.write_bytes(b"[" * 200_000 + b"]" * 200_000)
+        deep_scan_parquet = root / "deep-manifest-scan.parquet"
+        deep_scan_events = root / "deep-manifest-scan.ndjson"
+        deep_scan = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(deep_scan_parquet),
+                str(deep_scan_events),
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter: 4 input rows" not in deep_scan.stdout
+            or not deep_scan_parquet.is_file()
+            or not deep_scan_events.is_file()
+        ):
+            raise AssertionError(
+                "a deeply nested corrupt manifest must be ignored while "
+                "scanning for overlaps"
+            )
+        deep_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                deep_manifest_run_id,
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "JSON nesting depth exceeds the 256-level limit"
+            not in deep_recovery.stderr
+            or not deep_manifest.exists()
+        ):
+            raise AssertionError(
+                "explicit recovery must reject a deeply nested manifest "
+                f"before JSON allocation: {deep_recovery.stderr}"
+            )
+        deep_manifest.unlink()
+
         lock_collision_parquet = root / "lock-collision.parquet"
         lock_collision_path = (
             transaction_temp

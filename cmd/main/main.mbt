@@ -46,6 +46,9 @@ async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
   if initial_kind != @fs.FileKind::Regular {
     raise Failure::Failure("\{path}: expected a regular file")
   }
+  let initial_realpath = @fs.realpath(path) catch {
+    error => raise Failure::Failure("cannot resolve \{path}: \{error}")
+  }
   let file = @fs.open(path, mode=@fs.Mode::ReadOnly) catch {
     error => raise Failure::Failure("cannot read \{path}: \{error}")
   }
@@ -53,6 +56,18 @@ async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
   let kind = file.kind()
   if kind != @fs.FileKind::Regular {
     raise Failure::Failure("\{path}: expected a regular file")
+  }
+  let opened_realpath = @fs.realpath(path) catch {
+    _ =>
+      raise Failure::Failure(
+        "\{path}: input changed while opening; retry with a stable file",
+      )
+  }
+  if normalize_path_case(opened_realpath) !=
+    normalize_path_case(initial_realpath) {
+    raise Failure::Failure(
+      "\{path}: input changed while opening; retry with a stable file",
+    )
   }
   file.lock(@fs.Lock::Shared) catch {
     error => raise Failure::Failure("cannot lock \{path}: \{error}")
@@ -68,6 +83,17 @@ async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
   let before_mtime = file.mtime() catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
+  let path_size = @fs.file_size(path) catch {
+    error => raise Failure::Failure("cannot inspect input path: \{error}")
+  }
+  let path_mtime = @fs.mtime(path) catch {
+    error => raise Failure::Failure("cannot inspect input path: \{error}")
+  }
+  if path_size != size || path_mtime != before_mtime {
+    raise Failure::Failure(
+      "\{path}: input path identity changed before reading",
+    )
+  }
   let bytes = file.read_exactly(size.to_int()) catch {
     error =>
       raise Failure::Failure("cannot read \{path}: \{@debug.to_string(error)}")
@@ -81,7 +107,29 @@ async fn read_bounded_text_limit(path : String, limit : Int64) -> String {
   let after_mtime = file.mtime() catch {
     error => raise Failure::Failure("cannot inspect \{path}: \{error}")
   }
-  if after_size != size || after_mtime != before_mtime {
+  let after_realpath = @fs.realpath(path) catch {
+    _ =>
+      raise Failure::Failure(
+        "\{path}: input changed while reading; retry with a stable file",
+      )
+  }
+  let after_path_size = @fs.file_size(path) catch {
+    _ =>
+      raise Failure::Failure(
+        "\{path}: input changed while reading; retry with a stable file",
+      )
+  }
+  let after_path_mtime = @fs.mtime(path) catch {
+    _ =>
+      raise Failure::Failure(
+        "\{path}: input changed while reading; retry with a stable file",
+      )
+  }
+  if after_size != size ||
+    after_mtime != before_mtime ||
+    after_path_size != size ||
+    after_path_mtime != before_mtime ||
+    normalize_path_case(after_realpath) != normalize_path_case(initial_realpath) {
     raise Failure::Failure(
       "\{path}: input changed while reading; retry with a stable file",
     )

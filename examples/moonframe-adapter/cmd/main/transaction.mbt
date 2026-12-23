@@ -371,6 +371,10 @@ async fn find_overlapping_transaction(
       Ok(value) => value
       Err(_) => continue
     }
+    match @moonlineage.validate_json_nesting(text) {
+      Ok(_) => ()
+      Err(_) => continue
+    }
     let value = @json.parse(text, reject_duplicate_keys=true) catch {
       _ => continue
     }
@@ -815,6 +819,10 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
   let text = match read_transaction_manifest_text(run_id, manifest_path) {
     Ok(value) => value
     Err(message) => return Err(message)
+  }
+  match @moonlineage.validate_json_nesting(text) {
+    Ok(_) => ()
+    Err(message) => return Err("invalid transaction manifest: \{message}")
   }
   let value = @json.parse(text, reject_duplicate_keys=true) catch {
     error => return Err("invalid transaction manifest: \{error}")
