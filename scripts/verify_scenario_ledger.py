@@ -17,6 +17,7 @@ import verify_graph_oracle
 import verify_graph_run_scale
 import verify_graph_stress
 import verify_input_matrix
+import verify_report_budget_oracle
 import verify_report_scale
 import verify_schema_oracle
 import verify_schema_scale
@@ -211,6 +212,7 @@ def entries() -> list[tuple[str, str]]:
     for name in verify_graph_ingest_scale.SCENARIO_NAMES:
         result.append(("graph-ingest-scale", name))
     result.append(("report-scale", verify_report_scale.SCENARIO))
+    result.append(("report-budget-oracle", verify_report_budget_oracle.SCENARIO))
 
     result.append(("graph-run-scale", verify_graph_run_scale.SCENARIO))
     result.append(("dedup-scale", verify_dedup_scale.SCENARIO))
