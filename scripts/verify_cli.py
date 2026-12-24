@@ -1230,6 +1230,11 @@ def main() -> int:
             f"{snapshot_report_result.stdout}\n"
             f"{snapshot_report_result.stderr}",
         )
+        expect(
+            snapshot_report_text
+            == report_text.replace("orders.ndjson", "graph.snapshot.json"),
+            "snapshot-backed report changed graph content beyond its source label",
+        )
         in_place_events = temp_root / "snapshot-in-place.ndjson"
         in_place_events.write_bytes(
             (ROOT / "examples" / "orders.ndjson").read_bytes()
