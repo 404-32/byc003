@@ -84,6 +84,15 @@ report: 1 downstream datasets, 1 affected jobs
 仓库中的 [订单影响报告示例](../examples/orders-impact-report.html) 是使用
 `examples/orders.ndjson` 运行同一命令生成的静态结果。
 
+已经有快照时无需保留原始 NDJSON：
+
+```bash
+moon run cmd/main -- \
+  --snapshot _build/case-adapter.snapshot.json \
+  report _build/case-from-snapshot.html \
+  file data/orders.csv
+```
+
 ## 4. 生成并重放快照
 
 ```bash

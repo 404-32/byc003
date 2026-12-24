@@ -77,6 +77,9 @@ fn usage() -> Unit {
   println(
     "  moon run cmd/main -- report <events.ndjson> <report.html> <namespace> <dataset>",
   )
+  println(
+    "  moon run cmd/main -- --snapshot <snapshot.json> report <report.html> <namespace> <dataset>",
+  )
   println("  moon run cmd/main -- schema-check <before.json> <after.json>")
   println("  moon run cmd/main -- column-lineage <query.sql>")
   println("")
@@ -510,7 +513,8 @@ async fn main {
       raw_args[3] == "upstream" ||
       raw_args[3] == "upstream-json" ||
       raw_args[3] == "status" ||
-      raw_args[3] == "status-json"
+      raw_args[3] == "status-json" ||
+      raw_args[3] == "report"
     )
   let args = if snapshot_query {
     let shifted = [raw_args[0]]
@@ -791,7 +795,7 @@ async fn main {
       }
     "report" =>
       if args.length() == 6 {
-        report_file(args[2], args[3], args[4], args[5]) catch {
+        report_file(args[2], args[3], args[4], args[5], snapshot_query) catch {
           error => {
             eprintln("report failed: \{cli_label(error.to_string())}")
             @env.exit(2)

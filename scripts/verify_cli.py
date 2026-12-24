@@ -921,6 +921,7 @@ def main() -> int:
         report_text = report_html.read_text(encoding="utf-8")
         expect(
             report_text.startswith("<!doctype html>")
+            and "Content-Security-Policy" in report_text
             and '<svg class="graph"' in report_text
             and "s3/raw/orders" in report_text
             and "orders/clean" in report_text
@@ -932,6 +933,38 @@ def main() -> int:
             report_html.read_bytes()
             == (ROOT / "examples" / "orders-impact-report.html").read_bytes(),
             "checked-in sample impact report drifted from report output",
+        )
+        report_race_processes = [
+            subprocess.Popen(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    "report",
+                    str(ROOT / "examples" / "orders.ndjson"),
+                    str(report_html),
+                    "s3",
+                    "raw/orders",
+                ],
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+            )
+            for _ in range(6)
+        ]
+        report_race_results = [
+            process.communicate(timeout=120)
+            for process in report_race_processes
+        ]
+        expect(
+            all(process.returncode == 0 for process in report_race_processes)
+            and report_html.read_bytes()
+            == (ROOT / "examples" / "orders-impact-report.html").read_bytes(),
+            "concurrent report writers must leave one complete deterministic "
+            f"report: {[(p.returncode, r) for p, r in zip(report_race_processes, report_race_results)]}",
         )
         hostile_report_input = temp_root / "hostile-report.ndjson"
         hostile_focus = 'src<&"'
@@ -950,7 +983,7 @@ def main() -> int:
                     },
                     "job": {
                         "namespace": "hostile",
-                        "name": "<script>alert(1)</script>&",
+                        "name": "<script>alert(1)</script>&\u202e",
                     },
                     "inputs": [
                         {"namespace": "hostile", "name": hostile_focus}
@@ -988,11 +1021,14 @@ def main() -> int:
             and "<script>" not in hostile_html
             and "&lt;script&gt;alert(1)&lt;/script&gt;&amp;"
             in hostile_html
-            and "dst&#10;&amp;&lt;" in hostile_html,
+            and r"dst\u{000a}&amp;&lt;" in hostile_html
+            and "\\u{202e}" in hostile_html
+            and "\u202e" not in hostile_html,
             "HTML report did not escape hostile lineage names: "
             f"{hostile_result.stderr}",
         )
         unknown_report = temp_root / "unknown-report.html"
+        unknown_report.write_text("previous-valid-report", encoding="utf-8")
         unknown_report_result = run_cli(
             args.moon,
             [
@@ -1006,8 +1042,9 @@ def main() -> int:
         expect(
             unknown_report_result.returncode == 2
             and "dataset not found" in unknown_report_result.stderr
-            and not unknown_report.exists(),
-            "HTML report must reject unknown datasets without output",
+            and unknown_report.read_text(encoding="utf-8")
+            == "previous-valid-report",
+            "HTML report must preserve an existing output on unknown targets",
         )
         report_alias_before = hostile_report_input.read_bytes()
         report_alias_result = run_cli(
@@ -1026,6 +1063,129 @@ def main() -> int:
             and hostile_report_input.read_bytes() == report_alias_before,
             "HTML report must not overwrite its events input",
         )
+        wide_report_input = temp_root / "wide-report.ndjson"
+        wide_report_input.write_text(
+            "\n".join(
+                json.dumps(
+                    {
+                        "eventType": "COMPLETE",
+                        "eventTime": f"2026-12-24T22:{index:02d}:00Z",
+                        "producer": "https://example.com/producer",
+                        "schemaURL": (
+                            "https://openlineage.io/spec/2-0-2/"
+                            "OpenLineage.json#/$defs/RunEvent"
+                        ),
+                        "run": {
+                            "runId": (
+                                f"{index + 1:08x}-8888-4888-8888-"
+                                "888888888888"
+                            )
+                        },
+                        "job": {
+                            "namespace": "wide-report",
+                            "name": f"job{index}",
+                        },
+                        "inputs": [
+                            {"namespace": "wide-report", "name": "source"}
+                        ],
+                        "outputs": [
+                            {
+                                "namespace": "wide-report",
+                                "name": (
+                                    f"out{index}-" + ("x" * 60)
+                                    if index == 0
+                                    else f"out{index}"
+                                ),
+                            }
+                        ],
+                    },
+                    separators=(",", ":"),
+                )
+                for index in range(18)
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        wide_report = temp_root / "wide-report.html"
+        wide_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(wide_report_input),
+                str(wide_report),
+                "wide-report",
+                "source",
+            ],
+        )
+        wide_html = (
+            wide_report.read_text(encoding="utf-8")
+            if wide_report.exists()
+            else ""
+        )
+        expect(
+            wide_result.returncode == 0
+            and "report: 18 downstream datasets, 18 affected jobs"
+            in wide_result.stdout
+            and wide_html.count('class="node downstream"') == 12
+            and "+6 more downstream datasets" in wide_html
+            and ("wide-report/out0-" + ("x" * 60)) in wide_html
+            and "…</text>" in wide_html
+            and len(wide_html.encode("utf-8")) < 10_000,
+            "bounded wide HTML report exceeded its display budget or lost "
+            "overflow counts",
+        )
+        oversized_report_input = temp_root / "oversized-report.ndjson"
+        oversized_report_prefix = (
+            '{"eventType":"COMPLETE","eventTime":"2026-12-24T22:00:00Z",'
+            '"producer":"https://example.com/producer","schemaURL":'
+            '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
+            '"run":{"runId":"99999999-9999-4999-8999-999999999999"},'
+            '"job":{"namespace":"report-budget","name":"job"},'
+            '"inputs":[{"namespace":"report-budget","name":"source"}],'
+            '"outputs":[{"namespace":"report-budget","name":"'
+        )
+        oversized_report_suffix = '"}]}'
+        oversized_report_lines = []
+        for index in range(3):
+            run_id = f"{index + 1:08x}-9999-4999-8999-999999999999"
+            line = (
+                oversized_report_prefix.replace(
+                    "99999999-9999-4999-8999-999999999999",
+                    run_id,
+                )
+                + ("long&" + ("&" * 700_000) + f"-{index}")
+                + oversized_report_suffix
+            )
+            expect(
+                len(line.encode("utf-8")) <= 1_048_576,
+                "report budget fixture exceeded the line limit",
+            )
+            oversized_report_lines.append(line)
+        oversized_report_input.write_text(
+            "\n".join(oversized_report_lines) + "\n",
+            encoding="utf-8",
+        )
+        oversized_report = temp_root / "oversized-report.html"
+        oversized_report.write_text("previous-budget-report", encoding="utf-8")
+        oversized_report_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(oversized_report_input),
+                str(oversized_report),
+                "report-budget",
+                "source",
+            ],
+            timeout=60,
+        )
+        expect(
+            oversized_report_result.returncode == 2
+            and "8388608-byte limit" in oversized_report_result.stderr
+            and oversized_report.read_text(encoding="utf-8")
+            == "previous-budget-report",
+            "oversized HTML entity expansion must preserve the previous output: "
+            f"{oversized_report_result.stderr}",
+        )
 
         snapshot = temp_root / "graph.snapshot.json"
         snapshot_result = run_cli(
@@ -1041,6 +1201,34 @@ def main() -> int:
         expect(
             "replayed: 4 events, 3 jobs, 4 datasets" in replay.stdout,
             "wrong replay summary",
+        )
+        snapshot_report = temp_root / "snapshot-impact-report.html"
+        snapshot_report_result = run_cli(
+            args.moon,
+            [
+                "--snapshot",
+                str(snapshot),
+                "report",
+                str(snapshot_report),
+                "s3",
+                "raw/orders",
+            ],
+        )
+        snapshot_report_text = (
+            snapshot_report.read_text(encoding="utf-8")
+            if snapshot_report.exists()
+            else ""
+        )
+        expect(
+            snapshot_report_result.returncode == 0
+            and "report: 3 downstream datasets, 3 affected jobs"
+            in snapshot_report_result.stdout
+            and '<svg class="graph"' in snapshot_report_text
+            and "orders/clean" in snapshot_report_text
+            and "graph.snapshot.json" in snapshot_report_text,
+            "snapshot-backed HTML report failed:\n"
+            f"{snapshot_report_result.stdout}\n"
+            f"{snapshot_report_result.stderr}",
         )
         in_place_events = temp_root / "snapshot-in-place.ndjson"
         in_place_events.write_bytes(

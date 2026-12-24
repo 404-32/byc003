@@ -2,23 +2,42 @@
 const REPORT_DISPLAY_LIMIT : Int32 = 12
 
 ///|
+const REPORT_SVG_LABEL_LIMIT : Int32 = 38
+
+///|
+const MAX_REPORT_BYTES : Int64 = 8_388_608
+
+///|
 fn html_escape(value : String) -> String {
+  let safe = cli_label(value)
   let output = StringBuilder()
-  for char in value {
+  for char in safe {
     match char {
       '&' => output.write("&amp;")
       '<' => output.write("&lt;")
       '>' => output.write("&gt;")
       '"' => output.write("&quot;")
-      _ =>
-        if cli_needs_escape(char.to_int()) {
-          output.write("&#")
-          output.write(char.to_int().to_string())
-          output.write_char(';')
-        } else {
-          output.write_char(char)
-        }
+      _ => output.write_char(char)
     }
+  }
+  output.to_string()
+}
+
+///|
+fn report_svg_label(value : String) -> String {
+  let output = StringBuilder()
+  let mut count = 0
+  let mut truncated = false
+  for char in value {
+    if count >= REPORT_SVG_LABEL_LIMIT {
+      truncated = true
+      break
+    }
+    output.write_char(char)
+    count += 1
+  }
+  if truncated {
+    output.write_char('…')
   }
   output.to_string()
 }
@@ -43,8 +62,9 @@ fn append_svg_box(
   class_name : String,
 ) -> Unit {
   let escaped = html_escape(label)
+  let visible = html_escape(report_svg_label(label))
   output.write(
-    "<g class=\"node \{class_name}\"><title>\{escaped}</title><rect x=\"\{x}\" y=\"\{y}\" width=\"\{width}\" height=\"38\" rx=\"8\"/><text x=\"\{x + 14}\" y=\"\{y + 24}\">\{escaped}</text></g>",
+    "<g class=\"node \{class_name}\"><title>\{escaped}</title><rect x=\"\{x}\" y=\"\{y}\" width=\"\{width}\" height=\"38\" rx=\"8\"/><text x=\"\{x + 14}\" y=\"\{y + 24}\">\{visible}</text></g>",
   )
 }
 
@@ -113,6 +133,54 @@ fn job_labels(values : Array[@moonlineage.JobId]) -> Array[String] {
 }
 
 ///|
+fn estimated_report_label_bytes(value : String) -> Int64 {
+  value.length().to_int64() * 8L
+}
+
+///|
+fn estimated_report_bytes(
+  source_label : String,
+  target_label : String,
+  upstream_datasets : Array[@moonlineage.DatasetId],
+  upstream_jobs : Array[@moonlineage.JobId],
+  downstream_datasets : Array[@moonlineage.DatasetId],
+  downstream_jobs : Array[@moonlineage.JobId],
+) -> Int64 {
+  let mut total = 65_536L +
+    estimated_report_label_bytes(source_label) +
+    estimated_report_label_bytes(target_label) * 3L
+  let mut index = 0
+  while index < upstream_datasets.length() && index < REPORT_DISPLAY_LIMIT {
+    total += estimated_report_label_bytes(
+      report_dataset_label(upstream_datasets[index]),
+    )
+    index += 1
+  }
+  index = 0
+  while index < downstream_datasets.length() && index < REPORT_DISPLAY_LIMIT {
+    total += estimated_report_label_bytes(
+      report_dataset_label(downstream_datasets[index]),
+    )
+    index += 1
+  }
+  index = 0
+  while index < upstream_jobs.length() && index < REPORT_DISPLAY_LIMIT {
+    total += estimated_report_label_bytes(
+      report_job_label(upstream_jobs[index]),
+    )
+    index += 1
+  }
+  index = 0
+  while index < downstream_jobs.length() && index < REPORT_DISPLAY_LIMIT {
+    total += estimated_report_label_bytes(
+      report_job_label(downstream_jobs[index]),
+    )
+    index += 1
+  }
+  total
+}
+
+///|
 fn render_lineage_report_html(
   graph : @moonlineage.LineageGraph,
   source_path : String,
@@ -144,7 +212,7 @@ fn render_lineage_report_html(
   let target_label = report_dataset_label(target)
   let output = StringBuilder()
   output.write(
-    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>MoonLineage report · \{html_escape(target_label)}</title>",
+    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>MoonLineage report · \{html_escape(target_label)}</title>",
   )
   output.write(
     "<style>:root{color-scheme:light dark;--bg:#f8fafc;--panel:#ffffff;--text:#0f172a;--muted:#64748b;--line:#cbd5e1;--accent:#4f46e5;--down:#ea580c;--up:#059669}@media(prefers-color-scheme:dark){:root{--bg:#0f172a;--panel:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--line:#334155;--accent:#818cf8;--down:#fb923c;--up:#34d399}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}main{max-width:1180px;margin:auto;padding:28px}.hero,.panel,.metric{background:var(--panel);border:1px solid var(--line);border-radius:14px}.hero{padding:24px 28px;margin-bottom:16px}.eyebrow{color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px}h1{margin:.25rem 0 .5rem;font-size:2rem}h2{margin:0 0 14px;font-size:1.1rem}.lead{color:var(--muted);margin:0}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.metric{padding:16px}.metric strong{display:block;font-size:1.6rem}.metric span{color:var(--muted);font-size:13px}.panel{padding:20px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.grid article{border:1px solid var(--line);border-radius:10px;padding:14px}.grid h3{margin:0 0 8px;font-size:14px}.grid ul{margin:0;padding-left:18px}.empty,.more{color:var(--muted);font-size:13px}.graph{width:100%;height:auto}.node rect{fill:var(--panel);stroke:var(--line)}.node text{fill:var(--text);font:13px system-ui,sans-serif}.focus rect{stroke:var(--accent);stroke-width:2}.upstream rect{stroke:var(--up);stroke-width:1.5}.downstream rect{stroke:var(--down);stroke-width:1.5}.edge{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4}.foot{color:var(--muted);font-size:12px}.focus-card{border-left:4px solid var(--accent);padding-left:14px}@media(max-width:800px){.metrics,.grid{grid-template-columns:1fr 1fr}}@media(max-width:560px){main{padding:14px}.metrics,.grid{grid-template-columns:1fr}}</style></head><body><main>",
@@ -223,13 +291,14 @@ async fn report_file(
   output_path : String,
   namespace_id : String,
   dataset_name : String,
+  from_snapshot : Bool,
 ) -> Unit {
   if aliases_existing_file(input_path, output_path) {
     raise Failure::Failure(
       "input events and HTML report paths must be distinct",
     )
   }
-  let graph = load_graph(input_path)
+  let graph = load_query_graph(input_path, from_snapshot)
   let target = @moonlineage.DatasetId::new(namespace_id, dataset_name)
   if !graph.contains_dataset(target) {
     raise Failure::Failure(
@@ -241,10 +310,26 @@ async fn report_file(
   let upstream_jobs = graph.upstream_jobs(target)
   let downstream_jobs = graph.impacted_jobs(target)
   let source_label = @path.Path(input_path).basename().to_owned()
+  let target_label = report_dataset_label(target)
+  let estimated_bytes = estimated_report_bytes(
+    source_label, target_label, upstream_datasets, upstream_jobs, downstream_datasets,
+    downstream_jobs,
+  )
+  if estimated_bytes > MAX_REPORT_BYTES {
+    raise Failure::Failure(
+      "HTML report exceeds the 8388608-byte limit (estimated upper bound: \{estimated_bytes} bytes)",
+    )
+  }
   let html = render_lineage_report_html(
     graph, source_label, target, upstream_datasets, upstream_jobs, downstream_datasets,
     downstream_jobs,
   )
+  let report_bytes = utf8_byte_length(html)
+  if report_bytes > MAX_REPORT_BYTES {
+    raise Failure::Failure(
+      "HTML report exceeds the 8388608-byte limit (actual: \{report_bytes} bytes)",
+    )
+  }
   write_text_atomic(output_path, html)
   println(
     "report: \{downstream_datasets.length()} downstream datasets, \{downstream_jobs.length()} affected jobs",

@@ -406,6 +406,27 @@ def main() -> int:
             ],
             "s3/raw/orders",
         )
+        snapshot_report_path = consumer / "installed-snapshot-impact.html"
+        run_installed_cli(
+            "snapshot-report",
+            [
+                "--snapshot",
+                str(snapshot_path),
+                "report",
+                str(snapshot_report_path),
+                "s3",
+                "raw/orders",
+            ],
+            "report: 3 downstream datasets, 3 affected jobs",
+        )
+        if (
+            not snapshot_report_path.is_file()
+            or '<svg class="graph"'
+            not in snapshot_report_path.read_text(encoding="utf-8")
+        ):
+            raise AssertionError(
+                "published snapshot-backed report is missing its lineage graph"
+            )
         updated_snapshot_path = consumer / "installed-updated.snapshot.json"
         run_installed_cli(
             "snapshot-update",
