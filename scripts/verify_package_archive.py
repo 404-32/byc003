@@ -163,6 +163,27 @@ def main() -> int:
             or "Content-Security-Policy" not in report_text
         ):
             raise AssertionError("packed archive report lost graph or CSP metadata")
+        native_report_path = temp_root / "package-native-report.html"
+        run(
+            [
+                args.moon,
+                "run",
+                "--target",
+                "native",
+                "cmd/main",
+                "--",
+                "report",
+                "examples/orders.ndjson",
+                str(native_report_path),
+                "s3",
+                "raw/orders",
+            ],
+            module_root,
+        )
+        if native_report_path.read_bytes() != report_path.read_bytes():
+            raise AssertionError(
+                "packed archive native report differs from the default-target report"
+            )
 
         snapshot_path = temp_root / "package.snapshot.json"
         run(
@@ -199,6 +220,29 @@ def main() -> int:
             not in snapshot_report_path.read_text(encoding="utf-8")
         ):
             raise AssertionError("packed archive snapshot report is incomplete")
+        native_snapshot_report_path = temp_root / "package-native-snapshot-report.html"
+        run(
+            [
+                args.moon,
+                "run",
+                "--target",
+                "native",
+                "cmd/main",
+                "--",
+                "--snapshot",
+                str(snapshot_path),
+                "report",
+                str(native_snapshot_report_path),
+                "s3",
+                "raw/orders",
+            ],
+            module_root,
+        )
+        if native_snapshot_report_path.read_bytes() != snapshot_report_path.read_bytes():
+            raise AssertionError(
+                "packed archive native snapshot report differs from the "
+                "default-target report"
+            )
 
         consumer = workspace / "consumer"
         consumer.mkdir(parents=True)
@@ -259,7 +303,8 @@ def main() -> int:
 
     print(
         f"MoonLineage package archive: {len(expected_files)} source files, "
-        "CLI/example docs, check, 132 tests, event/snapshot reports, and "
+        "CLI/example docs, check, 132 tests, default+native event/snapshot "
+        "reports, and "
         "5 default+native consumer API tests passed"
     )
     return 0

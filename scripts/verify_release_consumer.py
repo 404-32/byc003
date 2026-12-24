@@ -319,12 +319,18 @@ def main() -> int:
             ],
             "report: 3 downstream datasets, 3 affected jobs",
         )
+        expected_report = installed_root / "examples" / "orders-impact-report.html"
+        report_bytes = report_path.read_bytes() if report_path.is_file() else b""
+        report_text = report_bytes.decode("utf-8", errors="replace")
         if (
-            not report_path.is_file()
-            or '<svg class="graph"' not in report_path.read_text(encoding="utf-8")
+            not report_bytes
+            or report_bytes != expected_report.read_bytes()
+            or '<svg class="graph"' not in report_text
+            or "Content-Security-Policy" not in report_text
         ):
             raise AssertionError(
-                "published HTML impact report is missing its lineage graph"
+                "published HTML impact report differs from the packaged "
+                "example or lost its graph/CSP"
             )
         missing_dataset = run(
             [
@@ -419,13 +425,28 @@ def main() -> int:
             ],
             "report: 3 downstream datasets, 3 affected jobs",
         )
+        snapshot_report_bytes = (
+            snapshot_report_path.read_bytes()
+            if snapshot_report_path.is_file()
+            else b""
+        )
+        snapshot_report_text = snapshot_report_bytes.decode(
+            "utf-8",
+            errors="replace",
+        )
+        normalized_snapshot_report = snapshot_report_bytes.replace(
+            b"installed.snapshot.json",
+            b"orders.ndjson",
+        )
         if (
-            not snapshot_report_path.is_file()
-            or '<svg class="graph"'
-            not in snapshot_report_path.read_text(encoding="utf-8")
+            not snapshot_report_bytes
+            or '<svg class="graph"' not in snapshot_report_text
+            or "Content-Security-Policy" not in snapshot_report_text
+            or normalized_snapshot_report != expected_report.read_bytes()
         ):
             raise AssertionError(
-                "published snapshot-backed report is missing its lineage graph"
+                "published snapshot-backed report is missing its graph/CSP "
+                "or differs from the event-backed report beyond its source label"
             )
         updated_snapshot_path = consumer / "installed-updated.snapshot.json"
         run_installed_cli(

@@ -133,8 +133,12 @@ fn job_labels(values : Array[@moonlineage.JobId]) -> Array[String] {
 }
 
 ///|
-fn estimated_report_label_bytes(value : String) -> Int64 {
-  value.length().to_int64() * 8L
+fn estimated_report_label_bytes(value : String, occurrences : Int64) -> Int64 {
+  // Each UTF-16 code unit expands to at most eight ASCII bytes after
+  // cli_label + html_escape (for example, a control character becomes
+  // "\\u{xxxx}"). Dataset labels appear once in the SVG tooltip and once in
+  // the HTML list, so both full occurrences must be counted in the preflight.
+  value.length().to_int64() * 8L * occurrences
 }
 
 ///|
@@ -147,12 +151,13 @@ fn estimated_report_bytes(
   downstream_jobs : Array[@moonlineage.JobId],
 ) -> Int64 {
   let mut total = 65_536L +
-    estimated_report_label_bytes(source_label) +
-    estimated_report_label_bytes(target_label) * 3L
+    estimated_report_label_bytes(source_label, 1L) +
+    estimated_report_label_bytes(target_label, 3L)
   let mut index = 0
   while index < upstream_datasets.length() && index < REPORT_DISPLAY_LIMIT {
     total += estimated_report_label_bytes(
       report_dataset_label(upstream_datasets[index]),
+      2L,
     )
     index += 1
   }
@@ -160,6 +165,7 @@ fn estimated_report_bytes(
   while index < downstream_datasets.length() && index < REPORT_DISPLAY_LIMIT {
     total += estimated_report_label_bytes(
       report_dataset_label(downstream_datasets[index]),
+      2L,
     )
     index += 1
   }
@@ -167,6 +173,7 @@ fn estimated_report_bytes(
   while index < upstream_jobs.length() && index < REPORT_DISPLAY_LIMIT {
     total += estimated_report_label_bytes(
       report_job_label(upstream_jobs[index]),
+      1L,
     )
     index += 1
   }
@@ -174,6 +181,7 @@ fn estimated_report_bytes(
   while index < downstream_jobs.length() && index < REPORT_DISPLAY_LIMIT {
     total += estimated_report_label_bytes(
       report_job_label(downstream_jobs[index]),
+      1L,
     )
     index += 1
   }

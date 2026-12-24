@@ -33,6 +33,7 @@ CLI_SCENARIOS = [
     "cli/html-impact-report",
     "cli/html-report-bounded-rendering",
     "cli/html-report-output-budget",
+    "cli/html-report-preflight-dataset-amplification",
     "cli/unknown-dataset-rejected",
     "cli/upstream-ancestry",
     "cli/upstream-json",

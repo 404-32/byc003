@@ -1186,6 +1186,70 @@ def main() -> int:
             "oversized HTML entity expansion must preserve the previous output: "
             f"{oversized_report_result.stderr}",
         )
+        preflight_report_input = temp_root / "preflight-report.ndjson"
+        preflight_event = {
+            "eventType": "COMPLETE",
+            "eventTime": "2026-12-24T22:00:00Z",
+            "producer": "https://example.com/producer",
+            "schemaURL": (
+                "https://openlineage.io/spec/2-0-2/"
+                "OpenLineage.json#/$defs/RunEvent"
+            ),
+            "run": {
+                "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+            },
+            "job": {
+                "namespace": "report-preflight",
+                "name": "job",
+            },
+            "inputs": [
+                {"namespace": "report-preflight", "name": "source"}
+            ],
+            # Each 300k-ampersand label passes the old one-occurrence estimate
+            # (about 7.2 MiB total) but expands beyond 8 MiB because dataset
+            # labels appear in both the SVG tooltip and the HTML list.
+            "outputs": [
+                {
+                    "namespace": "report-preflight",
+                    "name": f"{index}" + ("&" * 300_000),
+                }
+                for index in range(3)
+            ],
+        }
+        preflight_line = json.dumps(
+            preflight_event,
+            separators=(",", ":"),
+        ) + "\n"
+        expect(
+            len(preflight_line.encode("utf-8")) <= 1_048_576,
+            "report preflight fixture exceeded the event line limit",
+        )
+        preflight_report_input.write_text(preflight_line, encoding="utf-8")
+        preflight_report = temp_root / "preflight-report.html"
+        preflight_report.write_text(
+            "previous-preflight-report",
+            encoding="utf-8",
+        )
+        preflight_report_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(preflight_report_input),
+                str(preflight_report),
+                "report-preflight",
+                "source",
+            ],
+            timeout=60,
+        )
+        expect(
+            preflight_report_result.returncode == 2
+            and "estimated upper bound:" in preflight_report_result.stderr
+            and preflight_report.read_text(encoding="utf-8")
+            == "previous-preflight-report",
+            "dataset label amplification must be rejected by the pre-render "
+            "upper bound while preserving the previous output: "
+            f"{preflight_report_result.stderr}",
+        )
 
         snapshot = temp_root / "graph.snapshot.json"
         snapshot_result = run_cli(
