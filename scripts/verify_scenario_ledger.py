@@ -211,6 +211,7 @@ def entries() -> list[tuple[str, str]]:
     result.append(("graph-run-scale", verify_graph_run_scale.SCENARIO))
     result.append(("dedup-scale", verify_dedup_scale.SCENARIO))
     result.append(("decimal-scale", verify_decimal_scale.SCENARIO))
+    result.append(("package-archive", "package/self-contained"))
 
     for scenario in verify_column_oracle.scenarios():
         result.append(("column-oracle", scenario["name"]))

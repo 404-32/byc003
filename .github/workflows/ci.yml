@@ -103,6 +103,9 @@ jobs:
       - name: Test core on native target
         run: moon test --target native
 
+      - name: Verify packaged archive
+        run: python scripts/verify_package_archive.py
+
       - name: Run native CLI demo
         run: moon run --target native cmd/main -- demo
 
