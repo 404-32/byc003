@@ -136,8 +136,9 @@ fn job_labels(values : Array[@moonlineage.JobId]) -> Array[String] {
 fn estimated_report_label_bytes(value : String, occurrences : Int64) -> Int64 {
   // Each UTF-16 code unit expands to at most eight ASCII bytes after
   // cli_label + html_escape (for example, a control character becomes
-  // "\\u{xxxx}"). Dataset labels appear once in the SVG tooltip and once in
-  // the HTML list, so both full occurrences must be counted in the preflight.
+  // "\\u{xxxx}"). Full upstream dataset labels appear once in the SVG tooltip
+  // and once in the HTML list. Downstream datasets appear once in the SVG
+  // tooltip, while job labels appear once in their HTML list.
   value.length().to_int64() * 8L * occurrences
 }
 
@@ -165,7 +166,7 @@ fn estimated_report_bytes(
   while index < downstream_datasets.length() && index < REPORT_DISPLAY_LIMIT {
     total += estimated_report_label_bytes(
       report_dataset_label(downstream_datasets[index]),
-      2L,
+      1L,
     )
     index += 1
   }

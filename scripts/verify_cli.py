@@ -1187,44 +1187,75 @@ def main() -> int:
             f"{oversized_report_result.stderr}",
         )
         preflight_report_input = temp_root / "preflight-report.ndjson"
-        preflight_event = {
-            "eventType": "COMPLETE",
-            "eventTime": "2026-12-24T22:00:00Z",
-            "producer": "https://example.com/producer",
-            "schemaURL": (
-                "https://openlineage.io/spec/2-0-2/"
-                "OpenLineage.json#/$defs/RunEvent"
-            ),
-            "run": {
-                "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-            },
-            "job": {
+        # Each 300k-ampersand upstream label passes the old one-occurrence
+        # estimate (about 7.2 MiB total) but expands beyond 8 MiB because
+        # upstream dataset labels appear in both the SVG tooltip and HTML list.
+        preflight_long_inputs = [
+            {
                 "namespace": "report-preflight",
-                "name": "job",
-            },
-            "inputs": [
-                {"namespace": "report-preflight", "name": "source"}
-            ],
-            # Each 300k-ampersand label passes the old one-occurrence estimate
-            # (about 7.2 MiB total) but expands beyond 8 MiB because dataset
-            # labels appear in both the SVG tooltip and the HTML list.
-            "outputs": [
-                {
+                "name": f"source-{index}-" + ("&" * 300_000),
+            }
+            for index in range(3)
+        ]
+        preflight_events = [
+            {
+                "eventType": "COMPLETE",
+                "eventTime": "2026-12-24T22:00:00Z",
+                "producer": "https://example.com/producer",
+                "schemaURL": (
+                    "https://openlineage.io/spec/2-0-2/"
+                    "OpenLineage.json#/$defs/RunEvent"
+                ),
+                "run": {
+                    "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+                },
+                "job": {
                     "namespace": "report-preflight",
-                    "name": f"{index}" + ("&" * 300_000),
-                }
-                for index in range(3)
-            ],
-        }
-        preflight_line = json.dumps(
-            preflight_event,
-            separators=(",", ":"),
-        ) + "\n"
+                    "name": "merge",
+                },
+                "inputs": preflight_long_inputs,
+                "outputs": [
+                    {"namespace": "report-preflight", "name": "hop"}
+                ],
+            },
+            {
+                "eventType": "COMPLETE",
+                "eventTime": "2026-12-24T22:01:00Z",
+                "producer": "https://example.com/producer",
+                "schemaURL": (
+                    "https://openlineage.io/spec/2-0-2/"
+                    "OpenLineage.json#/$defs/RunEvent"
+                ),
+                "run": {
+                    "runId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+                },
+                "job": {
+                    "namespace": "report-preflight",
+                    "name": "publish",
+                },
+                "inputs": [
+                    {"namespace": "report-preflight", "name": "hop"}
+                ],
+                "outputs": [
+                    {"namespace": "report-preflight", "name": "target"}
+                ],
+            },
+        ]
+        preflight_lines = [
+            json.dumps(event, separators=(",", ":")) + "\n"
+            for event in preflight_events
+        ]
         expect(
-            len(preflight_line.encode("utf-8")) <= 1_048_576,
+            all(
+                len(line.encode("utf-8")) <= 1_048_576
+                for line in preflight_lines
+            ),
             "report preflight fixture exceeded the event line limit",
         )
-        preflight_report_input.write_text(preflight_line, encoding="utf-8")
+        preflight_report_input.write_text(
+            "".join(preflight_lines),
+            encoding="utf-8",
+        )
         preflight_report = temp_root / "preflight-report.html"
         preflight_report.write_text(
             "previous-preflight-report",
@@ -1237,7 +1268,7 @@ def main() -> int:
                 str(preflight_report_input),
                 str(preflight_report),
                 "report-preflight",
-                "source",
+                "target",
             ],
             timeout=60,
         )
@@ -1249,6 +1280,76 @@ def main() -> int:
             "dataset label amplification must be rejected by the pre-render "
             "upper bound while preserving the previous output: "
             f"{preflight_report_result.stderr}",
+        )
+        downstream_budget_input = temp_root / "downstream-budget.ndjson"
+        downstream_budget_event = {
+            "eventType": "COMPLETE",
+            "eventTime": "2026-12-24T22:00:00Z",
+            "producer": "https://example.com/producer",
+            "schemaURL": (
+                "https://openlineage.io/spec/2-0-2/"
+                "OpenLineage.json#/$defs/RunEvent"
+            ),
+            "run": {
+                "runId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+            },
+            "job": {
+                "namespace": "report-downstream",
+                "name": "fanout",
+            },
+            "inputs": [
+                {"namespace": "report-downstream", "name": "source"}
+            ],
+            # Downstream labels appear once as full SVG tooltips, so the same
+            # three 300k-ampersand labels expand to about half the upstream
+            # size and must remain a successful, under-budget report.
+            "outputs": [
+                {
+                    "namespace": "report-downstream",
+                    "name": f"downstream-{index}-" + ("&" * 300_000),
+                }
+                for index in range(3)
+            ],
+        }
+        downstream_budget_line = json.dumps(
+            downstream_budget_event,
+            separators=(",", ":"),
+        ) + "\n"
+        expect(
+            len(downstream_budget_line.encode("utf-8")) <= 1_048_576,
+            "downstream report budget fixture exceeded the event line limit",
+        )
+        downstream_budget_input.write_text(
+            downstream_budget_line,
+            encoding="utf-8",
+        )
+        downstream_budget_report = temp_root / "downstream-budget.html"
+        downstream_budget_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(downstream_budget_input),
+                str(downstream_budget_report),
+                "report-downstream",
+                "source",
+            ],
+            timeout=60,
+        )
+        downstream_budget_bytes = (
+            downstream_budget_report.read_bytes()
+            if downstream_budget_report.is_file()
+            else b""
+        )
+        expect(
+            downstream_budget_result.returncode == 0
+            and len(downstream_budget_bytes) < 8_388_608
+            and b'<svg class="graph"' in downstream_budget_bytes
+            and b"Content-Security-Policy" in downstream_budget_bytes
+            and b"report: 3 downstream datasets, 1 affected jobs"
+            in downstream_budget_result.stdout.encode("utf-8"),
+            "large downstream labels within the actual output budget must not "
+            "be rejected by an upstream-only double count: "
+            f"{downstream_budget_result.stderr}",
         )
 
         snapshot = temp_root / "graph.snapshot.json"
