@@ -1436,6 +1436,30 @@ def main() -> int:
             and "invalid snapshot JSON" in invalid_snapshot_query.stderr,
             "invalid snapshot query input must fail cleanly",
         )
+        invalid_snapshot_report = temp_root / "invalid-snapshot-report.html"
+        invalid_snapshot_report.write_text(
+            "previous-snapshot-report",
+            encoding="utf-8",
+        )
+        invalid_snapshot_report_result = run_cli(
+            args.moon,
+            [
+                "--snapshot",
+                str(ROOT / "examples" / "orders.ndjson"),
+                "report",
+                str(invalid_snapshot_report),
+                "s3",
+                "raw/orders",
+            ],
+        )
+        expect(
+            invalid_snapshot_report_result.returncode == 2
+            and "invalid snapshot JSON"
+            in invalid_snapshot_report_result.stderr
+            and invalid_snapshot_report.read_text(encoding="utf-8")
+            == "previous-snapshot-report",
+            "invalid snapshot report must preserve the existing HTML output",
+        )
         unknown_snapshot_query = run_cli(
             args.moon,
             [

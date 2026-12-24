@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -12,6 +13,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verify_release_consumer import consumer_test_source  # noqa: E402
 
 
 def release_files(source: Path) -> list[str]:
@@ -83,9 +86,24 @@ def main() -> int:
     expected_files = release_files(ROOT)
     with tempfile.TemporaryDirectory(prefix="moonlineage-package-") as temp:
         temp_root = Path(temp)
-        unpacked = temp_root / "unpacked"
-        unpacked.mkdir()
+        workspace = temp_root / "workspace"
+        unpacked = workspace / "moonlineage"
+        unpacked.mkdir(parents=True)
         with zipfile.ZipFile(archive) as package:
+            forbidden_entries = [
+                name
+                for name in package.namelist()
+                if any(
+                    part in {"_build", ".mooncakes", "__pycache__", "moon.work"}
+                    or part.endswith(".pyc")
+                    for part in Path(name).parts
+                )
+            ]
+            if forbidden_entries:
+                raise AssertionError(
+                    f"package archive contains build/workspace junk: "
+                    f"{forbidden_entries[:8]}"
+                )
             package.extractall(unpacked)
         module_root = extracted_module_root(unpacked)
 
@@ -182,9 +200,67 @@ def main() -> int:
         ):
             raise AssertionError("packed archive snapshot report is incomplete")
 
+        consumer = workspace / "consumer"
+        consumer.mkdir(parents=True)
+        module_member = os.path.relpath(module_root, workspace).replace("\\", "/")
+        (workspace / "moon.work").write_text(
+            'members = [\n'
+            f'  "./{module_member}",\n'
+            '  "./consumer",\n'
+            ']\n',
+            encoding="utf-8",
+        )
+        (consumer / "moon.mod").write_text(
+            'name = "404-32/releasecheck"\n\n'
+            'version = "0.1.0"\n\n'
+            'preferred_target = "wasm"\n\n'
+            'import {\n'
+            f'  "404-32/moonlineage@{version}",\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        (consumer / "moon.pkg").write_text(
+            'import {\n'
+            '  "404-32/moonlineage",\n'
+            '  "moonbitlang/core/json",\n'
+            '} for "test"\n',
+            encoding="utf-8",
+        )
+        (consumer / "consumer_test.mbt").write_text(
+            consumer_test_source(),
+            encoding="utf-8",
+        )
+        run([args.moon, "check", "--deny-warn"], consumer)
+        consumer_tests = run(
+            [args.moon, "test", "-p", "404-32/releasecheck"],
+            consumer,
+        )
+        if "Total tests: 5, passed: 5, failed: 0." not in consumer_tests.stdout:
+            raise AssertionError(
+                "packed archive public API tests did not report 5/5:\n"
+                f"{consumer_tests.stdout}"
+            )
+        consumer_native = run(
+            [
+                args.moon,
+                "test",
+                "-p",
+                "404-32/releasecheck",
+                "--target",
+                "native",
+            ],
+            consumer,
+        )
+        if "Total tests: 5, passed: 5, failed: 0." not in consumer_native.stdout:
+            raise AssertionError(
+                "packed archive native public API tests did not report 5/5:\n"
+                f"{consumer_native.stdout}"
+            )
+
     print(
         f"MoonLineage package archive: {len(expected_files)} source files, "
-        "CLI/example docs, check, 132 tests, event report, and snapshot report passed"
+        "CLI/example docs, check, 132 tests, event/snapshot reports, and "
+        "5 default+native consumer API tests passed"
     )
     return 0
 
