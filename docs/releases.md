@@ -8,9 +8,10 @@ cached package state.
 
 `scripts/verify_package_archive.py` first builds the local archive with
 `moon package --list`, extracts it into a fresh directory, checks every packaged
-source and CLI/example document, then runs strict checking, all 132 tests, event
-report generation, snapshot creation, snapshot-backed reporting, and five
-default/native public API tests from a separate local workspace consumer.
+source bytes and CLI/example document, then runs strict checking, all 132 tests,
+default+native event report generation, snapshot creation, default+native
+snapshot-backed reporting, and five default/native public API tests from a
+separate local workspace consumer.
 
 `scripts/verify_release_consumer.py` performs this check:
 
@@ -20,7 +21,9 @@ default/native public API tests from a separate local workspace consumer.
 4. Runs `moon add 404-32/moonlineage@<version>`.
 5. Confirms the installed package reports the requested version.
 6. Compares SHA-256 hashes for every packaged MoonBit file, generated interface,
-   package manifest, and nested adapter source against the checkout.
+   package manifest, and nested adapter source against the committed `HEAD` Git
+   blob, avoiding false mismatches from Windows CRLF working-tree checkout
+   normalization.
 7. Runs strict checking and five public API tests in the consumer, covering
    graph queries, static-event idempotency, static-job status, defensive
    source-event snapshots, parsed-JSON schema decoding, exact decimal integer
@@ -32,7 +35,9 @@ default/native public API tests from a separate local workspace consumer.
    `report`, `upstream`, `upstream-json`, `status`, `status-json`, `roundtrip`,
    `snapshot`, `replay`, snapshot-backed `impact`, snapshot-backed `report`,
    `snapshot-update`, `schema-check`, and `column-lineage` (eighteen installed
-   CLI workflows), plus rejection of an unknown dataset target.
+   CLI workflows), plus rejection of an unknown dataset target. Installed event
+   reports must byte-match the packaged example, retain graph/CSP markers, and
+   snapshot reports must match after normalizing only the source basename.
 9. Emits a machine-readable JSON evidence report with all CLI command results
    and the exact source hashes.
 
