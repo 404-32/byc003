@@ -114,6 +114,19 @@ def main() -> int:
         ]
         if missing:
             raise AssertionError(f"package archive is missing source files: {missing}")
+        mismatched = []
+        for relative in expected_files:
+            checkout_bytes = (ROOT / relative).read_bytes().replace(b"\r\n", b"\n")
+            packed_bytes = (module_root / relative).read_bytes().replace(
+                b"\r\n",
+                b"\n",
+            )
+            if checkout_bytes != packed_bytes:
+                mismatched.append(relative)
+        if mismatched:
+            raise AssertionError(
+                f"package archive source bytes differ from checkout: {mismatched}"
+            )
 
         required_examples = [
             Path("cmd/main/README.md"),

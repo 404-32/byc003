@@ -63,6 +63,21 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def git_blob(source: Path, relative: str) -> bytes:
+    result = subprocess.run(
+        ["git", "cat-file", "blob", f"HEAD:{relative}"],
+        cwd=source,
+        check=False,
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        raise AssertionError(
+            f"cannot read committed source bytes for {relative}:\n"
+            f"{result.stderr.decode('utf-8', errors='replace')}"
+        )
+    return result.stdout
+
+
 def consumer_test_source() -> str:
     return """///|
 test "published graph query API" {
@@ -231,10 +246,13 @@ def main() -> int:
             installed_path = installed_root / relative
             if not local_path.is_file() or not installed_path.is_file():
                 raise AssertionError(f"release file is missing: {relative}")
-            local_hash = sha256(local_path)
+            source_bytes = git_blob(source, relative)
+            local_hash = hashlib.sha256(source_bytes).hexdigest()
             installed_hash = sha256(installed_path)
             if local_hash != installed_hash:
-                raise AssertionError(f"published file differs from checkout: {relative}")
+                raise AssertionError(
+                    f"published file differs from committed source: {relative}"
+                )
             hashes[relative] = local_hash
 
         (consumer / "moon.pkg").write_text(
