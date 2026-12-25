@@ -43,28 +43,13 @@ fn report_svg_label(value : String) -> String {
 }
 
 ///|
-fn report_quoted_component(value : String) -> String {
-  let output = StringBuilder()
-  output.write_char('"')
-  for char in value {
-    match char {
-      '\\' => output.write("\\\\")
-      '"' => output.write("\\\"")
-      _ => output.write_char(char)
-    }
-  }
-  output.write_char('"')
-  output.to_string()
-}
-
-///|
 fn report_dataset_label(value : @moonlineage.DatasetId) -> String {
-  "namespace=\{report_quoted_component(value.namespace_id())} · name=\{report_quoted_component(value.name())}"
+  identity_dataset_label(value)
 }
 
 ///|
 fn report_job_label(value : @moonlineage.JobId) -> String {
-  "namespace=\{report_quoted_component(value.namespace_id())} · name=\{report_quoted_component(value.name())}"
+  identity_job_label(value)
 }
 
 ///|
@@ -326,7 +311,7 @@ async fn report_file(
   let target = @moonlineage.DatasetId::new(namespace_id, dataset_name)
   if !graph.contains_dataset(target) {
     raise Failure::Failure(
-      "dataset not found: \{cli_label(target.qualified_name())}",
+      "dataset not found: \{cli_label(identity_dataset_label(target))}",
     )
   }
   let upstream_datasets = graph.upstream_datasets(target)

@@ -25,6 +25,9 @@ moon run cmd/main -- impact-json examples/orders.ndjson s3 raw/orders
 Machine-readable reports use schema `moonlineage.impact-report.v1` with a
 `direction`, structured `target` object, and ordered `datasets` and `jobs`
 arrays. Each identity carries separate `namespace` and `name` strings.
+Human-readable `impact`, `upstream`, `status`, demo, and diagnostic output uses
+the same quoted `namespace="..." · name="..."` form as HTML reports so a slash
+inside either component cannot collapse two identities.
 The CLI requires the target dataset to exist in the loaded graph; a mistyped or
 unknown target exits with status `2` and no partial stdout instead of appearing
 to succeed with an empty impact report. A known leaf dataset still returns a

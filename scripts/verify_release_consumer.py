@@ -313,7 +313,7 @@ def main() -> int:
         run_installed_cli(
             "impact",
             ["impact", "examples/orders.ndjson", "s3", "raw/orders"],
-            "ml/fraud-model-v3",
+            'namespace="ml" · name="fraud-model-v3"',
         )
         run_installed_cli(
             "impact-json",
@@ -376,7 +376,7 @@ def main() -> int:
         run_installed_cli(
             "upstream",
             ["upstream", "examples/orders.ndjson", "ml", "fraud-model-v3"],
-            "s3/raw/orders",
+            'namespace="s3" · name="raw/orders"',
         )
         run_installed_cli(
             "upstream-json",
@@ -428,7 +428,7 @@ def main() -> int:
                 "ml",
                 "fraud-model-v3",
             ],
-            "s3/raw/orders",
+            'namespace="s3" · name="raw/orders"',
         )
         snapshot_report_path = consumer / "installed-snapshot-impact.html"
         run_installed_cli(

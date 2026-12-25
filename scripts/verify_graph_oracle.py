@@ -109,11 +109,11 @@ def oracle_result(
     reached = reachable_datasets(jobs, query, downstream)
     affected_nodes = set(reached) | {query}
     datasets = [
-        f"{NAMESPACE}/dataset-{value}"
+        f'namespace="{NAMESPACE}" · name="dataset-{value}"'
         for value in reached
     ]
     affected_jobs = [
-        f"{NAMESPACE}/job-{index}"
+        f'namespace="{NAMESPACE}" · name="job-{index}"'
         for index, job in enumerate(jobs)
         if affected_nodes.intersection(
             job["inputs"] if downstream else job["outputs"]

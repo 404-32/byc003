@@ -1,11 +1,36 @@
 ///|
+fn identity_quoted_component(value : String) -> String {
+  let output = StringBuilder()
+  output.write_char('"')
+  for char in value {
+    match char {
+      '\\' => output.write("\\\\")
+      '"' => output.write("\\\"")
+      _ => output.write_char(char)
+    }
+  }
+  output.write_char('"')
+  output.to_string()
+}
+
+///|
+fn identity_dataset_label(value : @moonlineage.DatasetId) -> String {
+  "namespace=\{identity_quoted_component(value.namespace_id())} · name=\{identity_quoted_component(value.name())}"
+}
+
+///|
+fn identity_job_label(value : @moonlineage.JobId) -> String {
+  "namespace=\{identity_quoted_component(value.namespace_id())} · name=\{identity_quoted_component(value.name())}"
+}
+
+///|
 fn print_dataset_list(
   title : String,
   values : Array[@moonlineage.DatasetId],
 ) -> Unit {
   println("\{title}: \{values.length()}")
   for value in values {
-    println("  - \{cli_label(value.qualified_name())}")
+    println("  - \{cli_label(identity_dataset_label(value))}")
   }
 }
 
@@ -13,7 +38,7 @@ fn print_dataset_list(
 fn print_job_list(title : String, values : Array[@moonlineage.JobId]) -> Unit {
   println("\{title}: \{values.length()}")
   for value in values {
-    println("  - \{cli_label(value.qualified_name())}")
+    println("  - \{cli_label(identity_job_label(value))}")
   }
 }
 
@@ -73,7 +98,7 @@ fn require_known_dataset(
 ) -> Unit {
   if !graph.contains_dataset(target) {
     eprintln(
-      "lineage query failed: dataset not found: \{cli_label(target.qualified_name())}",
+      "lineage query failed: dataset not found: \{cli_label(identity_dataset_label(target))}",
     )
     @env.exit(2)
   }

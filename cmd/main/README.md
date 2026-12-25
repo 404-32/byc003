@@ -23,10 +23,10 @@ moon run cmd/main -- --snapshot _build/orders.snapshot.json report \
 The CLI accepts OpenLineage RunEvent, DatasetEvent, and JobEvent NDJSON. It
 limits input files to 64 MiB, event lines to 1 MiB of UTF-8 data, snapshots to
 67,174,400 bytes, graphs to 10,000 events, and HTML report output to 8 MiB.
-Snapshots and reports are staged atomically; report names are escaped for both
-HTML and visual control/Bidi safety, and dataset/job labels keep `namespace`
-and `name` explicitly separate so slash combinations cannot collapse to the
-same displayed identity.
+Snapshots and reports are staged atomically; names are escaped for both HTML
+and visual control/Bidi safety. Plain CLI lists and HTML reports use the same
+quoted `namespace="..." · name="..."` format so slash or delimiter combinations
+cannot collapse distinct identities.
 
 See the repository README for installation, adapter workflows, architecture,
 compatibility, and release verification.

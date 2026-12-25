@@ -82,9 +82,13 @@ def oracle(
         if reached.intersection(inputs if downstream else outputs)
     ]
     qualified_datasets = [
-        f"{NAMESPACE}/{value}" for value in datasets if value != query
+        f'namespace="{NAMESPACE}" · name="{value}"'
+        for value in datasets
+        if value != query
     ]
-    qualified_jobs = [f"{NAMESPACE}/{job}" for job in jobs]
+    qualified_jobs = [
+        f'namespace="{NAMESPACE}" · name="{job}"' for job in jobs
+    ]
     return qualified_datasets, qualified_jobs
 
 

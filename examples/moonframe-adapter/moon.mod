@@ -15,5 +15,5 @@ description = "MoonFrame CSV-to-Parquet example that emits MoonLineage events."
 import {
   "ihb2032/MoonFrame@0.10.0",
   "moonbitlang/async@0.22.11",
-  "404-32/moonlineage@0.21.3",
+  "404-32/moonlineage@0.21.4",
 }

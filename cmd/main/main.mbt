@@ -693,11 +693,11 @@ async fn main {
         let job = @moonlineage.JobId::new(args[3], args[4])
         match graph.job_status(job) {
           None => {
-            eprintln("job not found: \{cli_label(job.qualified_name())}")
+            eprintln("job not found: \{cli_label(identity_job_label(job))}")
             @env.exit(2)
           }
           Some(status) => {
-            println("Job: \{cli_label(status.job.qualified_name())}")
+            println("Job: \{cli_label(identity_job_label(status.job))}")
             println("Lifecycle: \{status.lifecycle_state.label()}")
             println("Active runs: \{status.active_runs}")
             match (status.current_run_id, status.latest_event_type) {
@@ -727,7 +727,7 @@ async fn main {
         let job = @moonlineage.JobId::new(args[3], args[4])
         match graph.job_status(job) {
           None => {
-            eprintln("job not found: \{cli_label(job.qualified_name())}")
+            eprintln("job not found: \{cli_label(identity_job_label(job))}")
             @env.exit(2)
           }
           Some(status) => {
@@ -823,7 +823,7 @@ async fn main {
           (Some(before_dataset), Some(after_dataset)) =>
             if before_dataset != after_dataset {
               eprintln(
-                "schema datasets differ: \{cli_label(before_dataset.qualified_name())} != \{cli_label(after_dataset.qualified_name())}",
+                "schema datasets differ: \{cli_label(identity_dataset_label(before_dataset))} != \{cli_label(identity_dataset_label(after_dataset))}",
               )
               @env.exit(2)
             }

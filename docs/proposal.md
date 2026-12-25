@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.21.3`
+- 本次申报版本：`0.21.4`
 
 ## 项目定位
 
@@ -87,7 +87,7 @@ Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游�
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
 MoonFrame CSV→Parquet 适配与 10 个额外集成测试（临时当前源码工作区与已发布依赖双验证）、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
-事件/快照双入口的离线 HTML/SVG 影响报告（显式区分 namespace/name、可见控制字符转义、有界标签与列表、8 MiB 输出预算）、
+事件/快照双入口的离线 HTML/SVG 影响报告与纯文本 CLI 统一显式区分 namespace/name（可见控制字符转义、有界标签与列表、8 MiB 输出预算）、
 基于快照的六类查询与幂等 `snapshot-update` 合并、顺序无关去重指纹与
 相同去重桶压力验证、保留大整数与极小数的精确十进制去重、精确整数 ordinal_position 校验、
 CLI/适配器诊断与结构化 JSON 的 Bidi/控制字符转义、线性 SQL 别名/来源去重及高扇入数据集索引、
@@ -120,8 +120,11 @@ SQL 文本在分词前限制为 1 MiB。
 歧义三项缺陷；`0.21.2` 已修复并补充核心与 CLI 回归。随后每日全项目审计继续发现
 图级幂等去重仍按原始 UUID 大小写分桶，同一事件的大小写变体被错误计为两条；
 `0.21.3` 将来源事件分桶、指纹与精确等价统一到规范 UUID 视图，同时保留首个接受
-事件的原始写法用于无损快照回放。两个补丁版本均重新执行精确版本消费、公共 API、
-18 项 CLI、发布依赖 MoonFrame 双目标集成验证，并固定机器可读发布证据。
+事件的原始写法用于无损快照回放。随后同日全项目审计发现纯文本 `impact`、`upstream`
+与状态诊断仍用 `namespace/name` 拼接，能与 HTML 修复前一样混淆复合身份；`0.21.4`
+提取共享引号转义标签，使纯文本、诊断和 HTML 使用同一无歧义格式。各补丁版本均重新
+执行精确版本消费、公共 API、18 项 CLI、发布依赖 MoonFrame 双目标集成验证，并固定
+机器可读发布证据。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 源码已按模型、图存储/摄取/查询、事件身份、JSON 编解码、URI、Schema、
@@ -136,7 +139,7 @@ MoonFrame CSV→Parquet 到影响查询、报告、快照和破坏性 Schema 阻
 持久化和重放，并提供进程内事件/任务/运行/数据集索引与有序邻接表；增量数据库
 存储、持久化二级索引及更大规模性能调优仍列入后续计划。
 
-验收产物包括：已发布至 Mooncakes 的 `0.21.3` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
+验收产物包括：已发布至 Mooncakes 的 `0.21.4` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及
 CI、README、架构、兼容范围、许可证、来源说明和
-`docs/release-evidence-0.21.3.json` 精确消费证据。
+`docs/release-evidence-0.21.4.json` 精确消费证据。

@@ -1,6 +1,6 @@
 name = "404-32/moonlineage"
 
-version = "0.21.3"
+version = "0.21.4"
 
 readme = "README.mbt.md"
 

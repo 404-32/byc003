@@ -36,7 +36,7 @@ CLI_SCENARIOS = [
     "cli/html-report-output-budget",
     "cli/html-report-preflight-dataset-amplification",
     "cli/html-report-downstream-budget",
-    "cli/html-report-unambiguous-dataset-label",
+    "cli/unambiguous-dataset-labels",
     "cli/unknown-dataset-rejected",
     "cli/upstream-ancestry",
     "cli/upstream-json",

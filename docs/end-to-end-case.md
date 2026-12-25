@@ -54,9 +54,9 @@ moon run cmd/main -- impact \
 ```text
 valid: 2 events, 2 run events, 1 jobs, 2 datasets
 Downstream impact: 1
-  - file/_build/case/orders.parquet
+  - namespace="file" · name="_build/case/orders.parquet"
 Affected jobs: 1
-  - moonframe/csv_to_parquet
+  - namespace="moonframe" · name="csv_to_parquet"
 ```
 
 这回答了生产事故中的第一个问题：源 CSV 发生变化时，哪个任务和哪个
@@ -157,13 +157,13 @@ moon run cmd/main -- impact examples/orders.ndjson s3 raw/orders
 ```text
 valid: 4 events, 4 run events, 3 jobs, 4 datasets
 Downstream impact: 3
-  - s3/curated/orders
-  - warehouse/ml/orders_features
-  - ml/fraud-model-v3
+  - namespace="s3" · name="curated/orders"
+  - namespace="warehouse" · name="ml/orders_features"
+  - namespace="ml" · name="fraud-model-v3"
 Affected jobs: 3
-  - orders/clean
-  - ml/build_features
-  - ml/train
+  - namespace="orders" · name="clean"
+  - namespace="ml" · name="build_features"
+  - namespace="ml" · name="train"
 ```
 
 ## 7. 自动化验收

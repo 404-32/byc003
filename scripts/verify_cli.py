@@ -152,7 +152,10 @@ def main() -> int:
     demo = run_cli(args.moon, ["demo"])
     expect(demo.returncode == 0, f"demo failed:\n{demo.stdout}\n{demo.stderr}")
     expect("Graph: 3 events, 3 jobs, 4 datasets" in demo.stdout, "wrong demo counts")
-    expect("ml/fraud-model-v3" in demo.stdout, "demo impact is incomplete")
+    expect(
+        'namespace="ml" · name="fraud-model-v3"' in demo.stdout,
+        "demo impact is incomplete",
+    )
 
     validate = run_cli(
         args.moon,
@@ -229,12 +232,12 @@ def main() -> int:
     )
     expect(impact.returncode == 0, f"impact failed:\n{impact.stdout}\n{impact.stderr}")
     for name in (
-        "s3/curated/orders",
-        "warehouse/ml/orders_features",
-        "ml/fraud-model-v3",
-        "orders/clean",
-        "ml/build_features",
-        "ml/train",
+        'namespace="s3" · name="curated/orders"',
+        'namespace="warehouse" · name="ml/orders_features"',
+        'namespace="ml" · name="fraud-model-v3"',
+        'namespace="orders" · name="clean"',
+        'namespace="ml" · name="build_features"',
+        'namespace="ml" · name="train"',
     ):
         expect(name in impact.stdout, f"impact output missing {name}")
 
@@ -319,12 +322,12 @@ def main() -> int:
         f"upstream query failed:\n{upstream.stdout}\n{upstream.stderr}",
     )
     for name in (
-        "warehouse/ml/orders_features",
-        "s3/curated/orders",
-        "s3/raw/orders",
-        "orders/clean",
-        "ml/build_features",
-        "ml/train",
+        'namespace="warehouse" · name="ml/orders_features"',
+        'namespace="s3" · name="curated/orders"',
+        'namespace="s3" · name="raw/orders"',
+        'namespace="orders" · name="clean"',
+        'namespace="ml" · name="build_features"',
+        'namespace="ml" · name="train"',
     ):
         expect(name in upstream.stdout, f"upstream output missing {name}")
 
@@ -1223,6 +1226,28 @@ def main() -> int:
             "structurally distinct: "
             f"{ambiguous_result.stdout}\n{ambiguous_result.stderr}",
         )
+        ambiguous_text_result = run_cli(
+            args.moon,
+            [
+                "impact",
+                str(ambiguous_report_input),
+                "compat",
+                "source",
+            ],
+        )
+        expect(
+            ambiguous_text_result.returncode == 0
+            and '  - namespace="a/b" · name="c"\n'
+            in ambiguous_text_result.stdout
+            and '  - namespace="a" · name="b/c"\n'
+            in ambiguous_text_result.stdout
+            and '  - namespace="a · name=b" · name="c"\n'
+            in ambiguous_text_result.stdout
+            and '  - namespace="a" · name="b · name=c"\n'
+            in ambiguous_text_result.stdout,
+            "plain CLI impact output must keep namespace and name distinct: "
+            f"{ambiguous_text_result.stdout}\n{ambiguous_text_result.stderr}",
+        )
         unknown_report = temp_root / "unknown-report.html"
         unknown_report.write_text("previous-valid-report", encoding="utf-8")
         unknown_report_result = run_cli(
@@ -1919,8 +1944,10 @@ def main() -> int:
         )
         expect(
             updated_impact.returncode == 0
-            and "s3/reports/fraud-daily" in updated_impact.stdout
-            and "orders/export_daily" in updated_impact.stdout,
+            and 'namespace="s3" · name="reports/fraud-daily"'
+            in updated_impact.stdout
+            and 'namespace="orders" · name="export_daily"'
+            in updated_impact.stdout,
             f"updated snapshot query missed appended lineage:\n"
             f"{updated_impact.stdout}\n{updated_impact.stderr}",
         )
@@ -2955,7 +2982,8 @@ def main() -> int:
             and "\u200f" not in control_result.stdout
             and "\u202e" not in control_result.stdout
             and (
-                "\\u{000a}  - s3/forged\" slash\\ "
+                '- namespace="matrix" · name="evil'
+                "\\u{000a}  - s3/forged\\\" slash\\\\ "
                 "\\u{001b}[31m\\u{009b}32m"
                 "\\u{061c}\\u{200e}\\u{200f}\\u{202e}"
             )
