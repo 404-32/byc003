@@ -171,12 +171,13 @@ def oracle_status(events: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         seen.add(canonical)
         run_id = event["run"]["runId"]
+        run_key = run_id.lower()
         event_type = event["eventType"]
         event_time = event["eventTime"]
         key = timestamp_key(event_time)
-        run = job.runs.get(run_id)
+        run = job.runs.get(run_key)
         if run is None:
-            job.runs[run_id] = RunModel(
+            job.runs[run_key] = RunModel(
                 run_id=run_id,
                 latest_key=key,
                 latest_type=event_type,
@@ -401,6 +402,21 @@ def scenarios() -> list[dict[str, Any]]:
             ],
         ),
     ]
+    uuid_case = make_case(
+        "uuid-case-run-identity",
+        [
+            ("START", "2026-12-16T10:00:00Z", 31),
+            ("COMPLETE", "2026-12-16T10:01:00Z", 31),
+        ],
+    )
+    uuid_case["events"][0]["run"]["runId"] = (
+        "abcdef01-2345-4678-8abc-0123456789ab"
+    )
+    uuid_case["events"][1]["run"]["runId"] = (
+        "ABCDEF01-2345-4678-8ABC-0123456789AB"
+    )
+    uuid_case["expected"] = oracle_status(uuid_case["events"])
+    fixed.append(uuid_case)
     rng = random.Random(20261216)
     generated = []
     for index in range(24):
