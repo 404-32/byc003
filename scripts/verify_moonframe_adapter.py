@@ -876,6 +876,139 @@ def main() -> int:
                 "outputs"
             )
 
+        visible_parquet = root / "visible-update.parquet"
+        visible_events = root / "visible-update.ndjson"
+        visible_parquet.write_bytes(b"old-visible-parquet")
+        visible_events.write_bytes(b"old-visible-events")
+        visible_process = subprocess.Popen(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(big_csv),
+                str(visible_parquet),
+                str(visible_events),
+                "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+                "2026-12-22T22:04:00Z",
+                "2026-12-22T22:05:00Z",
+            ],
+            cwd=ADAPTER,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        visible_missing = 0
+        visible_polls = 0
+        try:
+            visible_deadline = time.monotonic() + 60
+            while visible_process.poll() is None:
+                visible_polls += 1
+                if not visible_parquet.exists() or not visible_events.exists():
+                    visible_missing += 1
+                if time.monotonic() > visible_deadline:
+                    visible_process.kill()
+                    raise AssertionError(
+                        "existing-output visibility run exceeded 60 seconds"
+                    )
+                time.sleep(0.002)
+            visible_stdout, visible_stderr = visible_process.communicate(timeout=10)
+        finally:
+            if visible_process.poll() is None:
+                visible_process.kill()
+                visible_process.communicate()
+        if (
+            visible_process.returncode != 0
+            or visible_polls == 0
+            or visible_missing != 0
+            or visible_parquet.read_bytes()[:4] != b"PAR1"
+            or not visible_events.is_file()
+        ):
+            raise AssertionError(
+                "existing outputs disappeared while a successful replacement "
+                f"was being prepared: polls={visible_polls} "
+                f"missing={visible_missing}\n{visible_stdout}\n{visible_stderr}"
+            )
+
+        interrupted_run_id = "dddddddd-dddd-4ddd-8ddd-ddddddddddd2"
+        interrupted_parquet = root / "interrupted-update.parquet"
+        interrupted_events = root / "interrupted-update.ndjson"
+        interrupted_parquet.write_bytes(b"old-interrupted-parquet")
+        interrupted_events.write_bytes(b"old-interrupted-events")
+        interrupted_process = subprocess.Popen(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(big_csv),
+                str(interrupted_parquet),
+                str(interrupted_events),
+                interrupted_run_id,
+                "2026-12-22T22:06:00Z",
+                "2026-12-22T22:07:00Z",
+            ],
+            cwd=ADAPTER,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        interrupted_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{interrupted_run_id}.txn.json"
+        )
+        try:
+            interrupted_deadline = time.monotonic() + 20
+            while (
+                not interrupted_manifest.exists()
+                and time.monotonic() < interrupted_deadline
+            ):
+                if interrupted_process.poll() is not None:
+                    break
+                time.sleep(0.002)
+            if not interrupted_manifest.exists():
+                raise AssertionError(
+                    "staged interruption run did not create its manifest"
+                )
+            interrupted_process.kill()
+            interrupted_process.communicate(timeout=10)
+        finally:
+            if interrupted_process.poll() is None:
+                interrupted_process.kill()
+                interrupted_process.communicate()
+        if (
+            interrupted_parquet.read_bytes() != b"old-interrupted-parquet"
+            or interrupted_events.read_bytes() != b"old-interrupted-events"
+        ):
+            raise AssertionError(
+                "abrupt interruption before publication must leave existing "
+                "outputs visible and unchanged"
+            )
+        interrupted_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                interrupted_run_id,
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter transaction recovered" not in interrupted_recovery.stdout
+            or interrupted_manifest.exists()
+            or interrupted_parquet.read_bytes() != b"old-interrupted-parquet"
+            or interrupted_events.read_bytes() != b"old-interrupted-events"
+            or list(root.glob(".moonlineage-tmp-*"))
+        ):
+            raise AssertionError(
+                "staged interruption recovery did not preserve old outputs "
+                f"and remove staging files: {interrupted_recovery.stderr}"
+            )
+
         rollback_parquet = root / "rollback.parquet"
         rollback_events = root / "rollback.ndjson"
         rollback_parquet.write_bytes(b"previous-parquet")

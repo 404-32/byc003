@@ -47,6 +47,7 @@ def run_once(
 ) -> float:
     started = time.perf_counter()
     command = "impact" if downstream else "upstream"
+    target = "dataset-0" if downstream else f"dataset-{job_count}"
     result = subprocess.run(
         [
             moon,
@@ -57,7 +58,7 @@ def run_once(
             command,
             str(event_path),
             NAMESPACE,
-            "dataset-0",
+            target,
         ],
         cwd=ROOT,
         check=False,
@@ -69,7 +70,7 @@ def run_once(
     elapsed = time.perf_counter() - started
     if result.returncode != 0:
         raise AssertionError(f"benchmark run failed:\n{result.stdout}\n{result.stderr}")
-    expected_count = job_count if downstream else 0
+    expected_count = job_count
     expected = (
         f"Downstream impact: {expected_count}"
         if downstream
@@ -134,7 +135,7 @@ def main() -> int:
                     "jobs": job_count,
                     "datasets": job_count + 1,
                     "downstream_datasets": job_count,
-                    "upstream_datasets": 0,
+                    "upstream_datasets": job_count,
                     "repeats": args.repeat,
                     "downstream_elapsed_seconds": downstream_elapsed,
                     "downstream_median_seconds": statistics.median(

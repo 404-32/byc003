@@ -71,8 +71,11 @@ MoonLineage currently supports the three OpenLineage core event families:
   standard mode but are rejected by `validate/validate-json --consumer-compatible` and
   `validate_openlineage_python_time`, because `openlineage-python 1.55.0`'s
   Python `datetime` parser cannot represent them.
-- Direct RunEvent decoders reject a top-level `dataset` payload with the same
-  mixed-family policy as the event dispatcher.
+- The official top-level `oneOf` permits a RunEvent to carry an extension named
+  `dataset` and a DatasetEvent to carry an extension named `run`; MoonLineage
+  preserves both through decode, graph ingestion, CLI round-trip, and snapshots.
+  JobEvent with a `dataset` field, DatasetEvent with a `job` field, and
+  JobEvent/DatasetEvent ambiguity remain rejected explicitly.
 
 For normalized events created by MoonLineage, generated SchemaDatasetFacets
 automatically receive `_producer`, `_schemaURL`, and field metadata.

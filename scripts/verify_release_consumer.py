@@ -163,14 +163,17 @@ test "published exact-number and mixed-family guards" {
     Ok(_) => fail("fractional ordinal_position was accepted")
     Err(_) => ()
   }
-  let mixed =
+  let run_extension =
     #|{"eventType":"COMPLETE","eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"88888888-8888-4888-8888-888888888888"},"job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"bad"}}
-  match @moonlineage.decode_run_event_text(mixed) {
-    Ok(_) => fail("mixed RunEvent/DatasetEvent payload was accepted")
-    Err(_) => ()
-  }
-  match @moonlineage.decode_run_event(@json.parse(mixed)) {
-    Ok(_) => fail("parsed mixed payload was accepted")
+  let run_event = @moonlineage.decode_run_event_text(run_extension).unwrap()
+  assert_eq(
+    @json.parse(@moonlineage.encode_run_event_text(run_event)),
+    @json.parse(run_extension),
+  )
+  let ambiguous_job =
+    #|{"eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"bad"}}
+  match @moonlineage.decode_openlineage_event_text(ambiguous_job) {
+    Ok(_) => fail("ambiguous JobEvent/DatasetEvent payload was accepted")
     Err(_) => ()
   }
 }

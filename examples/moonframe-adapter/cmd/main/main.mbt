@@ -74,61 +74,6 @@ fn atomic_temp_path(path : String, attempt : Int32) -> String {
 }
 
 ///|
-async fn write_text_atomic(path : String, text : String) -> Unit {
-  let output_name = @path.Path(path).basename().to_owned()
-  let mut attempt = 0
-  let mut temporary = ""
-  let mut last_error = "no atomic staging path was available"
-  let mut reserved_file : @fs.File? = None
-  while attempt < 128 {
-    let candidate = atomic_temp_path(path, attempt)
-    let candidate_name = @path.Path(candidate).basename().to_owned()
-    if normalize_temp_case(candidate_name) != normalize_temp_case(output_name) {
-      let placeholder : Result[@fs.File, String] = Ok(
-        @fs.create(candidate, allow_existing=false),
-      ) catch {
-        error => Err(error.to_string())
-      }
-      match placeholder {
-        Ok(file) => {
-          temporary = candidate
-          reserved_file = Some(file)
-          break
-        }
-        Err(message) => last_error = message
-      }
-    }
-    attempt += 1
-  }
-  if temporary.is_empty() {
-    raise Failure::Failure(
-      "cannot reserve temporary event output for \{path}: \{last_error}",
-    )
-  }
-  let file = reserved_file.unwrap()
-  let mut file_closed = false
-  errdefer {
-    if !file_closed {
-      file.close()
-    }
-    @fs.remove(temporary, allow_missing=true) catch {
-      _ => ()
-    }
-  }
-  file.text.write_string(text) catch {
-    _ =>
-      raise Failure::Failure("cannot write temporary event output for \{path}")
-  }
-  file.sync(only_data=false) catch {
-    _ =>
-      raise Failure::Failure("cannot sync temporary event output for \{path}")
-  }
-  file.close()
-  file_closed = true
-  @fs.rename(temporary, path, replace=true)
-}
-
-///|
 fn diagnostic_needs_escape(code : Int32) -> Bool {
   code < 32 ||
   (code >= 127 && code <= 159) ||
@@ -291,9 +236,10 @@ async fn main {
   }
   let mut adapter_error = ""
   let result : @adapter.AdapterResult? = match
-    @adapter.run_dataframe_adapter(
+    @adapter.run_dataframe_adapter_staged(
       args[1],
       args[2],
+      transaction.parquet.stage,
       run_id,
       start_time,
       complete_time,
@@ -324,7 +270,13 @@ async fn main {
   }
   let mut event_write_failed = false
   let mut event_write_error = ""
-  write_text_atomic(args[3], lines) catch {
+  @fs.write_text(
+    transaction.events.stage,
+    lines,
+    sync=@fs.Full,
+    create_mode=@fs.CreateMode::CreateNew,
+    permission=0o644,
+  ) catch {
     error => {
       event_write_failed = true
       event_write_error = error.to_string()

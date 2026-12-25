@@ -174,6 +174,21 @@ REJECTED = [
         ),
         "duplicate source alias",
     ),
+    (
+        "reserved-table",
+        "SELECT a.id FROM select AS a",
+        "reserved SQL keyword 'select'",
+    ),
+    (
+        "reserved-column",
+        "SELECT a.from FROM orders AS a",
+        "reserved SQL keyword 'from'",
+    ),
+    (
+        "reserved-alias",
+        "SELECT where.id FROM orders AS where",
+        "reserved SQL keyword 'where'",
+    ),
 ]
 
 RESOURCE = [

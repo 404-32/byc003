@@ -574,26 +574,59 @@ test "JobEvent round trips and contributes static lineage" {
 }
 
 ///|
-test "ambiguous runs with dataset payload are rejected" {
+test "dispatched RunEvents preserve schema-valid dataset extensions" {
   let source =
     #|{"eventType":"COMPLETE","eventTime":"2026-12-09T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"88888888-8888-4888-8888-888888888888"},"job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"bad"}}
-  match @moonlineage.decode_openlineage_event_text(source) {
-    Ok(_) => fail("expected ambiguous event to fail")
-    Err(message) => assert_true(message.contains("both run and dataset"))
+  let event = @moonlineage.decode_openlineage_event_text(source).unwrap()
+  let encoded = @moonlineage.encode_openlineage_event_text(event)
+  assert_eq(@json.parse(encoded), @json.parse(source))
+  match event {
+    Run(value) =>
+      assert_eq(
+        value.extensions.get("dataset").unwrap().stringify(),
+        "{\"namespace\":\"s3\",\"name\":\"bad\"}",
+      )
+    _ => fail("expected a RunEvent")
   }
 }
 
 ///|
-test "direct RunEvent decoding rejects dataset payloads" {
+test "direct RunEvent decoding preserves dataset extensions" {
   let source =
     #|{"eventType":"COMPLETE","eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"88888888-8888-4888-8888-888888888888"},"job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"bad"}}
-  match @moonlineage.decode_run_event_text(source) {
-    Ok(_) => fail("expected direct text decoding to reject dataset payload")
-    Err(message) => assert_true(message.contains("both run and dataset"))
+  let from_text = @moonlineage.decode_run_event_text(source).unwrap()
+  let from_parsed = @moonlineage.decode_run_event(@json.parse(source)).unwrap()
+  assert_eq(
+    @json.parse(@moonlineage.encode_run_event_text(from_text)),
+    @json.parse(source),
+  )
+  assert_eq(
+    @json.parse(@moonlineage.encode_run_event_text(from_parsed)),
+    @json.parse(source),
+  )
+}
+
+///|
+test "DatasetEvent allows run extensions while ambiguous sibling families remain rejected" {
+  let dataset_with_run =
+    #|{"eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog"},"run":{"runId":"88888888-8888-4888-8888-888888888888"}}
+  let event = @moonlineage.decode_openlineage_event_text(dataset_with_run).unwrap()
+  assert_eq(
+    @json.parse(@moonlineage.encode_openlineage_event_text(event)),
+    @json.parse(dataset_with_run),
+  )
+  let dataset_with_job =
+    #|{"eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"s3","name":"catalog"},"job":{"namespace":"orders","name":"clean"}}
+  match @moonlineage.decode_openlineage_event_text(dataset_with_job) {
+    Ok(_) => fail("DatasetEvent with an ambiguous job field must fail")
+    Err(message) => assert_true(message.contains("must not contain job"))
   }
-  match @moonlineage.decode_run_event(@json.parse(source)) {
-    Ok(_) => fail("expected direct parsed decoding to reject dataset payload")
-    Err(message) => assert_true(message.contains("both run and dataset"))
+  let job_with_dataset =
+    #|{"eventTime":"2026-12-20T10:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"orders","name":"clean"},"dataset":{"namespace":"s3","name":"catalog"}}
+  match @moonlineage.decode_openlineage_event_text(job_with_dataset) {
+    Ok(_) => fail("JobEvent with an ambiguous dataset field must fail")
+    Err(message) =>
+      assert_true(message.contains("must not contain run or dataset"))
   }
 }
 

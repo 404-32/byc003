@@ -41,6 +41,21 @@ async test "CSV to Parquet emits complete lineage with schema facets" {
   assert_eq(status.active_runs, 0)
   let json = @json.parse(@moonlineage.encode_run_event_text(result.events[1]))
   assert_true(json.stringify().contains("SchemaDatasetFacet"))
+  let logical_output = "\{root}/staged-logical.parquet"
+  let staged_output = "\{root}/staged-physical.parquet"
+  let staged_fd = @adapter.run_dataframe_adapter_staged(
+    input, logical_output, staged_output, "11111111-2222-4333-8444-555555555556",
+    "2026-12-13T22:57:00Z", "2026-12-13T22:58:00Z",
+  )
+  let staged = match staged_fd {
+    Ok(value) => value
+    Err(message) => {
+      fail(message)
+      return
+    }
+  }
+  assert_eq(staged.events[1].outputs[0].id.name(), logical_output)
+  assert_true(@fs.exists(staged_output) catch { _ => false })
 }
 
 ///|

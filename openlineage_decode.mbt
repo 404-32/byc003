@@ -190,9 +190,6 @@ pub fn decode_run_event(value : Json) -> Result[LineageEvent, String] {
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  if object.contains("dataset") {
-    return Err("$: event cannot contain both run and dataset")
-  }
   let event_type = match required_string(object, "eventType", "$") {
     Ok(value) => value
     Err(message) => return Err(message)

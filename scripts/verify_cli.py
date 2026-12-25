@@ -780,6 +780,15 @@ def main() -> int:
 
     unknown = run_cli(args.moon, ["unknown-command"])
     expect(unknown.returncode == 2, "unknown command must exit with status 2")
+    for command in ("demo", "help", "--help", "-h"):
+        extra = run_cli(args.moon, [command, "unexpected"])
+        expect(
+            extra.returncode == 2
+            and "MoonLineage" in extra.stdout
+            and "MoonLineage demo" not in extra.stdout,
+            f"{command} must reject unexpected trailing arguments: "
+            f"{extra.stdout}\n{extra.stderr}",
+        )
 
     with tempfile.TemporaryDirectory(prefix="moonlineage-cli-") as temp:
         temp_root = Path(temp)
@@ -825,10 +834,9 @@ def main() -> int:
                 '"job":{"namespace":"x","name":"y"}}'
             ),
             "mixed-family": (
-                '{"eventType":"COMPLETE","eventTime":"2026-12-11T10:00:00Z",'
+                '{"eventTime":"2026-12-11T10:00:00Z",'
                 '"producer":"https://example.com","schemaURL":'
-                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",'
-                '"run":{"runId":"11111111-1111-4111-8111-111111111111"},'
+                '"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent",'
                 '"job":{"namespace":"x","name":"y"},'
                 '"dataset":{"namespace":"x","name":"z"}}'
             ),

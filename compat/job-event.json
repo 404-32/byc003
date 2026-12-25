@@ -5,18 +5,48 @@
   "job": {
     "namespace": "orders",
     "name": "clean",
-    "x-job": "preserved"
+    "x-job": "preserved",
+    "facets": {
+      "documentation": {
+        "_producer": "https://github.com/404-32/byc003",
+        "_schemaURL": "https://openlineage.io/spec/facets/1-0-0/DocumentationJobFacet.json#/$defs/DocumentationJobFacet",
+        "description": "Static job metadata.",
+        "x_custom": "preserved-job-facet"
+      }
+    }
   },
   "inputs": [
     {
       "namespace": "s3",
-      "name": "raw/orders"
+      "name": "raw/orders",
+      "inputFacets": {
+        "customInput": {
+          "_producer": "https://github.com/404-32/byc003",
+          "_schemaURL": "https://example.com/facets/CustomInputFacet.json",
+          "x_custom": "preserved-input-facet"
+        }
+      }
     }
   ],
   "outputs": [
     {
       "namespace": "s3",
-      "name": "curated/orders"
+      "name": "curated/orders",
+      "facets": {
+        "documentation": {
+          "_producer": "https://github.com/404-32/byc003",
+          "_schemaURL": "https://openlineage.io/spec/facets/1-0-0/DocumentationDatasetFacet.json#/$defs/DocumentationDatasetFacet",
+          "description": "Curated output metadata.",
+          "x_custom": "preserved-output-dataset-facet"
+        }
+      },
+      "outputFacets": {
+        "customOutput": {
+          "_producer": "https://github.com/404-32/byc003",
+          "_schemaURL": "https://example.com/facets/CustomOutputFacet.json",
+          "x_custom": "preserved-output-facet"
+        }
+      }
     }
   ]
 }

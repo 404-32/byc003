@@ -71,6 +71,27 @@ fn sql_word_equals(left : String, right : String) -> Bool {
 }
 
 ///|
+fn sql_reserved_keyword(value : String) -> Bool {
+  let keywords = [
+    "ALL", "ALTER", "AND", "ANY", "AS", "ASC", "BETWEEN", "BY", "CASE", "CAST", "CREATE",
+    "CROSS", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "DATABASE", "DEFAULT",
+    "DELETE", "DESC", "DISTINCT", "DROP", "ELSE", "END", "EXISTS", "FALSE", "FETCH",
+    "FOR", "FOREIGN", "FROM", "FULL", "GRANT", "GROUP", "HAVING", "IN", "INNER",
+    "INSERT", "INTO", "IS", "JOIN", "LEFT", "LIKE", "LIMIT", "NATURAL", "NOT", "NULL",
+    "OFFSET", "ON", "OR", "ORDER", "OUTER", "OVER", "PARTITION", "PRIMARY", "QUALIFY",
+    "RECURSIVE", "REFERENCES", "RIGHT", "SELECT", "SET", "TABLE", "THEN", "TO", "TRUE",
+    "UNION", "UNIQUE", "UPDATE", "USING", "VALUES", "VIEW", "WHEN", "WHERE", "WINDOW",
+    "WITH",
+  ]
+  for keyword in keywords {
+    if sql_word_equals(value, keyword) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn column_source_json(source : ColumnSource) -> Json {
   Json::object({
     "table": Json::string(source.table),
@@ -214,10 +235,15 @@ fn SqlParser::take_word(
   expectation : String,
 ) -> Result[String, String] {
   match self.peek() {
-    Some(Word(value)) => {
-      self.index += 1
-      Ok(value)
-    }
+    Some(Word(value)) =>
+      if sql_reserved_keyword(value) {
+        Err(
+          "reserved SQL keyword '\{value}' cannot be used as an unquoted identifier",
+        )
+      } else {
+        self.index += 1
+        Ok(value)
+      }
     _ => Err("expected \{expectation}")
   }
 }

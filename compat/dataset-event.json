@@ -5,7 +5,15 @@
   "dataset": {
     "namespace": "s3",
     "name": "raw/orders",
-    "x-dataset": "preserved"
+    "x-dataset": "preserved",
+    "facets": {
+      "documentation": {
+        "_producer": "https://github.com/404-32/byc003",
+        "_schemaURL": "https://openlineage.io/spec/facets/1-0-0/DocumentationDatasetFacet.json#/$defs/DocumentationDatasetFacet",
+        "description": "Catalog metadata for raw orders.",
+        "x_custom": "preserved-dataset-facet"
+      }
+    }
   },
   "x-extension": {
     "owner": "data-platform"

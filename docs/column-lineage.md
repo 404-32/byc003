@@ -41,7 +41,9 @@ Keywords and unquoted identifier comparisons are ASCII case-insensitive, while
 the original spelling is preserved in `source_tables`, output names, and input
 table/column references. For example, `RawOrders AS O` resolves references to
 `O` or `o` but reports `RawOrders`; duplicate output names or aliases differing
-only by case are rejected.
+only by case are rejected. Common SQL reserved keywords such as `SELECT`,
+`FROM`, `JOIN`, `ON`, `WHERE`, `ORDER`, `GROUP`, `UNION`, and `AS` are rejected
+when used as unquoted table names, columns, or aliases.
 
 ```sql
 SELECT o.order_id AS order_id, c.segment AS segment
@@ -60,6 +62,7 @@ The parser returns an error and the CLI exits with status `2` for:
 - `LEFT`, `RIGHT`, or `FULL` joins;
 - `WHERE`, `GROUP BY`, `ORDER BY`, `HAVING`, and `LIMIT`;
 - non-equality or non-`AND` join conditions;
+- reserved SQL keywords used as unquoted identifiers;
 - unknown or ambiguous source aliases;
 - duplicate output names;
 - `UNION` without `ALL`;

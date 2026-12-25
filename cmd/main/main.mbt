@@ -533,8 +533,20 @@ async fn main {
     return
   }
   match args[1] {
-    "demo" => demo()
-    "help" | "--help" | "-h" => usage()
+    "demo" =>
+      if args.length() == 2 {
+        demo()
+      } else {
+        usage()
+        @env.exit(2)
+      }
+    "help" | "--help" | "-h" =>
+      if args.length() == 2 {
+        usage()
+      } else {
+        usage()
+        @env.exit(2)
+      }
     "validate" =>
       if args.length() == 3 ||
         (args.length() == 4 && args[2] == "--consumer-compatible") {

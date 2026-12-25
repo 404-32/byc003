@@ -144,9 +144,9 @@ def main() -> int:
 
         run([args.moon, "check", "--deny-warn"], module_root)
         test_result = run([args.moon, "test"], module_root)
-        if "134, passed: 134, failed: 0." not in test_result.stdout:
+        if "135, passed: 135, failed: 0." not in test_result.stdout:
             raise AssertionError(
-                f"packed archive core tests did not report 134/134:\n"
+                f"packed archive core tests did not report 135/135:\n"
                 f"{test_result.stdout}"
             )
 
@@ -316,7 +316,7 @@ def main() -> int:
 
     print(
         f"MoonLineage package archive: {len(expected_files)} source files, "
-        "CLI/example docs, check, 134 tests, default+native event/snapshot "
+        "CLI/example docs, check, 135 tests, default+native event/snapshot "
         "reports, and "
         "5 default+native consumer API tests passed"
     )

@@ -115,6 +115,8 @@ ADAPTER_SCENARIOS = [
     "adapter/hardlink-output-atomic",
     "adapter/handled-failure-rollback",
     "adapter/existing-output-transaction-commit",
+    "adapter/existing-output-visible-during-update",
+    "adapter/staged-interruption-recovery",
     "adapter/manifest-output-collision-rejected",
     "adapter/manifest-case-alias-rejected",
     "adapter/transaction-cross-role-backup-rejected",

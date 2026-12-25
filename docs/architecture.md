@@ -133,10 +133,14 @@ of appending long suffixes to near-limit output basenames. When a Windows
 destination parent is near `MAX_PATH`, root CLI and adapter staging switch to
 exclusive 1-4 character base36 candidates with bounded retries and never reuse
 the output basename. Adapter CLI publication across Parquet and events is
-coordinated by a validated system-temporary transaction manifest with backups,
-automatic rollback, and explicit recovery. Manifest reads are regular-file
-checked, shared-locked, and bounded to 1 MiB; manifest, output, and backup paths
-must be pairwise distinct under OS alias rules before any file is changed.
+coordinated by a validated system-temporary transaction manifest. Both outputs
+are staged and synced before existing files are copied to synced backups and
+atomically replaced, so old outputs remain visible during generation; handled
+failures roll back and interruption recovery removes staged files. Legacy
+manifests without a stage field remain recoverable. Manifest reads are
+regular-file checked, shared-locked, and bounded to 1 MiB; manifest, output,
+backup, and staging paths must be pairwise distinct under OS alias rules before
+any file is changed.
 Full `snapshot` regeneration and in-place `snapshot-update` commands targeting
 the same canonical output directory acquire the same read-only-opened
 exclusive sharded output lock in the system temporary directory before loading

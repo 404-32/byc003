@@ -124,7 +124,7 @@ def cases() -> list[tuple[str, str, str]]:
         ("blank-job-name", ("job", "name"), "", "name"),
         ("inputs-not-array", ("inputs",), {}, "inputs"),
         ("outputs-not-array", ("outputs",), "output", "outputs"),
-        ("mixed-family", ("dataset",), {"namespace": "x", "name": "y"}, "both run and dataset"),
+        ("numeric-job", ("job",), 1, "job"),
         (
             "missing-facet-producer",
             ("run", "facets"),
@@ -317,6 +317,34 @@ def main() -> int:
         if result.returncode != 0:
             raise AssertionError(
                 f"baseline event failed:\n{result.stdout}\n{result.stderr}"
+            )
+        extension_event = copy.deepcopy(BASE)
+        extension_event["dataset"] = {"namespace": "matrix", "name": "extension"}
+        extension_path = root / "run-dataset-extension.json"
+        extension_path.write_text(
+            json.dumps(extension_event, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        result = run_cli(args.moon, extension_path, mode_args)
+        if result.returncode != 0 or "valid: 1 events" not in result.stdout:
+            raise AssertionError(
+                "a schema-valid RunEvent dataset extension must be accepted: "
+                f"{result.stdout}\n{result.stderr}"
+            )
+        extension_roundtrip = root / "run-dataset-extension.roundtrip.json"
+        result = run_cli_args(
+            args.moon,
+            ["roundtrip", str(extension_path), str(extension_roundtrip)],
+            mode_args,
+        )
+        if (
+            result.returncode != 0
+            or json.loads(extension_roundtrip.read_text(encoding="utf-8"))
+            != extension_event
+        ):
+            raise AssertionError(
+                "RunEvent dataset extension changed during round trip: "
+                f"{result.stdout}\n{result.stderr}"
             )
 
         for index, (name, payload, diagnostic) in enumerate(matrix):

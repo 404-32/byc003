@@ -13,12 +13,12 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
 MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is
-declared as `404-32/moonlineage@0.21.5`. To prevent adapter changes from
+declared as `404-32/moonlineage@0.21.6`. To prevent adapter changes from
 silently bypassing the library under review without making root builds depend
 on MoonFrame, the module verifier copies the repository into a temporary
 workspace mapping the adapter to current local source. It also copies the
 adapter into an isolated temporary project and runs the same tests through the
-published `0.21.5` dependency, preserving both checks.
+published `0.21.6` dependency, preserving both checks.
 
 ## Run
 
@@ -74,9 +74,10 @@ source changes during the read. The decoded text goes to MoonFrame's
 `parse_csv_str` in memory instead of reopening the path, so the locked handle
 and 64 MiB allocation bound cover the actual CSV read. Gzip-magic content is
 decompressed with the same 64 MiB output cap before UTF-8 decoding, preserving
-compressed CSV support without permitting an unbounded expansion. Parquet and lineage event files are each written
-through a uniquely named short-prefix same-directory temporary file, so
-near-limit output basenames remain usable, and replaced atomically.
+compressed CSV support without permitting an unbounded expansion. Parquet and
+lineage event files are each fully staged through uniquely named short-prefix
+same-directory staging files, synced, and only then published with atomic
+replacement, so near-limit output basenames remain usable.
 At the Windows max-path boundary, including long parent directories with
 one-character output names, the library and CLI choose exclusive 1-4 character
 base36 staging names, retry collisions, and never use an output path itself as
@@ -96,8 +97,10 @@ Destination parent directories must already exist as directories, and existing
 destinations must be regular files, before data work begins. Invalid run IDs or
 timestamps and a completion time that precedes the start time also fail before
 creating outputs. The public `validate_run_metadata`, `paths_are_equivalent`,
-and async `run_dataframe_adapter` APIs enforce the same metadata, path, and
-destination-parent/regular-file contracts for direct library callers;
+async `run_dataframe_adapter`, and `run_dataframe_adapter_staged` APIs enforce
+the same metadata, path, and destination-parent/regular-file contracts for
+direct library callers; the staged API keeps lineage dataset identity on the
+logical output path while writing to a distinct physical staging path;
 identical or OS-equivalent input/output paths fail before CSV data is read.
 Run-time ordering resolves known RFC 3339 `:60` leap seconds between `:59` and
 the next minute for both legacy published parsers and the current normalized
@@ -108,13 +111,18 @@ from overwriting that input under the output name; atomic replacement detaches
 the output directory entry from the input inode.
 
 The CLI coordinates the two final outputs with a transaction manifest in the
-system temporary directory. Existing outputs are moved to same-directory
-backups before publication; handled failures restore them automatically. On
-interruption, `moon run cmd/main -- recover <run-id>` validates the resolved
-manifest paths and restores both outputs before deleting the manifest.
-Manifest, output, and backup paths must be pairwise distinct under exact,
-case, and filesystem-normalization alias checks; a manifest that aliases an
-output or backup is rejected before recovery changes files. Recovery reads a
+system temporary directory. Both new outputs are fully prepared in
+same-directory staging files before existing outputs are copied to synced
+backups; existing outputs therefore remain visible and readable throughout
+generation, and each publication step atomically replaces one output with its
+completed stage. Handled failures restore any replaced output automatically.
+On interruption, `moon run cmd/main -- recover <run-id>` validates the
+resolved manifest paths, restores replaced outputs, removes staging files, and
+deletes the manifest. Manifest, output, backup, and staging paths must be
+pairwise distinct under exact, case, and filesystem-normalization alias checks;
+a manifest that aliases another transaction path is rejected before recovery
+changes files. Older manifests without a `stage` field remain recoverable.
+Recovery reads a
 regular manifest through a shared lock with a validated-size bounded read,
 rechecks path and handle identity plus size/mtime, rejects manifests over 1 MiB,
 over 256 JSON nesting levels, or that change during reading, and ignores empty
@@ -197,7 +205,7 @@ targets.
 `scripts/verify_moonframe_adapter_module.py` checks both resolutions in
 temporary directories: a generated workspace member against current local
 source and an isolated copy against published
-`404-32/moonlineage@0.21.5`. Both run strict checks, 10 default-target tests,
+`404-32/moonlineage@0.21.6`. Both run strict checks, 10 default-target tests,
 and 10 native tests.
 
 ## Dependencies and licensing

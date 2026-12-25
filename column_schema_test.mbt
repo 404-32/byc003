@@ -278,12 +278,21 @@ test "column lineage accepts one trailing semicolon only" {
 }
 
 ///|
-test "column lineage rejects unsupported non-ASCII identifiers" {
+test "column lineage rejects unsupported non-ASCII and reserved identifiers" {
   let sql =
     #|SELECT naïve FROM orders
   match @moonlineage.parse_column_lineage_sql(sql) {
     Ok(_) => fail("expected non-ASCII identifier to fail")
     Err(message) => assert_true(message.contains("unsupported SQL character"))
+  }
+  for
+    reserved in [
+      "SELECT a.id FROM select AS a", "SELECT a.from FROM orders AS a", "SELECT where.id FROM orders AS where",
+    ] {
+    match @moonlineage.parse_column_lineage_sql(reserved) {
+      Ok(_) => fail("expected reserved identifier to fail")
+      Err(message) => assert_true(message.contains("reserved SQL keyword"))
+    }
   }
 }
 

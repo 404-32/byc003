@@ -358,6 +358,21 @@ async fn write_parquet_atomic(
       "Parquet round-trip changed the DataFrame shape",
     )
   }
+  let sync_file = @fs.open(temporary, mode=@fs.Mode::ReadWrite) catch {
+    error =>
+      raise @types.InvalidOperation(
+        "cannot open Parquet staging file for sync: \{error}",
+      )
+  }
+  sync_file.sync(only_data=false) catch {
+    error => {
+      sync_file.close()
+      raise @types.InvalidOperation(
+        "cannot sync Parquet staging file: \{error}",
+      )
+    }
+  }
+  sync_file.close()
   @fs.rename(temporary, output_path, replace=true) catch {
     error =>
       raise @types.InvalidOperation(
@@ -372,6 +387,7 @@ async fn run_inner(
   raw : @moonframe.DataFrame,
   input_path : String,
   output_path : String,
+  write_path : String,
   run_id : String,
   start_time : String,
   complete_time : String,
@@ -379,7 +395,7 @@ async fn run_inner(
   let curated = raw
     .drop_nulls(subset=[@moonframe.col("order_id"), @moonframe.col("amount")])
     .select(@moonframe.cols(["order_id", "customer_id", "amount", "status"]))
-  let reopened = write_parquet_atomic(curated, output_path)
+  let reopened = write_parquet_atomic(curated, write_path)
 
   let input_id = @moonlineage.DatasetId::new("file", input_path)
   let output_id = @moonlineage.DatasetId::new("file", output_path)
@@ -512,23 +528,66 @@ pub async fn run_dataframe_adapter(
   start_time : String,
   complete_time : String,
 ) -> Result[AdapterResult, String] {
+  run_dataframe_adapter_with_write_path(
+    input_path, output_path, output_path, run_id, start_time, complete_time,
+  )
+}
+
+///|
+/// Run the adapter while writing Parquet to a distinct staging path. Lineage
+/// still identifies the logical `output_path`, allowing the CLI transaction to
+/// prepare both outputs before atomically replacing existing files.
+pub async fn run_dataframe_adapter_staged(
+  input_path : String,
+  output_path : String,
+  write_path : String,
+  run_id : String,
+  start_time : String,
+  complete_time : String,
+) -> Result[AdapterResult, String] {
+  run_dataframe_adapter_with_write_path(
+    input_path, output_path, write_path, run_id, start_time, complete_time,
+  )
+}
+
+///|
+async fn run_dataframe_adapter_with_write_path(
+  input_path : String,
+  output_path : String,
+  write_path : String,
+  run_id : String,
+  start_time : String,
+  complete_time : String,
+) -> Result[AdapterResult, String] {
   match validate_run_metadata(run_id, start_time, complete_time) {
     Ok(_) => ()
     Err(message) => return Err(message)
   }
-  if paths_are_equivalent(input_path, output_path) {
+  if paths_are_equivalent(input_path, output_path) ||
+    paths_are_equivalent(input_path, write_path) {
     return Err("input and Parquet output paths must be distinct")
   }
-  match validate_parquet_destination(output_path) {
+  match validate_parquet_destination(write_path) {
     Ok(_) => ()
     Err(message) => return Err(message)
+  }
+  if output_path != write_path {
+    if paths_are_equivalent(output_path, write_path) {
+      return Err("logical Parquet output and staging paths must be distinct")
+    }
+    match validate_parquet_destination(output_path) {
+      Ok(_) => ()
+      Err(message) => return Err(message)
+    }
   }
   let raw = match read_stable_input(input_path) {
     Ok(value) => value
     Err(message) => return Err(message)
   }
   Ok(
-    run_inner(raw, input_path, output_path, run_id, start_time, complete_time) catch {
+    run_inner(
+      raw, input_path, output_path, write_path, run_id, start_time, complete_time,
+    ) catch {
       error => return Err(error.to_string())
     },
   )

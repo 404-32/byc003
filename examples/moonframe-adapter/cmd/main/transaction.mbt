@@ -27,6 +27,11 @@ fn decode_transaction_output(
     Ok(value) => value
     Err(message) => return Err(message)
   }
+  let stage = match object.get("stage") {
+    None => ""
+    Some(String(value)) => value
+    Some(_) => return Err("\{path}.stage: expected string")
+  }
   let existed = match transaction_required_bool(object, "existed", path) {
     Ok(value) => value
     Err(message) => return Err(message)
@@ -44,7 +49,15 @@ fn decode_transaction_output(
   } else if !backup.is_empty() {
     return Err("\{path}.backup: must be empty when existed is false")
   }
-  Ok({ output, backup, existed, })
+  if !stage.is_empty() &&
+    (
+      !transaction_path_is_resolved(stage) ||
+      normalize_temp_case(stage) == normalize_temp_case(output) ||
+      !transaction_paths_share_parent(output, stage)
+    ) {
+    return Err("\{path}.stage: invalid staging path")
+  }
+  Ok({ output, backup, stage, existed, })
 }
 
 ///|
@@ -91,10 +104,14 @@ fn decode_adapter_transaction(
   if !transaction_paths_pairwise_distinct([
       parquet.output,
       parquet.backup,
+      parquet.stage,
       events.output,
       events.backup,
+      events.stage,
     ]) {
-    return Err("$: transaction outputs and backups must use distinct paths")
+    return Err(
+      "$: transaction outputs and backups must use distinct paths, including staging paths",
+    )
   }
   Ok({ run_id, manifest_path: "", parquet, events, })
 }
@@ -220,11 +237,25 @@ async fn prepare_adapter_transaction(
   }
   let events_backup = if events_existed {
     match choose_transaction_backup_path(events, reserved) {
-      Ok(value) => value
+      Ok(value) => {
+        reserved.push(value)
+        value
+      }
       Err(message) => return Err(message)
     }
   } else {
     ""
+  }
+  let parquet_stage = match choose_transaction_backup_path(parquet, reserved) {
+    Ok(value) => {
+      reserved.push(value)
+      value
+    }
+    Err(message) => return Err(message)
+  }
+  let events_stage = match choose_transaction_backup_path(events, reserved) {
+    Ok(value) => value
+    Err(message) => return Err(message)
   }
   let transaction = {
     run_id,
@@ -232,9 +263,15 @@ async fn prepare_adapter_transaction(
     parquet: {
       output: parquet,
       backup: parquet_backup,
+      stage: parquet_stage,
       existed: parquet_existed,
     },
-    events: { output: events, backup: events_backup, existed: events_existed, },
+    events: {
+      output: events,
+      backup: events_backup,
+      stage: events_stage,
+      existed: events_existed,
+    },
   }
   match
     validate_transaction_paths_distinct_os(
@@ -242,10 +279,12 @@ async fn prepare_adapter_transaction(
         manifest_path,
         transaction.parquet.output,
         transaction.parquet.backup,
+        transaction.parquet.stage,
         transaction.events.output,
         transaction.events.backup,
+        transaction.events.stage,
       ],
-      "transaction outputs and backups must use distinct paths",
+      "transaction outputs and backups must use distinct paths, including staging paths",
     ) {
     Ok(_) => ()
     Err(message) => return Err(message)
@@ -254,22 +293,120 @@ async fn prepare_adapter_transaction(
     Ok(_) => ()
     Err(message) => return Err(message)
   }
-  for entry in [transaction.parquet, transaction.events] {
-    if entry.existed {
-      @fs.rename(entry.output, entry.backup, replace=false) catch {
-        error => {
-          let outcome = match rollback_adapter_transaction(transaction) {
-            Ok(_) =>
-              "cannot back up existing output \{entry.output}: \{error}; previous outputs restored"
-            Err(rollback_error) =>
-              "cannot back up existing output \{entry.output}: \{error}; rollback failed: \{rollback_error}; run recover \{run_id}"
-          }
-          return Err(outcome)
-        }
+  Ok(transaction)
+}
+
+///|
+async fn copy_transaction_backup(
+  source_path : String,
+  backup_path : String,
+  reserved : Array[String],
+) -> Result[Unit, String] {
+  let mut attempt = 0
+  let mut temporary = ""
+  let mut target : @fs.File? = None
+  let mut last_error = "no transaction backup staging path was available"
+  while attempt < 128 {
+    let candidate = atomic_temp_path(backup_path, attempt)
+    let candidate_key = transaction_path_key(candidate)
+    let mut conflict = false
+    for value in reserved {
+      if transaction_path_key(value) == candidate_key {
+        conflict = true
       }
     }
+    if !conflict {
+      let created : Result[@fs.File, String] = Ok(
+        @fs.create(candidate, allow_existing=false),
+      ) catch {
+        error => Err(error.to_string())
+      }
+      match created {
+        Ok(file) => {
+          temporary = candidate
+          target = Some(file)
+          break
+        }
+        Err(message) => last_error = message
+      }
+    }
+    attempt += 1
   }
-  Ok(transaction)
+  if temporary.is_empty() {
+    return Err(
+      "cannot reserve transaction backup staging path for \{backup_path}: \{last_error}",
+    )
+  }
+  let target_file = target.unwrap()
+  let source = @fs.open(source_path, mode=@fs.Mode::ReadOnly) catch {
+    error => {
+      target_file.close()
+      @fs.remove(temporary, allow_missing=true) catch {
+        _ => ()
+      }
+      return Err("cannot open existing output \{source_path}: \{error}")
+    }
+  }
+  if source.kind() != @fs.FileKind::Regular {
+    source.close()
+    target_file.close()
+    @fs.remove(temporary, allow_missing=true) catch {
+      _ => ()
+    }
+    return Err("existing output is not a regular file: \{source_path}")
+  }
+  while true {
+    let next = source.read() catch {
+      error => {
+        source.close()
+        target_file.close()
+        @fs.remove(temporary, allow_missing=true) catch {
+          _ => ()
+        }
+        return Err(
+          "cannot read existing output \{source_path}: \{@debug.to_string(error)}",
+        )
+      }
+    }
+    match next {
+      None => break
+      Some(chunk) =>
+        target_file.write(chunk) catch {
+          error => {
+            source.close()
+            target_file.close()
+            @fs.remove(temporary, allow_missing=true) catch {
+              _ => ()
+            }
+            return Err(
+              "cannot write transaction backup for \{source_path}: \{@debug.to_string(error)}",
+            )
+          }
+        }
+    }
+  }
+  source.close()
+  target_file.sync(only_data=false) catch {
+    error => {
+      target_file.close()
+      @fs.remove(temporary, allow_missing=true) catch {
+        _ => ()
+      }
+      return Err("cannot sync transaction backup for \{source_path}: \{error}")
+    }
+  }
+  target_file.close()
+  @fs.rename(temporary, backup_path, replace=false) catch {
+    error => {
+      @fs.remove(temporary, allow_missing=true) catch {
+        _ => ()
+      }
+      return Err(
+        "cannot finalize transaction backup for \{source_path}: \{error}",
+      )
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -302,6 +439,14 @@ async fn rollback_adapter_transaction(
           return Err("cannot remove partial output \{entry.output}: \{error}")
       }
     }
+    if !entry.stage.is_empty() {
+      @fs.remove(entry.stage, allow_missing=true) catch {
+        error =>
+          return Err(
+            "cannot remove transaction staging file \{entry.stage}: \{error}",
+          )
+      }
+    }
   }
   @fs.remove(transaction.manifest_path, allow_missing=false) catch {
     error => return Err("cannot remove transaction manifest: \{error}")
@@ -313,6 +458,39 @@ async fn rollback_adapter_transaction(
 async fn commit_adapter_transaction(
   transaction : AdapterTransaction,
 ) -> Result[Unit, String] {
+  let reserved = [
+    transaction.manifest_path,
+    transaction.parquet.output,
+    transaction.parquet.backup,
+    transaction.parquet.stage,
+    transaction.events.output,
+    transaction.events.backup,
+    transaction.events.stage,
+  ]
+  for entry in [transaction.parquet, transaction.events] {
+    if entry.existed {
+      match copy_transaction_backup(entry.output, entry.backup, reserved) {
+        Ok(_) => ()
+        Err(message) =>
+          return Err(
+            "cannot back up existing output \{entry.output}: \{message}",
+          )
+      }
+    }
+  }
+  for entry in [transaction.parquet, transaction.events] {
+    if entry.stage.is_empty() {
+      return Err(
+        "cannot publish transaction output without a staging path: \{entry.output}",
+      )
+    }
+    @fs.rename(entry.stage, entry.output, replace=true) catch {
+      error =>
+        return Err(
+          "cannot publish \{entry.output} from transaction staging: \{error}",
+        )
+    }
+  }
   @fs.remove(transaction.manifest_path, allow_missing=false) catch {
     error => return Err("cannot finalize transaction manifest: \{error}")
   }
@@ -446,8 +624,10 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
       manifest_path,
       with_manifest.parquet.output,
       with_manifest.parquet.backup,
+      with_manifest.parquet.stage,
       with_manifest.events.output,
       with_manifest.events.backup,
+      with_manifest.events.stage,
     ]) {
     return Err(
       "invalid transaction manifest: transaction paths collide with the transaction manifest",
@@ -459,8 +639,10 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
         manifest_path,
         with_manifest.parquet.output,
         with_manifest.parquet.backup,
+        with_manifest.parquet.stage,
         with_manifest.events.output,
         with_manifest.events.backup,
+        with_manifest.events.stage,
       ],
       "invalid transaction manifest: transaction paths must use distinct paths",
     ) {

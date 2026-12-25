@@ -8,6 +8,7 @@ const MAX_TRANSACTION_MANIFEST_BYTES : Int64 = 1_048_576
 priv struct AdapterTransactionOutput {
   output : String
   backup : String
+  stage : String
   existed : Bool
 }
 
@@ -83,6 +84,7 @@ fn transaction_output_json(entry : AdapterTransactionOutput) -> Json {
   Json::object({
     "output": Json::string(entry.output),
     "backup": Json::string(entry.backup),
+    "stage": Json::string(entry.stage),
     "existed": Json::boolean(entry.existed),
   })
 }
@@ -386,13 +388,23 @@ async fn find_overlapping_transaction(
       normalize_temp_case("\{prefix}\{transaction.run_id}\{suffix}") {
       continue
     }
-    if @adapter.paths_are_equivalent(parquet_output, transaction.parquet.output) ||
-      @adapter.paths_are_equivalent(parquet_output, transaction.events.output) ||
-      @adapter.paths_are_equivalent(events_output, transaction.parquet.output) ||
-      @adapter.paths_are_equivalent(events_output, transaction.events.output) {
-      return Ok(Some(transaction.run_id))
+    let referenced = [
+      transaction.parquet.output,
+      transaction.parquet.backup,
+      transaction.parquet.stage,
+      transaction.events.output,
+      transaction.events.backup,
+      transaction.events.stage,
+    ]
+    for path in referenced {
+      if !path.is_empty() &&
+        (
+          @adapter.paths_are_equivalent(parquet_output, path) ||
+          @adapter.paths_are_equivalent(events_output, path)
+        ) {
+        return Ok(Some(transaction.run_id))
+      }
     }
   }
   Ok(None)
 }
-

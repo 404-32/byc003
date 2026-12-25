@@ -90,8 +90,8 @@ pub fn decode_dataset_event(value : Json) -> Result[DatasetEvent, String] {
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  if object.contains("run") || object.contains("job") {
-    return Err("$.dataset: DatasetEvent must not contain run or job")
+  if object.contains("job") {
+    return Err("$.dataset: DatasetEvent must not contain job")
   }
   let dataset_json = match required(object, "dataset", "$") {
     Ok(value) => value
@@ -202,9 +202,6 @@ pub fn decode_openlineage_event(
   let object = match expect_object(value, "$") {
     Ok(value) => value
     Err(message) => return Err(message)
-  }
-  if object.contains("run") && object.contains("dataset") {
-    return Err("$: event cannot contain both run and dataset")
   }
   match object.get("schemaURL") {
     Some(String(url)) =>
