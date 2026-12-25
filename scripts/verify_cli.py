@@ -1248,6 +1248,76 @@ def main() -> int:
             "plain CLI impact output must keep namespace and name distinct: "
             f"{ambiguous_text_result.stdout}\n{ambiguous_text_result.stderr}",
         )
+        ambiguous_jobs_input = temp_root / "ambiguous-jobs.ndjson"
+        ambiguous_jobs_input.write_text(
+            "\n".join(
+                json.dumps(
+                    {
+                        "eventType": "COMPLETE",
+                        "eventTime": event_time,
+                        "producer": "https://example.com/producer",
+                        "schemaURL": (
+                            "https://openlineage.io/spec/2-0-2/"
+                            "OpenLineage.json#/$defs/RunEvent"
+                        ),
+                        "run": {"runId": run_id},
+                        "job": {"namespace": job_ns, "name": job_name},
+                        "inputs": [
+                            {"namespace": "compat", "name": input_name}
+                        ],
+                        "outputs": [
+                            {"namespace": "compat", "name": output_name}
+                        ],
+                    },
+                    separators=(",", ":"),
+                )
+                for (
+                    event_time,
+                    run_id,
+                    job_ns,
+                    job_name,
+                    input_name,
+                    output_name,
+                ) in (
+                    (
+                        "2026-12-24T22:00:00Z",
+                        "91919191-9191-4191-8191-919191919191",
+                        "a/b",
+                        "c",
+                        "source",
+                        "hop",
+                    ),
+                    (
+                        "2026-12-24T22:01:00Z",
+                        "92929292-9292-4292-8292-929292929292",
+                        "a",
+                        "b/c",
+                        "hop",
+                        "target",
+                    ),
+                )
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        ambiguous_jobs_result = run_cli(
+            args.moon,
+            [
+                "impact",
+                str(ambiguous_jobs_input),
+                "compat",
+                "source",
+            ],
+        )
+        expect(
+            ambiguous_jobs_result.returncode == 0
+            and '  - namespace="a/b" · name="c"\n'
+            in ambiguous_jobs_result.stdout
+            and '  - namespace="a" · name="b/c"\n'
+            in ambiguous_jobs_result.stdout,
+            "plain CLI job labels must keep namespace and name distinct: "
+            f"{ambiguous_jobs_result.stdout}\n{ambiguous_jobs_result.stderr}",
+        )
         unknown_report = temp_root / "unknown-report.html"
         unknown_report.write_text("previous-valid-report", encoding="utf-8")
         unknown_report_result = run_cli(
