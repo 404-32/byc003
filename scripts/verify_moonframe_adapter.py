@@ -7,6 +7,7 @@ import argparse
 import gzip
 import json
 import os
+import signal
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,28 @@ def run(
             f"{' '.join(command)}\n{result.stdout}\n{result.stderr}"
         )
     return result
+
+
+def kill_process_tree(process: subprocess.Popen[str]) -> None:
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    else:
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        process.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate(timeout=10)
 
 
 def main() -> int:
@@ -954,6 +977,7 @@ def main() -> int:
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
+            **({"start_new_session": True} if os.name != "nt" else {}),
         )
         interrupted_manifest = (
             transaction_temp
@@ -972,12 +996,10 @@ def main() -> int:
                 raise AssertionError(
                     "staged interruption run did not create its manifest"
                 )
-            interrupted_process.kill()
-            interrupted_process.communicate(timeout=10)
+            kill_process_tree(interrupted_process)
         finally:
             if interrupted_process.poll() is None:
-                interrupted_process.kill()
-                interrupted_process.communicate()
+                kill_process_tree(interrupted_process)
         if (
             interrupted_parquet.read_bytes() != b"old-interrupted-parquet"
             or interrupted_events.read_bytes() != b"old-interrupted-events"
