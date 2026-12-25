@@ -97,8 +97,9 @@ round-trip, impact, upstream, status, snapshot, `snapshot-update`, replay,
 schema-check, `report`, and column-lineage workflows, including JSON validation,
 impact, upstream, and job-status reports. `report` renders a bounded,
 self-contained HTML/SVG impact view with escaped names, upstream and downstream
-job lists, visible control/Bidi escapes, an 8 MiB pre-render byte estimate and
-post-render exact check, and atomic replacement. Query and report commands
+job lists, explicit quoted `namespace="..." · name="..."` labels, visible control/Bidi
+escapes, an 8 MiB pre-render byte estimate and post-render exact check, and
+atomic replacement. Query and report commands
 accept `--snapshot` to read a persisted snapshot directly. `validate-json` emits
 a machine-readable summary that keeps
 accepted input event lines separate from de-duplicated RunEvents and emits no

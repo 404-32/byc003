@@ -420,18 +420,42 @@ test "schema diff escapes literal dots and backslashes in field names" {
 }
 
 ///|
-test "leap-second timestamps sort before the following minute" {
-  let before = @moonlineage.parse_event_time("2026-12-31T23:59:59Z")
-  let leap = @moonlineage.parse_event_time("2026-12-31T23:59:60Z")
-  let after = @moonlineage.parse_event_time("2027-01-01T00:00:00Z")
+test "known leap seconds sort correctly and illegal positions are rejected" {
+  let before = @moonlineage.parse_event_time("2016-12-31T23:59:59Z")
+  let leap = @moonlineage.parse_event_time("2016-12-31T23:59:60Z")
+  let leap_with_offset = @moonlineage.parse_event_time(
+    "2017-01-01T00:59:60+01:00",
+  )
+  let after = @moonlineage.parse_event_time("2017-01-01T00:00:00Z")
   assert_true(before < leap)
   assert_true(leap < after)
+  assert_eq(leap, leap_with_offset)
+  for
+    known_date in [
+      "1972-06-30", "1972-12-31", "1973-12-31", "1974-12-31", "1975-12-31", "1976-12-31",
+      "1977-12-31", "1978-12-31", "1979-12-31", "1981-06-30", "1982-06-30", "1983-06-30",
+      "1985-06-30", "1987-12-31", "1989-12-31", "1990-12-31", "1992-06-30", "1993-06-30",
+      "1994-06-30", "1995-12-31", "1997-06-30", "1998-12-31", "2005-12-31", "2008-12-31",
+      "2012-06-30", "2015-06-30", "2016-12-31",
+    ] {
+    assert_true(
+      @moonlineage.parse_event_time("\{known_date}T23:59:60Z")
+      is @moonlineage.Instant(_, _),
+    )
+  }
+  for
+    invalid in [
+      "2026-12-01T12:34:60Z", "2026-12-31T23:59:60Z", "2016-12-31T12:34:60Z", "2016-12-30T23:59:60Z",
+      "2017-01-01T00:59:60Z",
+    ] {
+    assert_true(@moonlineage.parse_event_time(invalid) is @moonlineage.Invalid)
+  }
   let graph = @moonlineage.LineageGraph::new()
   let job = @moonlineage.JobId::new("check", "leap-second")
   ignore(
     graph.apply(
       @moonlineage.LineageEvent::new(
-        "2027-01-01T00:00:00Z",
+        "2017-01-01T00:00:00Z",
         "https://example.com/producer",
         @moonlineage.Complete,
         "77777777-7777-4777-8777-777777777777",
@@ -444,7 +468,7 @@ test "leap-second timestamps sort before the following minute" {
   ignore(
     graph.apply(
       @moonlineage.LineageEvent::new(
-        "2026-12-31T23:59:60Z",
+        "2016-12-31T23:59:60Z",
         "https://example.com/producer",
         @moonlineage.Running,
         "77777777-7777-4777-8777-777777777777",
@@ -458,7 +482,62 @@ test "leap-second timestamps sort before the following minute" {
   assert_eq(status.lifecycle_state, @moonlineage.Succeeded)
   assert_eq(status.active_runs, 0)
   assert_eq(status.latest_event_type, Some(@moonlineage.Complete))
-  assert_eq(status.latest_event_time, Some("2027-01-01T00:00:00Z"))
+  assert_eq(status.latest_event_time, Some("2017-01-01T00:00:00Z"))
+}
+
+///|
+test "UUID case variants share one run identity and preserve source events" {
+  let lower = "abcdef01-2345-4678-8abc-0123456789ab"
+  let upper = "ABCDEF01-2345-4678-8ABC-0123456789AB"
+  let job = @moonlineage.JobId::new("check", "uuid-case")
+  let graph = @moonlineage.LineageGraph::new()
+  ignore(
+    graph.apply(
+      @moonlineage.LineageEvent::new(
+        "2026-12-20T10:00:00Z",
+        "https://example.com/producer",
+        @moonlineage.Start,
+        lower,
+        job,
+        [],
+        [],
+      ),
+    ),
+  )
+  ignore(
+    graph.apply(
+      @moonlineage.LineageEvent::new(
+        "2026-12-20T10:01:00Z",
+        "https://example.com/producer",
+        @moonlineage.Complete,
+        upper,
+        job,
+        [],
+        [],
+      ),
+    ),
+  )
+  assert_eq(graph.loaded_event_count(), 2)
+  let status = graph.job_status(job).unwrap()
+  assert_eq(status.lifecycle_state, @moonlineage.Succeeded)
+  assert_eq(status.active_runs, 0)
+  assert_eq(status.current_run_id, Some(lower))
+  assert_true(graph.run_status(upper, job) is Some(_))
+  assert_true(graph.run_status(lower, job) is Some(_))
+  let preserved = []
+  for source in graph.source_events() {
+    match source {
+      Run(view) => preserved.push(view.run_id)
+      _ => fail("expected only RunEvent source views")
+    }
+  }
+  assert_eq(preserved, [lower, upper])
+  let snapshot = graph.snapshot_json_text()
+  let replayed = @moonlineage.replay_snapshot_json_text(snapshot).unwrap()
+  assert_eq(replayed.snapshot_json_text(), snapshot)
+  let replayed_status = replayed.job_status(job).unwrap()
+  assert_eq(replayed_status.lifecycle_state, @moonlineage.Succeeded)
+  assert_eq(replayed_status.active_runs, 0)
 }
 
 ///|

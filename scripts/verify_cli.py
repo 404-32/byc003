@@ -401,6 +401,64 @@ def main() -> int:
         },
         "status-json report differs from expected structured status",
     )
+    with tempfile.TemporaryDirectory(prefix="moonlineage-uuid-case-") as uuid_temp:
+        uuid_case_input = Path(uuid_temp) / "uuid-case.ndjson"
+        uuid_case_lower = "abcdef01-2345-4678-8abc-0123456789ab"
+        uuid_case_upper = "ABCDEF01-2345-4678-8ABC-0123456789AB"
+        uuid_case_input.write_text(
+            "\n".join(
+                json.dumps(
+                    {
+                        "eventType": state,
+                        "eventTime": event_time,
+                        "producer": "https://example.com/producer",
+                        "schemaURL": (
+                            "https://openlineage.io/spec/2-0-2/"
+                            "OpenLineage.json#/$defs/RunEvent"
+                        ),
+                        "run": {"runId": run_id},
+                        "job": {"namespace": "compat", "name": "uuid-case"},
+                        "inputs": [
+                            {"namespace": "compat", "name": "source"}
+                        ],
+                        "outputs": [
+                            {"namespace": "compat", "name": "output"}
+                        ],
+                    },
+                    separators=(",", ":"),
+                )
+                for state, event_time, run_id in (
+                    ("START", "2026-12-20T10:00:00Z", uuid_case_lower),
+                    ("COMPLETE", "2026-12-20T10:01:00Z", uuid_case_upper),
+                )
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        uuid_case_status = run_cli(
+            args.moon,
+            ["status-json", str(uuid_case_input), "compat", "uuid-case"],
+        )
+        uuid_case_report = (
+            json.loads(uuid_case_status.stdout)
+            if uuid_case_status.returncode == 0
+            else None
+        )
+        expect(
+            uuid_case_report
+            == {
+                "schema": "moonlineage.job-status.v1",
+                "job": {"namespace": "compat", "name": "uuid-case"},
+                "lifecycle": "succeeded",
+                "active_runs": 0,
+                "current_run_id": uuid_case_lower,
+                "latest_event_type": "COMPLETE",
+                "latest_event_time": "2026-12-20T10:01:00Z",
+            },
+            "UUID case variants must share one run identity while retaining "
+            f"the first observed spelling: {uuid_case_status.stdout}\n"
+            f"{uuid_case_status.stderr}",
+        )
 
     help_result = run_cli(args.moon, ["help"])
     expect(help_result.returncode == 0, "help must exit successfully")
@@ -627,7 +685,7 @@ def main() -> int:
         for name, event_time, diagnostic in (
             (
                 "leap-second",
-                "2026-12-31T23:59:60Z",
+                "2016-12-31T23:59:60Z",
                 "leap second :60",
             ),
             (
@@ -684,6 +742,43 @@ def main() -> int:
                 and diagnostic in python_result.stderr,
                 f"consumer-compatible validation must reject {name}: "
                 f"{python_result.stderr}",
+            )
+        illegal_leap_event = temp_root / "illegal-leap-second.ndjson"
+        illegal_leap_event.write_text(
+            json.dumps(
+                {
+                    "eventType": "COMPLETE",
+                    "eventTime": "2026-12-01T12:34:60Z",
+                    "producer": "https://example.com/producer",
+                    "schemaURL": (
+                        "https://openlineage.io/spec/2-0-2/"
+                        "OpenLineage.json#/$defs/RunEvent"
+                    ),
+                    "run": {
+                        "runId": "13131313-1313-4313-8313-131313131313"
+                    },
+                    "job": {
+                        "namespace": "compat",
+                        "name": "illegal-leap",
+                    },
+                },
+                separators=(",", ":"),
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        for illegal_command in ("validate", "validate-json"):
+            illegal_leap_result = run_cli(
+                args.moon,
+                [illegal_command, str(illegal_leap_event)],
+            )
+            expect(
+                illegal_leap_result.returncode == 2
+                and illegal_leap_result.stdout == ""
+                and "expected RFC 3339 date-time"
+                in illegal_leap_result.stderr,
+                f"{illegal_command} accepted a non-leap second 60: "
+                f"{illegal_leap_result.stdout}\n{illegal_leap_result.stderr}",
             )
 
         empty_input = temp_root / "empty.ndjson"
@@ -923,9 +1018,12 @@ def main() -> int:
             report_text.startswith("<!doctype html>")
             and "Content-Security-Policy" in report_text
             and '<svg class="graph"' in report_text
-            and "s3/raw/orders" in report_text
-            and "orders/clean" in report_text
-            and "ml/fraud-model-v3" in report_text
+            and "namespace=&quot;s3&quot; · name=&quot;raw/orders&quot;"
+            in report_text
+            and "namespace=&quot;orders&quot; · name=&quot;clean&quot;"
+            in report_text
+            and "namespace=&quot;ml&quot; · name=&quot;fraud-model-v3&quot;"
+            in report_text
             and "external network" in report_text,
             "HTML impact report is missing graph or impact evidence",
         )
@@ -1026,6 +1124,72 @@ def main() -> int:
             and "\u202e" not in hostile_html,
             "HTML report did not escape hostile lineage names: "
             f"{hostile_result.stderr}",
+        )
+        ambiguous_report_input = temp_root / "ambiguous-report.ndjson"
+        ambiguous_report_input.write_text(
+            json.dumps(
+                {
+                    "eventType": "COMPLETE",
+                    "eventTime": "2026-12-24T22:00:00Z",
+                    "producer": "https://example.com/producer",
+                    "schemaURL": (
+                        "https://openlineage.io/spec/2-0-2/"
+                        "OpenLineage.json#/$defs/RunEvent"
+                    ),
+                    "run": {
+                        "runId": "89898989-8989-4989-8989-898989898989"
+                    },
+                    "job": {
+                        "namespace": "compat",
+                        "name": "fanout",
+                    },
+                    "inputs": [
+                        {"namespace": "compat", "name": "source"}
+                    ],
+                    "outputs": [
+                        {"namespace": "a/b", "name": "c"},
+                        {"namespace": "a", "name": "b/c"},
+                    ],
+                },
+                separators=(",", ":"),
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        ambiguous_report = temp_root / "ambiguous-report.html"
+        ambiguous_result = run_cli(
+            args.moon,
+            [
+                "report",
+                str(ambiguous_report_input),
+                str(ambiguous_report),
+                "compat",
+                "source",
+            ],
+        )
+        ambiguous_html = (
+            ambiguous_report.read_text(encoding="utf-8")
+            if ambiguous_report.exists()
+            else ""
+        )
+        expect(
+            ambiguous_result.returncode == 0
+            and '>namespace=&quot;a/b&quot; · name=&quot;c&quot;</text>'
+            in ambiguous_html
+            and '>namespace=&quot;a&quot; · name=&quot;b/c&quot;</text>'
+            in ambiguous_html
+            and (
+                "<title>namespace=&quot;a/b&quot; · name=&quot;c&quot;</title>"
+                in ambiguous_html
+            )
+            and (
+                "<title>namespace=&quot;a&quot; · name=&quot;b/c&quot;</title>"
+                in ambiguous_html
+            )
+            and "<title>a/b/c</title>" not in ambiguous_html,
+            "HTML report must keep namespace and name visibly and "
+            "structurally distinct: "
+            f"{ambiguous_result.stdout}\n{ambiguous_result.stderr}",
         )
         unknown_report = temp_root / "unknown-report.html"
         unknown_report.write_text("previous-valid-report", encoding="utf-8")
@@ -1128,7 +1292,12 @@ def main() -> int:
             in wide_result.stdout
             and wide_html.count('class="node downstream"') == 12
             and "+6 more downstream datasets" in wide_html
-            and ("wide-report/out0-" + ("x" * 60)) in wide_html
+            and (
+                "namespace=&quot;wide-report&quot; · name=&quot;out0-"
+                + ("x" * 60)
+                + "&quot;"
+            )
+            in wide_html
             and "…</text>" in wide_html
             and len(wide_html.encode("utf-8")) < 10_000,
             "bounded wide HTML report exceeded its display budget or lost "
@@ -1389,7 +1558,8 @@ def main() -> int:
             and "report: 3 downstream datasets, 3 affected jobs"
             in snapshot_report_result.stdout
             and '<svg class="graph"' in snapshot_report_text
-            and "orders/clean" in snapshot_report_text
+            and "namespace=&quot;orders&quot; · name=&quot;clean&quot;"
+            in snapshot_report_text
             and "graph.snapshot.json" in snapshot_report_text,
             "snapshot-backed HTML report failed:\n"
             f"{snapshot_report_result.stdout}\n"

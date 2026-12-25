@@ -43,13 +43,28 @@ fn report_svg_label(value : String) -> String {
 }
 
 ///|
+fn report_quoted_component(value : String) -> String {
+  let output = StringBuilder()
+  output.write_char('"')
+  for char in value {
+    match char {
+      '\\' => output.write("\\\\")
+      '"' => output.write("\\\"")
+      _ => output.write_char(char)
+    }
+  }
+  output.write_char('"')
+  output.to_string()
+}
+
+///|
 fn report_dataset_label(value : @moonlineage.DatasetId) -> String {
-  "\{value.namespace_id()}/\{value.name()}"
+  "namespace=\{report_quoted_component(value.namespace_id())} · name=\{report_quoted_component(value.name())}"
 }
 
 ///|
 fn report_job_label(value : @moonlineage.JobId) -> String {
-  "\{value.namespace_id()}/\{value.name()}"
+  "namespace=\{report_quoted_component(value.namespace_id())} · name=\{report_quoted_component(value.name())}"
 }
 
 ///|

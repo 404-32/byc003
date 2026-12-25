@@ -58,8 +58,11 @@ MoonLineage currently supports the three OpenLineage core event families:
 - Event chronology uses UTC-normalized time and ingestion order only to break
   equal-instant ties; stale events cannot regress a run's current state.
 - Accepted RFC 3339 leap seconds (`:60`) sort between `:59` and the following
-  minute. Year `0000` and leap seconds remain available in standard mode but
-  are rejected by `validate/validate-json --consumer-compatible` and
+  minute. `:60` is accepted only when UTC normalization lands on `23:59:60` of
+  a known positive IERS leap-second date listed in
+  [event semantics](event-semantics.md); ordinary minutes and unknown/future
+  dates are rejected. Year `0000` and known leap seconds remain available in
+  standard mode but are rejected by `validate/validate-json --consumer-compatible` and
   `validate_openlineage_python_time`, because `openlineage-python 1.55.0`'s
   Python `datetime` parser cannot represent them.
 - Direct RunEvent decoders reject a top-level `dataset` payload with the same

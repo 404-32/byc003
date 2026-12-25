@@ -8,7 +8,7 @@ cached package state.
 
 `scripts/verify_package_archive.py` first builds the local archive with
 `moon package --list`, extracts it into a fresh directory, checks every packaged
-source bytes and CLI/example document, then runs strict checking, all 132 tests,
+source bytes and CLI/example document, then runs strict checking, all 133 tests,
 default+native event report generation, snapshot creation, default+native
 snapshot-backed reporting, and five default/native public API tests from a
 separate local workspace consumer.

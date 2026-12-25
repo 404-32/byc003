@@ -1,9 +1,12 @@
 ///|
 /// UTC-normalized event time used for deterministic chronology comparisons.
 /// RFC 3339 inputs with more than nine fractional digits are truncated to
-/// nanosecond precision. A leap second (`:60`) carries a fractional offset
-/// into the following billion nanoseconds so it sorts after `:59` and before
-/// the next minute; ingestion order resolves any remaining tie.
+/// nanosecond precision. A `:60` leap second is accepted only when subtracting
+/// its explicit offset lands on the known positive IERS leap-second instant at
+/// 23:59:60 UTC; it carries a fractional offset into the following billion
+/// nanoseconds so it sorts after `:59` and before the next minute. Unknown or
+/// future dates require an explicit parser update when IERS announces a new
+/// leap second; ingestion order resolves any remaining tie.
 #derive(Eq, Compare, @debug.Debug)
 pub(all) enum EventTimeKey {
   Invalid
@@ -85,6 +88,40 @@ fn event_time_days_from_civil(
     year_of_era / 100L +
     day_of_year
   era * 146097L + day_of_era - 719468L
+}
+
+///|
+/// UTC base second (`23:59:59`) for a known positive leap-second insertion
+/// day. Keep this list synchronized with the published IERS leap-second table.
+fn event_time_is_known_leap_second_base(base_seconds : Int64) -> Bool {
+  let day_end = 86_399L
+  base_seconds == event_time_days_from_civil(1972, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1972, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1973, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1974, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1975, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1976, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1977, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1978, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1979, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1981, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1982, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1983, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1985, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1987, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1989, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1990, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1992, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1993, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1994, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1995, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1997, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(1998, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(2005, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(2008, 12, 31) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(2012, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(2015, 6, 30) * 86400L + day_end ||
+  base_seconds == event_time_days_from_civil(2016, 12, 31) * 86400L + day_end
 }
 
 ///|
@@ -182,13 +219,16 @@ pub fn parse_event_time(value : StringView) -> EventTimeKey {
     86400L +
     (hour_value * 3600 + minute_value * 60 + comparable_second).to_int64() -
     offset_seconds.to_int64()
+  if second_value == 60 && !event_time_is_known_leap_second_base(seconds) {
+    return Invalid
+  }
   Instant(seconds, nanos + leap_nanos)
 }
 
 ///|
 /// Validates the extra restrictions imposed by `openlineage-python 1.55.0`
-/// (Python `datetime`): year `0000` and RFC 3339 leap seconds are not
-/// representable, even though MoonLineage accepts them as RFC 3339 inputs.
+/// (Python `datetime`): year `0000` and known RFC 3339 leap seconds are not
+/// representable.
 pub fn validate_openlineage_python_time(
   value : StringView,
 ) -> Result[Unit, String] {

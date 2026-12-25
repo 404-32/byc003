@@ -239,26 +239,33 @@ async test "library run validates Parquet destination before reading CSV" {
 ///|
 async test "run metadata orders leap seconds before the next minute" {
   let invalid = @adapter.validate_run_metadata(
-    "77777777-7777-4777-8777-777777777777", "2027-01-01T00:00:00Z", "2026-12-31T23:59:60Z",
+    "77777777-7777-4777-8777-777777777777", "2017-01-01T00:00:00Z", "2016-12-31T23:59:60Z",
   )
   match invalid {
     Ok(_) => fail("a completion at :60 must precede a start at the next minute")
     Err(message) => assert_true(message.contains("precedes start time"))
   }
   let valid = @adapter.validate_run_metadata(
-    "77777777-7777-4777-8777-777777777777", "2026-12-31T23:59:60Z", "2027-01-01T00:00:00Z",
+    "77777777-7777-4777-8777-777777777777", "2016-12-31T23:59:60Z", "2017-01-01T00:00:00Z",
   )
   assert_true(valid is Ok(_))
+  let future = @adapter.validate_run_metadata(
+    "77777777-7777-4777-8777-777777777777", "2026-12-01T12:34:60Z", "2026-12-01T12:35:00Z",
+  )
+  match future {
+    Ok(_) => fail("a non-leap date must not accept second 60")
+    Err(message) => assert_true(message.contains("invalid run metadata"))
+  }
 }
 
 ///|
 async test "run metadata orders leap seconds after the previous second" {
   let valid = @adapter.validate_run_metadata(
-    "77777777-7777-4777-8777-777777777778", "2026-12-31T23:59:59Z", "2026-12-31T23:59:60Z",
+    "77777777-7777-4777-8777-777777777778", "2016-12-31T23:59:59Z", "2016-12-31T23:59:60Z",
   )
   assert_true(valid is Ok(_))
   let reversed = @adapter.validate_run_metadata(
-    "77777777-7777-4777-8777-777777777779", "2026-12-31T23:59:60Z", "2026-12-31T23:59:59Z",
+    "77777777-7777-4777-8777-777777777779", "2016-12-31T23:59:60Z", "2016-12-31T23:59:59Z",
   )
   match reversed {
     Ok(_) => fail("a completion at :59 must precede a start at :60")

@@ -50,7 +50,7 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
     }
     let run_ids = [event.run_id]
     let run_indices : Map[String, Bool] = Map([])
-    run_indices.set(event.run_id, true)
+    run_indices.set(canonical_run_id(event.run_id), true)
     let new_job_index = self.jobs.length()
     self.jobs.push({
       id: event.job,

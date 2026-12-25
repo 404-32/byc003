@@ -106,7 +106,7 @@ test "published graph query API" {
   )
   assert_true(
     @moonlineage.validate_openlineage_python_time(
-      "2026-12-31T23:59:60Z",
+      "2016-12-31T23:59:60Z",
     ) is Err(_),
   )
 }

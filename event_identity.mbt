@@ -525,9 +525,24 @@ fn add_unique_dataset_id(
 }
 
 ///|
+fn canonical_run_id(run_id : String) -> String {
+  let output = StringBuilder()
+  for char in run_id {
+    let code = char.to_int()
+    if code >= 65 && code <= 70 {
+      output.write_char((code + 32).unsafe_to_char())
+    } else {
+      output.write_char(char)
+    }
+  }
+  output.to_string()
+}
+
+///|
 fn add_unique_run_id(record : JobRecord, run_id : String) -> Unit {
-  if record.run_indices.get(run_id) is None {
-    record.run_indices.set(run_id, true)
+  let key = canonical_run_id(run_id)
+  if record.run_indices.get(key) is None {
+    record.run_indices.set(key, true)
     record.run_ids.push(run_id)
   }
 }
@@ -540,7 +555,8 @@ fn job_lookup_key(id : JobId) -> String {
 
 ///|
 fn run_lookup_key(run_id : String, job : JobId) -> String {
-  "\{run_id.length()}:\{run_id}:\{job_lookup_key(job)}"
+  let canonical = canonical_run_id(run_id)
+  "\{canonical.length()}:\{canonical}:\{job_lookup_key(job)}"
 }
 
 ///|

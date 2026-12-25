@@ -568,8 +568,8 @@ def main() -> int:
                 str(leap_parquet),
                 str(leap_events),
                 "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc",
-                "2026-12-31T23:59:59Z",
-                "2026-12-31T23:59:60Z",
+                "2016-12-31T23:59:59Z",
+                "2016-12-31T23:59:60Z",
             ],
             ADAPTER,
         )
@@ -581,6 +581,30 @@ def main() -> int:
         ):
             raise AssertionError(
                 "a completion at :60 must sort after a start at :59"
+            )
+        illegal_leap_parquet = root / "illegal-leap.parquet"
+        illegal_leap_events = root / "illegal-leap.ndjson"
+        illegal_leap = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(FIXTURE),
+                str(illegal_leap_parquet),
+                str(illegal_leap_events),
+                "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbd",
+                "2026-12-01T12:34:59Z",
+                "2026-12-01T12:34:60Z",
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if "invalid run metadata" not in illegal_leap.stderr:
+            raise AssertionError("illegal leap-second diagnostic is missing")
+        if illegal_leap_parquet.exists() or illegal_leap_events.exists():
+            raise AssertionError(
+                "an illegal leap second must fail before writing outputs"
             )
 
         directory_input = root / "directory-input"

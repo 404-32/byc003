@@ -104,7 +104,7 @@ test "python consumer time compatibility rejects only year zero and leap seconds
     Ok(_) => fail("year 0000 must be incompatible with the Python consumer")
     Err(message) => assert_true(message.contains("year 0000"))
   }
-  match @moonlineage.validate_openlineage_python_time("2026-12-31T23:59:60Z") {
+  match @moonlineage.validate_openlineage_python_time("2016-12-31T23:59:60Z") {
     Ok(_) => fail("leap second must be incompatible with the Python consumer")
     Err(message) => assert_true(message.contains("leap second"))
   }

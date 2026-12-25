@@ -30,6 +30,56 @@ LIFECYCLE = {
     "FAIL": "failed",
     "OTHER": "unknown",
 }
+KNOWN_LEAP_SECOND_DATES = (
+    (1972, 6, 30),
+    (1972, 12, 31),
+    (1973, 12, 31),
+    (1974, 12, 31),
+    (1975, 12, 31),
+    (1976, 12, 31),
+    (1977, 12, 31),
+    (1978, 12, 31),
+    (1979, 12, 31),
+    (1981, 6, 30),
+    (1982, 6, 30),
+    (1983, 6, 30),
+    (1985, 6, 30),
+    (1987, 12, 31),
+    (1989, 12, 31),
+    (1990, 12, 31),
+    (1992, 6, 30),
+    (1993, 6, 30),
+    (1994, 6, 30),
+    (1995, 12, 31),
+    (1997, 6, 30),
+    (1998, 12, 31),
+    (2005, 12, 31),
+    (2008, 12, 31),
+    (2012, 6, 30),
+    (2015, 6, 30),
+    (2016, 12, 31),
+)
+
+
+def civil_days(year: int, month: int, day: int) -> int:
+    adjusted_year = year - (1 if month <= 2 else 0)
+    era = adjusted_year // 400
+    year_of_era = adjusted_year - era * 400
+    shifted_month = month - 3 if month > 2 else month + 9
+    day_of_year = (153 * shifted_month + 2) // 5 + day - 1
+    day_of_era = (
+        year_of_era * 365
+        + year_of_era // 4
+        - year_of_era // 100
+        + day_of_year
+    )
+    return era * 146097 + day_of_era - 719468
+
+
+KNOWN_LEAP_SECOND_BASE_SECONDS = {
+    civil_days(year, month, day) * 86400 + 86399
+    for year, month, day in KNOWN_LEAP_SECOND_DATES
+}
 
 
 def timestamp_key(value: str) -> tuple[int, int]:
@@ -48,25 +98,15 @@ def timestamp_key(value: str) -> tuple[int, int]:
         )
     leap_nanos = 1_000_000_000 if second == 60 else 0
     comparable_second = 59 if second == 60 else second
-    adjusted_year = year - (1 if month <= 2 else 0)
-    era = adjusted_year // 400
-    year_of_era = adjusted_year - era * 400
-    shifted_month = month - 3 if month > 2 else month + 9
-    day_of_year = (153 * shifted_month + 2) // 5 + day - 1
-    day_of_era = (
-        year_of_era * 365
-        + year_of_era // 4
-        - year_of_era // 100
-        + day_of_year
-    )
-    days = era * 146097 + day_of_era - 719468
     seconds = (
-        days * 86400
+        civil_days(year, month, day) * 86400
         + hour * 3600
         + minute * 60
         + comparable_second
         - offset_seconds
     )
+    if second == 60 and seconds not in KNOWN_LEAP_SECOND_BASE_SECONDS:
+        raise ValueError(f"second 60 outside a known UTC leap second: {value}")
     fraction = (match.group(7) or "")[:9].ljust(9, "0")
     return seconds, int(fraction or "0") + leap_nanos
 
@@ -356,8 +396,8 @@ def scenarios() -> list[dict[str, Any]]:
         make_case(
             "leap-second-before-next-minute",
             [
-                ("COMPLETE", "2027-01-01T00:00:00Z", 21),
-                ("RUNNING", "2026-12-31T23:59:60Z", 21),
+                ("COMPLETE", "2017-01-01T00:00:00Z", 21),
+                ("RUNNING", "2016-12-31T23:59:60Z", 21),
             ],
         ),
     ]

@@ -32,6 +32,10 @@ def label_bound(text: str, occurrences: int) -> int:
     return utf16_units(text) * 8 * occurrences
 
 
+def report_label(name: str) -> str:
+    return f'namespace="{NAMESPACE}" · name="{name}"'
+
+
 def dataset_ref(name: str) -> dict[str, str]:
     return {"namespace": NAMESPACE, "name": name}
 
@@ -135,17 +139,17 @@ def main() -> int:
             output = root / f"positive-{case_index}.html"
             predicted_upper = 65_536
             predicted_upper += label_bound(source_name, 1)
-            predicted_upper += label_bound(f"{NAMESPACE}/{target}", 3)
+            predicted_upper += label_bound(report_label(target), 3)
             predicted_upper += sum(
-                label_bound(f"{NAMESPACE}/{name}", 2)
+                label_bound(report_label(name), 2)
                 for name in ["hop", "mid", *upstream]
             )
             predicted_upper += sum(
-                label_bound(f"{NAMESPACE}/{name}", 1)
+                label_bound(report_label(name), 1)
                 for name in downstream
             )
             predicted_upper += sum(
-                label_bound(f"{NAMESPACE}/{name}", 1)
+                label_bound(report_label(name), 1)
                 for name in ["merge", "transform", "publish", "consume"]
             )
             if predicted_upper > LIMIT:
