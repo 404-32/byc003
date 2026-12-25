@@ -152,7 +152,7 @@ def verify_published_dependency(moon: str) -> None:
         tree = checked(moon, ["tree"], isolated)
         dependency = moonlineage_tree_line(tree.stdout)
         if (
-            "404-32/moonlineage@0.21.2" not in dependency
+            "404-32/moonlineage@0.21.3" not in dependency
             or "(local " in dependency
             or "[workspace member]" in dependency
         ):

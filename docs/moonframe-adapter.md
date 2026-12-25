@@ -13,12 +13,12 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
 MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is
-declared as `404-32/moonlineage@0.21.2`. To prevent adapter changes from
+declared as `404-32/moonlineage@0.21.3`. To prevent adapter changes from
 silently bypassing the library under review without making root builds depend
 on MoonFrame, the module verifier copies the repository into a temporary
 workspace mapping the adapter to current local source. It also copies the
 adapter into an isolated temporary project and runs the same tests through the
-published `0.21.2` dependency, preserving both checks.
+published `0.21.3` dependency, preserving both checks.
 
 ## Run
 
@@ -197,7 +197,7 @@ targets.
 `scripts/verify_moonframe_adapter_module.py` checks both resolutions in
 temporary directories: a generated workspace member against current local
 source and an isolated copy against published
-`404-32/moonlineage@0.21.2`. Both run strict checks, 10 default-target tests,
+`404-32/moonlineage@0.21.3`. Both run strict checks, 10 default-target tests,
 and 10 native tests.
 
 ## Dependencies and licensing

@@ -429,6 +429,7 @@ def main() -> int:
                 )
                 for state, event_time, run_id in (
                     ("START", "2026-12-20T10:00:00Z", uuid_case_lower),
+                    ("START", "2026-12-20T10:00:00Z", uuid_case_upper),
                     ("COMPLETE", "2026-12-20T10:01:00Z", uuid_case_upper),
                 )
             )
@@ -458,6 +459,25 @@ def main() -> int:
             "UUID case variants must share one run identity while retaining "
             f"the first observed spelling: {uuid_case_status.stdout}\n"
             f"{uuid_case_status.stderr}",
+        )
+        uuid_case_validation = run_cli(
+            args.moon,
+            ["validate-json", str(uuid_case_input)],
+        )
+        expect(
+            uuid_case_validation.returncode == 0
+            and json.loads(uuid_case_validation.stdout)
+            == {
+                "schema": "moonlineage.validation-report.v1",
+                "valid": True,
+                "input_events": 3,
+                "run_events": 2,
+                "jobs": 1,
+                "datasets": 2,
+            },
+            "UUID case variants of the same RunEvent must deduplicate while "
+            "START and COMPLETE remain distinct: "
+            f"{uuid_case_validation.stdout}\n{uuid_case_validation.stderr}",
         )
 
     help_result = run_cli(args.moon, ["help"])
@@ -1149,6 +1169,8 @@ def main() -> int:
                     "outputs": [
                         {"namespace": "a/b", "name": "c"},
                         {"namespace": "a", "name": "b/c"},
+                        {"namespace": "a · name=b", "name": "c"},
+                        {"namespace": "a", "name": "b · name=c"},
                     ],
                 },
                 separators=(",", ":"),
@@ -1184,6 +1206,16 @@ def main() -> int:
             )
             and (
                 "<title>namespace=&quot;a&quot; · name=&quot;b/c&quot;</title>"
+                in ambiguous_html
+            )
+            and (
+                "<title>namespace=&quot;a · name=b&quot; · "
+                "name=&quot;c&quot;</title>"
+                in ambiguous_html
+            )
+            and (
+                "<title>namespace=&quot;a&quot; · "
+                "name=&quot;b · name=c&quot;</title>"
                 in ambiguous_html
             )
             and "<title>a/b/c</title>" not in ambiguous_html,

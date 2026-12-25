@@ -67,6 +67,10 @@ an unrelated or stale run from being presented as the current condition.
 Run UUIDs are compared case-insensitively per RFC 9562, so lowercase START and
 uppercase COMPLETE events update the same run. Stored source events keep their
 original spelling, and status reports retain the first observed spelling.
+Graph-level idempotency also compares RunEvent buckets, fingerprints, and exact
+equality through a canonical UUID-case view: a semantically identical event
+whose only difference is UUID letter case is counted once, while START,
+RUNNING, COMPLETE, and OTHER remain distinct states.
 
 The CLI exposes this through:
 

@@ -366,13 +366,44 @@ fn json_exact_equal(left : Json, right : Json) -> Bool {
 }
 
 ///|
+fn canonical_run_event_identity(value : LineageEvent) -> LineageEvent {
+  {
+    event_time: value.event_time,
+    producer: value.producer,
+    schema_url: value.schema_url,
+    state: value.state,
+    run_id: canonical_run_id(value.run_id),
+    job: value.job,
+    inputs: value.inputs,
+    outputs: value.outputs,
+    run_facets: value.run_facets,
+    job_facets: value.job_facets,
+    extensions: value.extensions,
+    run_extensions: value.run_extensions,
+    job_extensions: value.job_extensions,
+    has_run_facets: value.has_run_facets,
+    has_job_facets: value.has_job_facets,
+    has_inputs: value.has_inputs,
+    has_outputs: value.has_outputs,
+  }
+}
+
+///|
+fn event_identity_view(event : OpenLineageEvent) -> OpenLineageEvent {
+  match event {
+    Run(value) => Run(canonical_run_event_identity(value))
+    _ => event
+  }
+}
+
+///|
 fn openlineage_event_exact_equal(
   left : OpenLineageEvent,
   right : OpenLineageEvent,
 ) -> Bool {
   json_exact_equal(
-    encode_openlineage_event(left),
-    encode_openlineage_event(right),
+    encode_openlineage_event(event_identity_view(left)),
+    encode_openlineage_event(event_identity_view(right)),
   )
 }
 
@@ -416,9 +447,10 @@ fn dedup_hash_json(state : UInt64, value : Json) -> UInt64 {
 
 ///|
 fn event_fingerprint(event : OpenLineageEvent) -> String {
-  dedup_hash_json(DEDUP_HASH_OFFSET, encode_openlineage_event(event)).to_string(
-    radix=16,
-  )
+  dedup_hash_json(
+    DEDUP_HASH_OFFSET,
+    encode_openlineage_event(event_identity_view(event)),
+  ).to_string(radix=16)
 }
 
 ///|
@@ -427,7 +459,7 @@ fn source_event_bucket_key(event : OpenLineageEvent) -> String {
     Run(value) => {
       let event_time = value.event_time
       let state = value.state.event_type()
-      let run_id = value.run_id
+      let run_id = canonical_run_id(value.run_id)
       "R\{event_time.length()}:\{event_time}:\{state.length()}:\{state}:\{run_id.length()}:\{run_id}:\{job_lookup_key(value.job)}"
     }
     Dataset(value) => {

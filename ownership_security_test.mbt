@@ -491,32 +491,42 @@ test "UUID case variants share one run identity and preserve source events" {
   let upper = "ABCDEF01-2345-4678-8ABC-0123456789AB"
   let job = @moonlineage.JobId::new("check", "uuid-case")
   let graph = @moonlineage.LineageGraph::new()
-  ignore(
-    graph.apply(
-      @moonlineage.LineageEvent::new(
-        "2026-12-20T10:00:00Z",
-        "https://example.com/producer",
-        @moonlineage.Start,
-        lower,
-        job,
-        [],
-        [],
-      ),
+  let start_accepted = graph.apply(
+    @moonlineage.LineageEvent::new(
+      "2026-12-20T10:00:00Z",
+      "https://example.com/producer",
+      @moonlineage.Start,
+      lower,
+      job,
+      [],
+      [],
     ),
   )
-  ignore(
-    graph.apply(
-      @moonlineage.LineageEvent::new(
-        "2026-12-20T10:01:00Z",
-        "https://example.com/producer",
-        @moonlineage.Complete,
-        upper,
-        job,
-        [],
-        [],
-      ),
+  let duplicate_start_accepted = graph.apply(
+    @moonlineage.LineageEvent::new(
+      "2026-12-20T10:00:00Z",
+      "https://example.com/producer",
+      @moonlineage.Start,
+      upper,
+      job,
+      [],
+      [],
     ),
   )
+  let complete_accepted = graph.apply(
+    @moonlineage.LineageEvent::new(
+      "2026-12-20T10:01:00Z",
+      "https://example.com/producer",
+      @moonlineage.Complete,
+      upper,
+      job,
+      [],
+      [],
+    ),
+  )
+  assert_true(start_accepted)
+  assert_false(duplicate_start_accepted)
+  assert_true(complete_accepted)
   assert_eq(graph.loaded_event_count(), 2)
   let status = graph.job_status(job).unwrap()
   assert_eq(status.lifecycle_state, @moonlineage.Succeeded)

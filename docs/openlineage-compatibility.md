@@ -54,7 +54,9 @@ MoonLineage currently supports the three OpenLineage core event families:
 - Idempotency buckets use an order-independent structural JSON fingerprint and
   canonical exact-decimal number keys followed by exact recursive equality, so
   JSON key order and equivalent numeric spellings do not change duplicate
-  classification while adjacent large integers remain distinct.
+  classification while adjacent large integers remain distinct. RunEvent
+  fingerprints and equality canonicalize the RFC 9562 UUID letter case, so
+  case-only duplicates count once without altering the stored source event.
 - Event chronology uses UTC-normalized time and ingestion order only to break
   equal-instant ties; stale events cannot regress a run's current state.
 - Accepted RFC 3339 leap seconds (`:60`) sort between `:59` and the following
