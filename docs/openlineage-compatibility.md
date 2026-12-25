@@ -57,6 +57,10 @@ MoonLineage currently supports the three OpenLineage core event families:
   classification while adjacent large integers remain distinct. RunEvent
   fingerprints and equality canonicalize the RFC 9562 UUID letter case, so
   case-only duplicates count once without altering the stored source event.
+  The canonical UUID view also applies to standard `ParentRunFacet`,
+  `JobDependenciesRunFacet`, and `LineageFacet` references in Run, Job, and
+  Dataset events, identified by their official facet `_schemaURL`; opaque
+  custom-facet `runId` strings remain case-sensitive.
 - Event chronology uses UTC-normalized time and ingestion order only to break
   equal-instant ties; stale events cannot regress a run's current state.
 - Accepted RFC 3339 leap seconds (`:60`) sort between `:59` and the following

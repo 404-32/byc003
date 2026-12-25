@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.21.4`
+- 本次申报版本：`0.21.5`
 
 ## 项目定位
 
@@ -83,7 +83,7 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
-受限但真实可用的列级 SQL 血缘、133 个 MoonBit 核心测试、397 个去重独立场景、
+受限但真实可用的列级 SQL 血缘、134 个 MoonBit 核心测试、398 个去重独立场景、
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
 MoonFrame CSV→Parquet 适配与 10 个额外集成测试（临时当前源码工作区与已发布依赖双验证）、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
@@ -101,7 +101,9 @@ OpenLineage Python 消费者时间兼容检查、适配器 CLI 事务清单/备�
 清单与输出/备份跨平台路径别名防护、1 MiB 清单稳定读取边界、
 输出目录规范分片独占锁、OS 别名识别与并发发布串行化、
 `snapshot` 全量重建与并发原地 `snapshot-update` 共用输出锁及顺序合并、
-重叠未完成事务阻断、UUID 大小写无关运行身份与图级幂等去重及原始事件无损保留、
+重叠未完成事务阻断、UUID 大小写无关运行身份与图级幂等去重（含标准
+`ParentRunFacet`、`JobDependenciesRunFacet`、`LineageFacet` 引用，同时保持自定义
+facet 不透明大小写语义）及原始事件无损保留、
 已知 IERS 闰秒日期策略与非法 `:60` 拒绝、程序化事件官方解码归一化与精确深度边界、
 迭代式 JSON/Schema 克隆编码差异与紧凑序列化、只读分片输出锁与句柄级原子写入、
 增量 NDJSON 行扫描、输入路径替换检测、事务清单 JSON 嵌套深度预检、
@@ -122,7 +124,10 @@ SQL 文本在分词前限制为 1 MiB。
 `0.21.3` 将来源事件分桶、指纹与精确等价统一到规范 UUID 视图，同时保留首个接受
 事件的原始写法用于无损快照回放。随后同日全项目审计发现纯文本 `impact`、`upstream`
 与状态诊断仍用 `namespace/name` 拼接，能与 HTML 修复前一样混淆复合身份；`0.21.4`
-提取共享引号转义标签，使纯文本、诊断和 HTML 使用同一无歧义格式。各补丁版本均重新
+提取共享引号转义标签，使纯文本、诊断和 HTML 使用同一无歧义格式。随后终审前完整
+边界审查发现标准 Facet 中父/根/依赖/显式血缘 `runId` 的大小写变体仍被当作不同事件；
+`0.21.5` 仅按官方 facet `_schemaURL` 对这些标准 UUID 引用统一大小写身份，并保留原始
+事件文本，自定义 facet 的 `runId` 仍按不透明字符串区分。各补丁版本均重新
 执行精确版本消费、公共 API、18 项 CLI、发布依赖 MoonFrame 双目标集成验证，并固定
 机器可读发布证据。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
@@ -139,7 +144,7 @@ MoonFrame CSV→Parquet 到影响查询、报告、快照和破坏性 Schema 阻
 持久化和重放，并提供进程内事件/任务/运行/数据集索引与有序邻接表；增量数据库
 存储、持久化二级索引及更大规模性能调优仍列入后续计划。
 
-验收产物包括：已发布至 Mooncakes 的 `0.21.4` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
+验收产物包括：已发布至 Mooncakes 的 `0.21.5` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及
 CI、README、架构、兼容范围、许可证、来源说明和
-`docs/release-evidence-0.21.4.json` 精确消费证据。
+`docs/release-evidence-0.21.5.json` 精确消费证据。

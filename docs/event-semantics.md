@@ -71,6 +71,13 @@ Graph-level idempotency also compares RunEvent buckets, fingerprints, and exact
 equality through a canonical UUID-case view: a semantically identical event
 whose only difference is UUID letter case is counted once, while START,
 RUNNING, COMPLETE, and OTHER remain distinct states.
+The same canonical identity view covers UUID references inside standard
+`ParentRunFacet` (`run.runId`, `root.run.runId`),
+`JobDependenciesRunFacet` (`upstream[].run.runId`,
+`downstream[].run.runId`), and `LineageFacet` (`runId` on entries and inputs)
+across RunEvent, JobEvent, and DatasetEvent facets, including standard
+forwarded facets. Custom-facet values remain opaque and case-sensitive. Stored
+source events retain the original UUID spelling for lossless snapshots.
 
 The CLI exposes this through:
 

@@ -125,6 +125,23 @@ test "published static event and snapshot invariants" {
   let exposed = graph.source_events()
   exposed.clear()
   assert_eq(graph.source_events().length(), 1)
+  let parent_upper =
+    #|{"eventType":"START","eventTime":"2026-12-25T15:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"21111111-1111-4111-8111-111111111111","facets":{"parent":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet","run":{"runId":"2AAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"},"job":{"namespace":"parent","name":"job"},"root":{"run":{"runId":"2BBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"},"job":{"namespace":"root","name":"job"}}}}},"job":{"namespace":"check","name":"published-parent-uuid"}}
+  let parent_lower =
+    #|{"eventType":"START","eventTime":"2026-12-25T15:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"21111111-1111-4111-8111-111111111111","facets":{"parent":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet","run":{"runId":"2aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},"job":{"namespace":"parent","name":"job"},"root":{"run":{"runId":"2bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"},"job":{"namespace":"root","name":"job"}}}}},"job":{"namespace":"check","name":"published-parent-uuid"}}
+  let parent_graph = @moonlineage.LineageGraph::new()
+  parent_graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(parent_upper).unwrap(),
+  )
+  parent_graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(parent_lower).unwrap(),
+  )
+  assert_eq(parent_graph.loaded_event_count(), 1)
+  assert_true(
+    parent_graph.snapshot_json_text().contains(
+      "2AAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
+    ),
+  )
 }
 
 ///|

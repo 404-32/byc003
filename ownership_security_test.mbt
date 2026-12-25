@@ -551,6 +551,85 @@ test "UUID case variants share one run identity and preserve source events" {
 }
 
 ///|
+test "standard facet UUID references share event identity without altering custom facets" {
+  let parent_upper =
+    #|{"eventType":"START","eventTime":"2026-12-25T15:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"21111111-1111-4111-8111-111111111111","facets":{"parent":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet","run":{"runId":"2AAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA","facets":{"jobDependencies":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-1/JobDependenciesRunFacet.json#/$defs/JobDependenciesRunFacet","upstream":[{"job":{"namespace":"parent-up","name":"job"},"run":{"runId":"2ABABABA-ABAB-4ABA-8ABA-ABABABABABAB"}}]}}},"job":{"namespace":"parent","name":"job"},"root":{"run":{"runId":"2BBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"},"job":{"namespace":"root","name":"job"}}}}},"job":{"namespace":"check","name":"facet-uuid-case"}}
+  let parent_lower =
+    #|{"eventType":"START","eventTime":"2026-12-25T15:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"21111111-1111-4111-8111-111111111111","facets":{"parent":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet","run":{"runId":"2aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","facets":{"jobDependencies":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-1/JobDependenciesRunFacet.json#/$defs/JobDependenciesRunFacet","upstream":[{"job":{"namespace":"parent-up","name":"job"},"run":{"runId":"2abababa-abab-4aba-8aba-abababababab"}}]}}},"job":{"namespace":"parent","name":"job"},"root":{"run":{"runId":"2bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"},"job":{"namespace":"root","name":"job"}}}}},"job":{"namespace":"check","name":"facet-uuid-case"}}
+  let dependencies_upper =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-25T15:01:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"22222222-2222-4222-8222-222222222222","facets":{"jobDependencies":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-1/JobDependenciesRunFacet.json#/$defs/JobDependenciesRunFacet","upstream":[{"job":{"namespace":"up","name":"job"},"run":{"runId":"2CCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC"}}],"downstream":[{"job":{"namespace":"down","name":"job"},"run":{"runId":"2DDDDDDD-DDDD-4DDD-8DDD-DDDDDDDDDDDD"}}]}}},"job":{"namespace":"check","name":"facet-dependencies"}}
+  let dependencies_lower =
+    #|{"eventType":"COMPLETE","eventTime":"2026-12-25T15:01:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"22222222-2222-4222-8222-222222222222","facets":{"jobDependencies":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-1/JobDependenciesRunFacet.json#/$defs/JobDependenciesRunFacet","upstream":[{"job":{"namespace":"up","name":"job"},"run":{"runId":"2ccccccc-cccc-4ccc-8ccc-cccccccccccc"}}],"downstream":[{"job":{"namespace":"down","name":"job"},"run":{"runId":"2ddddddd-dddd-4ddd-8ddd-dddddddddddd"}}]}}},"job":{"namespace":"check","name":"facet-dependencies"}}
+  let lineage_job_upper =
+    #|{"eventTime":"2026-12-25T15:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"facet-lineage-job","facets":{"lineage":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/LineageFacet.json#/$defs/LineageJobFacet","entries":[{"type":"JOB","runId":"2EEEEEEE-EEEE-4EEE-8EEE-EEEEEEEEEEEE","inputs":[{"type":"JOB","runId":"2FFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF"}]}]}}}}
+  let lineage_job_lower =
+    #|{"eventTime":"2026-12-25T15:02:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent","job":{"namespace":"check","name":"facet-lineage-job","facets":{"lineage":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/LineageFacet.json#/$defs/LineageJobFacet","entries":[{"type":"JOB","runId":"2eeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","inputs":[{"type":"JOB","runId":"2fffffff-ffff-4fff-8fff-ffffffffffff"}]}]}}}}
+  let graph = @moonlineage.LineageGraph::new()
+  let parent_upper_event = @moonlineage.decode_openlineage_event_text(
+    parent_upper,
+  ).unwrap()
+  graph.apply_openlineage_event(parent_upper_event)
+  assert_eq(graph.loaded_event_count(), 1)
+  graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(parent_lower).unwrap(),
+  )
+  assert_eq(graph.loaded_event_count(), 1)
+  let parent_spellings = match graph.source_events()[0] {
+    @moonlineage.Run(event) =>
+      event.run_facets.get("parent").unwrap().stringify()
+    _ => fail("expected a parent-facet RunEvent")
+  }
+  assert_true(parent_spellings.contains("2AAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"))
+  assert_true(parent_spellings.contains("2BBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"))
+  graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(dependencies_upper).unwrap(),
+  )
+  assert_eq(graph.loaded_event_count(), 2)
+  graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(dependencies_lower).unwrap(),
+  )
+  assert_eq(graph.loaded_event_count(), 2)
+  graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(lineage_job_upper).unwrap(),
+  )
+  assert_eq(graph.loaded_event_count(), 3)
+  graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(lineage_job_lower).unwrap(),
+  )
+  assert_eq(graph.loaded_event_count(), 3)
+  let snapshot = graph.snapshot_json_text()
+  let replayed = @moonlineage.replay_snapshot_json_text(snapshot).unwrap()
+  assert_eq(replayed.loaded_event_count(), 3)
+  assert_eq(replayed.snapshot_json_text(), snapshot)
+
+  let lineage_dataset_upper =
+    #|{"eventTime":"2026-12-25T15:03:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"check","name":"facet-lineage-dataset","facets":{"lineage":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/LineageFacet.json#/$defs/LineageDatasetFacet","inputs":[{"type":"JOB","runId":"3AAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"}]}}}}
+  let lineage_dataset_lower =
+    #|{"eventTime":"2026-12-25T15:03:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetEvent","dataset":{"namespace":"check","name":"facet-lineage-dataset","facets":{"lineage":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-0/LineageFacet.json#/$defs/LineageDatasetFacet","inputs":[{"type":"JOB","runId":"3aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}]}}}}
+  let dataset_graph = @moonlineage.LineageGraph::new()
+  dataset_graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(lineage_dataset_upper).unwrap(),
+  )
+  dataset_graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(lineage_dataset_lower).unwrap(),
+  )
+  assert_eq(dataset_graph.loaded_event_count(), 1)
+
+  let custom_upper =
+    #|{"eventType":"START","eventTime":"2026-12-25T15:04:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"23333333-3333-4333-8333-333333333333","facets":{"custom":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/facets/CustomFacet.json#/$defs/CustomFacet","runId":"3BBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"}}},"job":{"namespace":"check","name":"opaque-custom-facet"}}
+  let custom_lower =
+    #|{"eventType":"START","eventTime":"2026-12-25T15:04:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"23333333-3333-4333-8333-333333333333","facets":{"custom":{"_producer":"https://example.com/producer","_schemaURL":"https://example.com/facets/CustomFacet.json#/$defs/CustomFacet","runId":"3bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}},"job":{"namespace":"check","name":"opaque-custom-facet"}}
+  let custom_graph = @moonlineage.LineageGraph::new()
+  custom_graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(custom_upper).unwrap(),
+  )
+  custom_graph.apply_openlineage_event(
+    @moonlineage.decode_openlineage_event_text(custom_lower).unwrap(),
+  )
+  assert_eq(custom_graph.loaded_event_count(), 2)
+}
+
+///|
 test "column lineage preserves mixed-case identifiers with case-insensitive resolution" {
   let report = parse_column_report(
     (

@@ -366,7 +366,249 @@ fn json_exact_equal(left : Json, right : Json) -> Bool {
 }
 
 ///|
+priv enum IdentityFacetKind {
+  NoIdentityFacet
+  ParentRunIdentityFacet
+  JobDependenciesIdentityFacet
+  LineageIdentityFacet
+}
+
+///|
+fn shallow_copy_json_map(values : Map[String, Json]) -> Map[String, Json] {
+  let result : Map[String, Json] = Map([])
+  for key, value in values {
+    result.set(key, value)
+  }
+  result
+}
+
+///|
+fn canonical_uuid_json(value : Json) -> Json {
+  match value {
+    String(text) =>
+      if looks_like_uuid(text) {
+        Json::string(canonical_run_id(text))
+      } else {
+        value
+      }
+    _ => value
+  }
+}
+
+///|
+fn identity_facet_schema_matches(
+  schema_url : String,
+  schema_file : String,
+) -> Bool {
+  schema_url.has_prefix("https://openlineage.io/spec/facets/") &&
+  (
+    schema_url.contains("/\{schema_file}.json#") ||
+    schema_url.has_suffix("/\{schema_file}.json")
+  )
+}
+
+///|
+fn identity_facet_kind(facet : Map[String, Json]) -> IdentityFacetKind {
+  match facet.get("_schemaURL") {
+    Some(String(schema_url)) =>
+      if identity_facet_schema_matches(schema_url, "ParentRunFacet") {
+        ParentRunIdentityFacet
+      } else if identity_facet_schema_matches(
+          schema_url, "JobDependenciesRunFacet",
+        ) {
+        JobDependenciesIdentityFacet
+      } else if identity_facet_schema_matches(schema_url, "LineageFacet") {
+        LineageIdentityFacet
+      } else {
+        NoIdentityFacet
+      }
+    _ => NoIdentityFacet
+  }
+}
+
+///|
+fn canonicalize_identity_facet_map(
+  facets : Map[String, Json],
+) -> Map[String, Json] {
+  let result : Map[String, Json] = Map([])
+  for key, value in facets {
+    result.set(key, canonicalize_identity_facet_value(value))
+  }
+  result
+}
+
+///|
+fn canonicalize_identity_facet_value(value : Json) -> Json {
+  match value {
+    Object(facet) =>
+      match identity_facet_kind(facet) {
+        ParentRunIdentityFacet =>
+          Json::object(canonicalize_parent_run_facet(facet))
+        JobDependenciesIdentityFacet =>
+          Json::object(canonicalize_job_dependencies_facet(facet))
+        LineageIdentityFacet => canonicalize_lineage_run_ids(value)
+        NoIdentityFacet => value
+      }
+    _ => value
+  }
+}
+
+///|
+fn canonicalize_facets_field(owner : Map[String, Json], key : String) -> Unit {
+  match owner.get(key) {
+    Some(Object(facets)) =>
+      owner.set(key, Json::object(canonicalize_identity_facet_map(facets)))
+    _ => ()
+  }
+}
+
+///|
+fn canonicalize_nested_run_reference(
+  owner : Map[String, Json],
+  key : String,
+) -> Unit {
+  match owner.get(key) {
+    Some(Object(run)) => {
+      let copied = shallow_copy_json_map(run)
+      match copied.get("runId") {
+        Some(value) => copied.set("runId", canonical_uuid_json(value))
+        None => ()
+      }
+      canonicalize_facets_field(copied, "facets")
+      owner.set(key, Json::object(copied))
+    }
+    _ => ()
+  }
+}
+
+///|
+fn canonicalize_nested_facet_holder(
+  owner : Map[String, Json],
+  key : String,
+) -> Unit {
+  match owner.get(key) {
+    Some(Object(holder)) => {
+      let copied = shallow_copy_json_map(holder)
+      canonicalize_facets_field(copied, "facets")
+      owner.set(key, Json::object(copied))
+    }
+    _ => ()
+  }
+}
+
+///|
+fn canonicalize_parent_run_facet(
+  facet : Map[String, Json],
+) -> Map[String, Json] {
+  let result = shallow_copy_json_map(facet)
+  canonicalize_nested_run_reference(result, "run")
+  canonicalize_nested_facet_holder(result, "job")
+  match result.get("root") {
+    Some(Object(root)) => {
+      let copied = shallow_copy_json_map(root)
+      canonicalize_nested_run_reference(copied, "run")
+      canonicalize_nested_facet_holder(copied, "job")
+      result.set("root", Json::object(copied))
+    }
+    _ => ()
+  }
+  result
+}
+
+///|
+fn canonicalize_job_dependency(value : Json) -> Json {
+  match value {
+    Object(dependency) => {
+      let copied = shallow_copy_json_map(dependency)
+      canonicalize_nested_run_reference(copied, "run")
+      Json::object(copied)
+    }
+    _ => value
+  }
+}
+
+///|
+fn canonicalize_job_dependency_array(value : Json) -> Json {
+  match value {
+    Array(values) => {
+      let result = []
+      for dependency in values {
+        result.push(canonicalize_job_dependency(dependency))
+      }
+      Json::array(result)
+    }
+    _ => value
+  }
+}
+
+///|
+fn canonicalize_job_dependencies_facet(
+  facet : Map[String, Json],
+) -> Map[String, Json] {
+  let result = shallow_copy_json_map(facet)
+  match result.get("upstream") {
+    Some(value) =>
+      result.set("upstream", canonicalize_job_dependency_array(value))
+    None => ()
+  }
+  match result.get("downstream") {
+    Some(value) =>
+      result.set("downstream", canonicalize_job_dependency_array(value))
+    None => ()
+  }
+  result
+}
+
+///|
+fn canonicalize_lineage_run_ids(value : Json) -> Json {
+  match value {
+    Object(values) => {
+      let result : Map[String, Json] = Map([])
+      for key, child in values {
+        if key == "runId" {
+          result.set(key, canonical_uuid_json(child))
+        } else {
+          result.set(key, canonicalize_lineage_run_ids(child))
+        }
+      }
+      Json::object(result)
+    }
+    Array(values) => {
+      let result = []
+      for child in values {
+        result.push(canonicalize_lineage_run_ids(child))
+      }
+      Json::array(result)
+    }
+    _ => value
+  }
+}
+
+///|
+fn canonicalize_identity_dataset_ref(value : DatasetRef) -> DatasetRef {
+  {
+    id: value.id,
+    schema: value.schema,
+    facets: canonicalize_identity_facet_map(value.facets),
+    input_facets: canonicalize_identity_facet_map(value.input_facets),
+    output_facets: canonicalize_identity_facet_map(value.output_facets),
+    extensions: value.extensions,
+    has_facets: value.has_facets,
+    has_input_facets: value.has_input_facets,
+    has_output_facets: value.has_output_facets,
+  }
+}
+
+///|
 fn canonical_run_event_identity(value : LineageEvent) -> LineageEvent {
+  let inputs = []
+  for input in value.inputs {
+    inputs.push(canonicalize_identity_dataset_ref(input))
+  }
+  let outputs = []
+  for output in value.outputs {
+    outputs.push(canonicalize_identity_dataset_ref(output))
+  }
   {
     event_time: value.event_time,
     producer: value.producer,
@@ -374,10 +616,10 @@ fn canonical_run_event_identity(value : LineageEvent) -> LineageEvent {
     state: value.state,
     run_id: canonical_run_id(value.run_id),
     job: value.job,
-    inputs: value.inputs,
-    outputs: value.outputs,
-    run_facets: value.run_facets,
-    job_facets: value.job_facets,
+    inputs,
+    outputs,
+    run_facets: canonicalize_identity_facet_map(value.run_facets),
+    job_facets: canonicalize_identity_facet_map(value.job_facets),
     extensions: value.extensions,
     run_extensions: value.run_extensions,
     job_extensions: value.job_extensions,
@@ -389,10 +631,48 @@ fn canonical_run_event_identity(value : LineageEvent) -> LineageEvent {
 }
 
 ///|
+fn canonical_dataset_event_identity(value : DatasetEvent) -> DatasetEvent {
+  {
+    event_time: value.event_time,
+    producer: value.producer,
+    schema_url: value.schema_url,
+    dataset: canonicalize_identity_dataset_ref(value.dataset),
+    extensions: value.extensions,
+  }
+}
+
+///|
+fn canonical_job_event_identity(value : JobEvent) -> JobEvent {
+  let inputs = []
+  for input in value.inputs {
+    inputs.push(canonicalize_identity_dataset_ref(input))
+  }
+  let outputs = []
+  for output in value.outputs {
+    outputs.push(canonicalize_identity_dataset_ref(output))
+  }
+  {
+    event_time: value.event_time,
+    producer: value.producer,
+    schema_url: value.schema_url,
+    job: value.job,
+    job_facets: canonicalize_identity_facet_map(value.job_facets),
+    inputs,
+    outputs,
+    extensions: value.extensions,
+    job_extensions: value.job_extensions,
+    has_job_facets: value.has_job_facets,
+    has_inputs: value.has_inputs,
+    has_outputs: value.has_outputs,
+  }
+}
+
+///|
 fn event_identity_view(event : OpenLineageEvent) -> OpenLineageEvent {
   match event {
     Run(value) => Run(canonical_run_event_identity(value))
-    _ => event
+    Dataset(value) => Dataset(canonical_dataset_event_identity(value))
+    Job(value) => Job(canonical_job_event_identity(value))
   }
 }
 

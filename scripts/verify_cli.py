@@ -483,6 +483,191 @@ def main() -> int:
             f"{uuid_case_validation.stdout}\n{uuid_case_validation.stderr}",
         )
 
+    with tempfile.TemporaryDirectory(prefix="moonlineage-facet-uuid-") as facet_temp:
+        facet_root = Path(facet_temp)
+        producer = "https://example.com/producer"
+        run_schema = (
+            "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
+        )
+        job_schema = (
+            "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/JobEvent"
+        )
+
+        def run_event_fixture(
+            run_id: str,
+            job_name: str,
+            facet_name: str,
+            facet: dict[str, object],
+        ) -> dict[str, object]:
+            return {
+                "eventType": "COMPLETE",
+                "eventTime": "2026-12-25T15:05:00Z",
+                "producer": producer,
+                "schemaURL": run_schema,
+                "run": {
+                    "runId": run_id,
+                    "facets": {facet_name: facet},
+                },
+                "job": {"namespace": "facet-check", "name": job_name},
+            }
+
+        def parent_facet(parent_id: str, root_id: str) -> dict[str, object]:
+            return {
+                "_producer": producer,
+                "_schemaURL": (
+                    "https://openlineage.io/spec/facets/1-2-0/"
+                    "ParentRunFacet.json#/$defs/ParentRunFacet"
+                ),
+                "run": {"runId": parent_id},
+                "job": {"namespace": "parent", "name": "job"},
+                "root": {
+                    "run": {"runId": root_id},
+                    "job": {"namespace": "root", "name": "job"},
+                },
+            }
+
+        def dependencies_facet(upstream_id: str) -> dict[str, object]:
+            return {
+                "_producer": producer,
+                "_schemaURL": (
+                    "https://openlineage.io/spec/facets/1-0-1/"
+                    "JobDependenciesRunFacet.json#/$defs/"
+                    "JobDependenciesRunFacet"
+                ),
+                "upstream": [
+                    {
+                        "job": {"namespace": "up", "name": "job"},
+                        "run": {"runId": upstream_id},
+                    }
+                ],
+            }
+
+        def job_event_fixture(entry_id: str, input_id: str) -> dict[str, object]:
+            return {
+                "eventTime": "2026-12-25T15:05:00Z",
+                "producer": producer,
+                "schemaURL": job_schema,
+                "job": {
+                    "namespace": "facet-check",
+                    "name": "lineage-job",
+                    "facets": {
+                        "lineage": {
+                            "_producer": producer,
+                            "_schemaURL": (
+                                "https://openlineage.io/spec/facets/1-0-0/"
+                                "LineageFacet.json#/$defs/LineageJobFacet"
+                            ),
+                            "entries": [
+                                {
+                                    "type": "JOB",
+                                    "runId": entry_id,
+                                    "inputs": [
+                                        {"type": "JOB", "runId": input_id}
+                                    ],
+                                }
+                            ],
+                        }
+                    },
+                },
+            }
+
+        parent_upper = "4AAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
+        root_upper = "4BBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"
+        upstream_upper = "4CCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC"
+        entry_upper = "4DDDDDDD-DDDD-4DDD-8DDD-DDDDDDDDDDDD"
+        lineage_input_upper = "4EEEEEEE-EEEE-4EEE-8EEE-EEEEEEEEEEEE"
+        custom_upper = "4FFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF"
+        custom_facet_upper = {
+            "_producer": producer,
+            "_schemaURL": "https://example.com/facets/CustomFacet.json",
+            "runId": custom_upper,
+        }
+        custom_facet_lower = {
+            **custom_facet_upper,
+            "runId": custom_upper.lower(),
+        }
+        facet_events = [
+            run_event_fixture(
+                "41111111-1111-4111-8111-111111111111",
+                "parent-facet",
+                "parent",
+                parent_facet(parent_upper, root_upper),
+            ),
+            run_event_fixture(
+                "41111111-1111-4111-8111-111111111111",
+                "parent-facet",
+                "parent",
+                parent_facet(parent_upper.lower(), root_upper.lower()),
+            ),
+            run_event_fixture(
+                "42222222-2222-4222-8222-222222222222",
+                "dependencies-facet",
+                "jobDependencies",
+                dependencies_facet(upstream_upper),
+            ),
+            run_event_fixture(
+                "42222222-2222-4222-8222-222222222222",
+                "dependencies-facet",
+                "jobDependencies",
+                dependencies_facet(upstream_upper.lower()),
+            ),
+            job_event_fixture(entry_upper, lineage_input_upper),
+            job_event_fixture(entry_upper.lower(), lineage_input_upper.lower()),
+            run_event_fixture(
+                "43333333-3333-4333-8333-333333333333",
+                "custom-facet",
+                "custom",
+                custom_facet_upper,
+            ),
+            run_event_fixture(
+                "43333333-3333-4333-8333-333333333333",
+                "custom-facet",
+                "custom",
+                custom_facet_lower,
+            ),
+        ]
+        facet_input = facet_root / "facet-uuid.ndjson"
+        facet_input.write_text(
+            "\n".join(
+                json.dumps(event, separators=(",", ":"))
+                for event in facet_events
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        facet_validation = run_cli(
+            args.moon,
+            ["validate-json", str(facet_input)],
+        )
+        expect(
+            facet_validation.returncode == 0
+            and json.loads(facet_validation.stdout)
+            == {
+                "schema": "moonlineage.validation-report.v1",
+                "valid": True,
+                "input_events": 8,
+                "run_events": 4,
+                "jobs": 4,
+                "datasets": 0,
+            },
+            "standard facet UUID references must canonicalize while custom "
+            "facet payloads remain case-sensitive: "
+            f"{facet_validation.stdout}\n{facet_validation.stderr}",
+        )
+        facet_snapshot = facet_root / "facet-uuid.snapshot.json"
+        facet_snapshot_result = run_cli(
+            args.moon,
+            ["snapshot", str(facet_input), str(facet_snapshot)],
+        )
+        expect(
+            facet_snapshot_result.returncode == 0
+            and facet_snapshot_result.stdout.strip()
+            == "snapshot: 5 OpenLineage events",
+            "standard facet UUID duplicates must collapse across all event "
+            "families in snapshots: "
+            f"{facet_snapshot_result.stdout}\n{facet_snapshot_result.stderr}",
+        )
+
     help_result = run_cli(args.moon, ["help"])
     expect(help_result.returncode == 0, "help must exit successfully")
     expect("MoonLineage" in help_result.stdout, "help output is missing")

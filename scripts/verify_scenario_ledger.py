@@ -43,6 +43,7 @@ CLI_SCENARIOS = [
     "cli/status-complete",
     "cli/status-json",
     "cli/uuid-case-run-identity",
+    "cli/standard-facet-uuid-identity",
     "cli/help",
     "cli/schema-compatible-warning",
     "cli/schema-breaking",
