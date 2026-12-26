@@ -441,3 +441,12 @@ confirmed defects were fixed and verified together before one patch release.
   column/report oracles and scale guards, OpenLineage schema and Python consumer
   checks, MoonFrame current-workspace default/native tests, benchmark smoke,
   and `moon package --list`.
+- Fix commit `4563db1e95e615607c6eab917d01f58482239d3e` passed
+  `moon publish --dry-run` and `moon publish` (`200 OK`). A clean exact-version
+  consumer installed `404-32/moonlineage@0.21.9`, matched all 40 committed
+  source/interface/manifest hashes, passed 5 default/native public API tests,
+  and passed all 18 installed CLI workflows. MoonFrame tests passed against
+  current source and the published `0.21.9` dependency on default/native
+  targets, followed by the full CSV/Parquet/OpenLineage, visible-overwrite,
+  read-only replacement, interruption-recovery, and failure checks. Evidence is
+  in [release-evidence-0.21.9.json](release-evidence-0.21.9.json).
