@@ -529,3 +529,20 @@ confirmed defects were fixed and verified together before one patch release.
   documentation.
 - Regression coverage now includes 136 core tests, 11 adapter tests in both
   current-source and published-dependency modes, and 419 executable scenarios.
+- Fix commit `a1b328d1aa7a90a2f83a31b4474ae0d78cb9522c` passed the complete
+  pre-publication gate once: toolchain minimum, interfaces, release build, fmt,
+  strict check, 136 core tests on default/Wasm GC/JS/native, package archive
+  extraction and six default/native consumer API tests, CLI/input/snapshot
+  matrices, 419-scenario ledger, all graph/chronology/schema/column/report
+  oracles and scale guards, OpenLineage 2.0.2 schema plus Python consumer
+  reconstruction, current-source adapter module tests, benchmark smoke, and
+  `moon package --list`.
+- `moon publish --dry-run` and `moon publish` returned server status `200 OK`.
+  A clean exact-version consumer installed `404-32/moonlineage@0.21.10`, matched
+  all 40 committed root/CLI/adapter file hashes, passed six default/native public
+  API tests and all eighteen installed CLI workflows. Current-source and
+  published-dependency MoonFrame tests both passed 11/11 on default and native,
+  followed by the full CSV/Parquet/OpenLineage, read-only, cleanup-fault,
+  UUID-case recovery, published-phase recovery, concurrency, and failure suite.
+  Evidence is in
+  [release-evidence-0.21.10.json](release-evidence-0.21.10.json).
