@@ -295,8 +295,8 @@ async fn main {
     }
     @env.exit(2)
   }
-  match commit_adapter_transaction(transaction) {
-    Ok(_) => ()
+  let commit_warnings = match commit_adapter_transaction(transaction) {
+    Ok(warnings) => warnings
     Err(message) => {
       match rollback_adapter_transaction(transaction) {
         Ok(_) =>
@@ -310,6 +310,9 @@ async fn main {
       }
       @env.exit(2)
     }
+  }
+  for warning in commit_warnings {
+    eprintln("adapter warning: \{diagnostic_label(warning)}")
   }
   println(
     "adapter: \{result.input_rows} input rows, \{result.output_rows} output rows, \{result.output_columns.length()} columns",

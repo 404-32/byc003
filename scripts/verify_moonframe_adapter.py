@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -1130,6 +1131,126 @@ def main() -> int:
                 f"breaking rollback state: {readonly_replace.stderr}"
             )
 
+        if os.name == "nt":
+            cleanup_dir = root / "cleanup-fault"
+            cleanup_dir.mkdir()
+            cleanup_parquet = cleanup_dir / "orders.parquet"
+            cleanup_events = cleanup_dir / "events.ndjson"
+            cleanup_parquet.write_bytes(b"P" * (4 * 1024 * 1024))
+            cleanup_events.write_bytes(b"E" * (16 * 1024 * 1024))
+            cleanup_run_id = "eeeeeeee-0000-4000-8000-000000000005"
+            cleanup_manifest_path = (
+                transaction_temp
+                / f"moonlineage-adapter-{cleanup_run_id}.txn.json"
+            )
+            holder: dict[str, object] = {}
+            stop_watching = threading.Event()
+
+            def watch_backup() -> None:
+                while not stop_watching.is_set() and "file" not in holder:
+                    if cleanup_manifest_path.exists():
+                        try:
+                            manifest_data = json.loads(
+                                cleanup_manifest_path.read_text(encoding="utf-8")
+                            )
+                            backup_path = Path(
+                                manifest_data["parquet"]["backup"]
+                            )
+                            holder["path"] = backup_path
+                        except (OSError, ValueError, KeyError):
+                            continue
+                        while (
+                            "path" in holder
+                            and not stop_watching.is_set()
+                            and "file" not in holder
+                        ):
+                            candidate = holder.get("path")
+                            if isinstance(candidate, Path) and candidate.exists():
+                                try:
+                                    holder["file"] = candidate.open("rb+")
+                                except OSError:
+                                    pass
+                            else:
+                                time.sleep(0.0002)
+                    else:
+                        time.sleep(0.0002)
+
+            watcher = threading.Thread(target=watch_backup, daemon=True)
+            watcher.start()
+            try:
+                cleanup_result = run(
+                    [
+                        args.moon,
+                        "run",
+                        "cmd/main",
+                        "--",
+                        str(FIXTURE),
+                        str(cleanup_parquet),
+                        str(cleanup_events),
+                        cleanup_run_id,
+                        "2026-12-22T22:10:00Z",
+                        "2026-12-22T22:11:00Z",
+                    ],
+                    ADAPTER,
+                )
+            finally:
+                stop_watching.set()
+                watcher.join(timeout=2)
+            held_backup = holder.get("file")
+            if not hasattr(held_backup, "close"):
+                raise AssertionError(
+                    "cleanup fault injection did not capture a live backup handle"
+                )
+            held_path = holder.get("path")
+            try:
+                if (
+                    "adapter: 4 input rows" not in cleanup_result.stdout
+                    or "adapter warning:" not in cleanup_result.stderr
+                    or "recovery record retained" not in cleanup_result.stderr
+                    or not cleanup_manifest_path.exists()
+                    or not isinstance(held_path, Path)
+                    or not held_path.exists()
+                ):
+                    raise AssertionError(
+                        "backup cleanup failure must be reported and retain a "
+                        f"published recovery record: {cleanup_result.stdout}\n"
+                        f"{cleanup_result.stderr}"
+                    )
+            finally:
+                held_backup.close()
+            cleanup_recovery = run(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    "recover",
+                    cleanup_run_id,
+                ],
+                ADAPTER,
+            )
+            recovered_events = [
+                json.loads(line)
+                for line in cleanup_events.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            if (
+                "adapter transaction recovered" not in cleanup_recovery.stdout
+                or cleanup_manifest_path.exists()
+                or not isinstance(held_path, Path)
+                or held_path.exists()
+                or list(cleanup_dir.glob(".moonlineage-tmp-*"))
+                or cleanup_parquet.read_bytes()[:4] != b"PAR1"
+                or not recovered_events
+                or any(
+                    event.get("run", {}).get("runId") != cleanup_run_id
+                    for event in recovered_events
+                )
+            ):
+                raise AssertionError(
+                    "published cleanup recovery must retain new outputs and remove backups"
+                )
+
         oversized_csv = root / "oversized.csv"
         with oversized_csv.open("wb") as stream:
             stream.seek(67_108_865)
@@ -1404,6 +1525,123 @@ def main() -> int:
             or existing_manifest.exists()
         ):
             raise AssertionError("existing-output transaction recovery failed")
+
+        case_recovery = root / "recover-uuid-case"
+        case_recovery.mkdir()
+        case_parquet = case_recovery / "orders.parquet"
+        case_events = case_recovery / "events.ndjson"
+        case_parquet_backup = case_recovery / ".old-orders.parquet"
+        case_events_backup = case_recovery / ".old-events.ndjson"
+        case_parquet.write_bytes(b"new-parquet")
+        case_events.write_bytes(b"new-events")
+        case_parquet_backup.write_bytes(b"old-parquet")
+        case_events_backup.write_bytes(b"old-events")
+        case_upper = "ABCDEF01-2345-4678-8ABC-0123456789AB"
+        case_manifest = (
+            transaction_temp / f"moonlineage-adapter-{case_upper}.txn.json"
+        )
+        case_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": case_upper,
+                    "phase": "prepared",
+                    "parquet": {
+                        "output": str(case_parquet.resolve()),
+                        "backup": str(case_parquet_backup.resolve()),
+                        "existed": True,
+                    },
+                    "events": {
+                        "output": str(case_events.resolve()),
+                        "backup": str(case_events_backup.resolve()),
+                        "existed": True,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        case_recovery_result = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                case_upper.lower(),
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter transaction recovered" not in case_recovery_result.stdout
+            or case_parquet.read_bytes() != b"old-parquet"
+            or case_events.read_bytes() != b"old-events"
+            or case_parquet_backup.exists()
+            or case_events_backup.exists()
+            or case_manifest.exists()
+        ):
+            raise AssertionError(
+                "UUID case variants must locate and recover the same manifest"
+            )
+
+        published_dir = root / "recover-published"
+        published_dir.mkdir()
+        published_parquet = published_dir / "orders.parquet"
+        published_events = published_dir / "events.ndjson"
+        published_parquet_backup = published_dir / ".old-orders.parquet"
+        published_events_backup = published_dir / ".old-events.ndjson"
+        published_parquet.write_bytes(b"committed-parquet")
+        published_events.write_bytes(b"committed-events")
+        published_parquet_backup.write_bytes(b"old-parquet")
+        published_events_backup.write_bytes(b"old-events")
+        published_run_id = "aaaaaaaa-0000-4000-8000-00000000000b"
+        published_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{published_run_id}.txn.json"
+        )
+        published_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": published_run_id,
+                    "phase": "published",
+                    "parquet": {
+                        "output": str(published_parquet.resolve()),
+                        "backup": str(published_parquet_backup.resolve()),
+                        "existed": True,
+                    },
+                    "events": {
+                        "output": str(published_events.resolve()),
+                        "backup": str(published_events_backup.resolve()),
+                        "existed": True,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        published_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                published_run_id,
+            ],
+            ADAPTER,
+        )
+        if (
+            "adapter transaction recovered" not in published_recovery.stdout
+            or published_parquet.read_bytes() != b"committed-parquet"
+            or published_events.read_bytes() != b"committed-events"
+            or published_parquet_backup.exists()
+            or published_events_backup.exists()
+            or published_manifest.exists()
+        ):
+            raise AssertionError(
+                "published-phase recovery must keep committed outputs and remove backups"
+            )
 
         recovery_partial = root / "recover-partial"
         recovery_partial.mkdir()

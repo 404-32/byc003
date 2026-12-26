@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.21.9`
+- 本次申报版本：`0.21.10`
 
 ## 项目定位
 
@@ -83,9 +83,9 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
-受限但真实可用的列级 SQL 血缘、135 个 MoonBit 核心测试、407 个去重独立场景、
+受限但真实可用的列级 SQL 血缘、136 个 MoonBit 核心测试、419 个去重独立场景、
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
-MoonFrame CSV→Parquet 适配与 10 个额外集成测试（临时当前源码工作区与已发布依赖双验证）、可复现端到端基准、
+MoonFrame CSV→Parquet 适配与 11 个额外集成测试（临时当前源码工作区与已发布依赖双验证）、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
 事件/快照双入口的离线 HTML/SVG 影响报告与纯文本 CLI 统一显式区分 namespace/name（可见控制字符转义、有界标签与列表、8 MiB 输出预算）、
 基于快照的六类查询与幂等 `snapshot-update` 合并、顺序无关去重指纹与
@@ -135,9 +135,14 @@ SQL 文本在分词前限制为 1 MiB。
 同时拒绝列级 SQL 保留字误用和 CLI 多余参数，补齐 OpenLineage 2.0.2 `oneOf`
 允许的 RunEvent `dataset`、DatasetEvent `run` 扩展无损保留，修正上游基准为空查询
 的问题，并让 DatasetEvent/JobEvent 独立消费者验证重建全部 Facet 容器。
-`0.21.8`/`0.21.9` 进一步补全标准及常用 SQL 保留字集合，并修复 Windows 只读
+`0.21.8`/`0.21.9` 进一步扩充标准及常用 SQL 保留字集合，并修复 Windows 只读
 已有输出在事务替换时被拒绝及旧备份清理失败的问题，使用清单跟踪的备份回退、
-回滚路径和 Windows 只读属性清理。
+回滚路径和 Windows 只读属性清理。随后三轮独立审查又发现：通用 CLI 与适配器
+直接 API 尚未支持 Windows 只读目标替换、同一全局 Run UUID 仍可被拆分到不同 Job、
+适配器恢复清单区分 UUID 大小写、提交后忽略备份清理错误、SQL 首列未走保留字检查，
+且“完整保留字/全程可见”的文档表述过强。`0.21.10` 集中修复上述问题，新增
+`published` 事务阶段、141 项保守保留字守卫、提交及恢复故障注入回归，并在发布文档
+中明确记录历史标签和仅注册表中间版本 `0.21.8` 的溯源边界。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 源码已按模型、图存储/摄取/查询、事件身份、JSON 编解码、URI、Schema、
@@ -152,7 +157,7 @@ MoonFrame CSV→Parquet 到影响查询、报告、快照和破坏性 Schema 阻
 持久化和重放，并提供进程内事件/任务/运行/数据集索引与有序邻接表；增量数据库
 存储、持久化二级索引及更大规模性能调优仍列入后续计划。
 
-验收产物包括：已发布至 Mooncakes 的 `0.21.9` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
+验收产物包括：已发布至 Mooncakes 的 `0.21.10` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及
 CI、README、架构、兼容范围、许可证、来源说明和
-`docs/release-evidence-0.21.9.json` 精确消费证据。
+`docs/release-evidence-0.21.10.json` 精确消费证据。

@@ -204,6 +204,138 @@ fn atomic_temp_path(path : String, attempt : Int32) -> String {
 }
 
 ///|
+async fn remove_replacement_backup(path : String) -> Result[Unit, String] {
+  if @path.sep == '\\' {
+    let exists = @fs.exists(path) catch { _ => false }
+    if exists {
+      ignore(
+        @process.run(
+          "attrib.exe",
+          ["-R", path],
+          stdout=@process.ProcessOutput::Discard,
+          stderr=@process.ProcessOutput::Discard,
+          no_console_window=true,
+        ),
+      )
+    }
+  }
+  @fs.remove(path, allow_missing=true) catch {
+    error => return Err(error.to_string())
+  }
+  Ok(())
+}
+
+///|
+async fn choose_replacement_backup(
+  path : String,
+  staging : String,
+) -> Result[String, String] {
+  let mut attempt = 0
+  while attempt < 128 {
+    let candidate = atomic_temp_path(path, attempt)
+    let key = normalize_path_case(candidate)
+    if key != normalize_path_case(path) && key != normalize_path_case(staging) {
+      let exists = @fs.exists(candidate) catch { _ => true }
+      if !exists {
+        return Ok(candidate)
+      }
+    }
+    attempt += 1
+  }
+  Err("no replacement backup path was available")
+}
+
+///|
+async fn publish_text_with_windows_readonly_fallback(
+  temporary : String,
+  path : String,
+  initial_error : String,
+) -> Unit {
+  if @path.sep != '\\' {
+    raise Failure::Failure(
+      "cannot replace text output \{path}: \{initial_error}",
+    )
+  }
+  let existing_kind = @fs.kind(path) catch {
+    error =>
+      raise Failure::Failure(
+        "cannot inspect replace-blocked output \{path}: \{error}",
+      )
+  }
+  if existing_kind != @fs.FileKind::Regular {
+    raise Failure::Failure(
+      "cannot replace text output \{path}: \{initial_error}",
+    )
+  }
+  let backup = match choose_replacement_backup(path, temporary) {
+    Ok(value) => value
+    Err(message) =>
+      raise Failure::Failure(
+        "cannot replace text output \{path}: \{initial_error}; \{message}",
+      )
+  }
+  @fs.rename(path, backup, replace=false) catch {
+    error =>
+      raise Failure::Failure(
+        "cannot replace text output \{path}: \{initial_error}; cannot move existing output: \{error}",
+      )
+  }
+  let published : Result[Unit, String] = Ok(
+    @fs.rename(temporary, path, replace=false),
+  ) catch {
+    error => Err(error.to_string())
+  }
+  match published {
+    Ok(_) => ()
+    Err(error) => {
+      @fs.rename(backup, path, replace=false) catch {
+        restore_error =>
+          raise Failure::Failure(
+            "cannot publish text output \{path}: \{error}; cannot restore backup \{backup}: \{restore_error}",
+          )
+      }
+      raise Failure::Failure(
+        "cannot publish text output \{path} from replacement staging: \{error}",
+      )
+    }
+  }
+  match remove_replacement_backup(backup) {
+    Ok(_) => ()
+    Err(cleanup_error) => {
+      let rolled_back : Result[Unit, String] = Ok(
+        @fs.rename(path, temporary, replace=false),
+      ) catch {
+        error => Err(error.to_string())
+      }
+      match rolled_back {
+        Ok(_) => {
+          @fs.rename(backup, path, replace=false) catch {
+            restore_error => {
+              @fs.rename(temporary, path, replace=false) catch {
+                _ => ()
+              }
+              raise Failure::Failure(
+                "text output was published but backup cleanup failed (\{cleanup_error}); restore failed (\{restore_error}); backup remains at \{backup}",
+              )
+            }
+          }
+          @fs.remove(temporary, allow_missing=true) catch {
+            _ => ()
+          }
+          raise Failure::Failure(
+            "text output replacement rolled back because backup cleanup failed: \{cleanup_error}",
+          )
+        }
+        Err(error) =>
+          raise Failure::Failure(
+            "text output was published but backup cleanup failed (\{cleanup_error}) and rollback staging failed (\{error}); backup remains at \{backup}",
+          )
+      }
+    }
+  }
+}
+
+///|
 async fn write_text_atomic(path : String, text : String) -> Unit {
   if is_coordination_lock_basename(@path.Path(path).basename().to_owned()) {
     raise Failure::Failure(
@@ -264,7 +396,18 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
   }
   file.close()
   file_closed = true
-  @fs.rename(temporary, path, replace=true)
+  let published : Result[Unit, String] = Ok(
+    @fs.rename(temporary, path, replace=true),
+  ) catch {
+    error => Err(error.to_string())
+  }
+  match published {
+    Ok(_) => ()
+    Err(initial_error) =>
+      publish_text_with_windows_readonly_fallback(
+        temporary, path, initial_error,
+      )
+  }
 }
 
 ///|

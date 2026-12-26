@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.21.10
+
+- Enforce OpenLineage's globally unique Run UUID contract within each graph:
+  canonical UUID variants now map to one run owner, reuse of the same Run UUID
+  by another job is rejected without mutating state, and CLI validation,
+  snapshot creation, snapshot update, and replay report the conflict explicitly.
+- Canonicalize RFC 9562 UUID case for adapter transaction manifest lookup and
+  recovery, including legacy uppercase manifest names on case-sensitive hosts.
+- Add an atomic `published` transaction phase. After both outputs are published,
+  backup-cleanup failures are reported as warnings, retain a recoverable
+  manifest, and `recover <run-id>` finishes cleanup without rolling committed
+  outputs back. Normal successful commits still remove every temporary file.
+- Extend Windows read-only replacement beyond the adapter CLI transaction:
+  generic CLI atomic outputs and the direct MoonFrame Parquet API use tracked
+  same-directory fallback with restore-on-failure and cleanup handling.
+- Expand the SQL reserved-keyword guard from 118 to 141 entries, including
+  `LEADING`, `TRAILING`, `LATERAL`, `ONLY`, `TABLESAMPLE`, `VARIADIC`, and
+  catalog/schema keywords, and reject reserved words in the first unqualified
+  projection position as well as qualified columns, aliases, and tables.
+- Correct documentation scope: clarify the brief Windows read-only visibility
+  window, describe the conservative SQL deny-list without claiming dialect-wide
+  completeness, and record why historic `v0.21.1`-`v0.21.6` tags lack re-added
+  docs and why registry-only `0.21.8` was superseded rather than promoted.
+- Add cross-job UUID, generic CLI/direct adapter read-only replacement,
+  transaction UUID-case recovery, published-phase recovery, and live Windows
+  backup-cleanup fault regressions. The suite now has 136 core tests, 11 adapter
+  tests, and 419 executable scenarios.
+
 ## 0.21.9
 
 - Clear the Windows read-only attribute with `attrib.exe -R` before removing
@@ -13,8 +41,8 @@
 
 ## 0.21.8
 
-- Complete the reserved SQL keyword rejection set for unquoted identifiers,
-  covering additional standard and common keywords such as `CHECK`, `COLUMN`,
+- Expand the reserved SQL keyword rejection set to 118 entries for unquoted
+  identifiers, covering additional standard and common keywords such as `CHECK`, `COLUMN`,
   `CONSTRAINT`, `SCHEMA`, `PROCEDURE`, `TRIGGER`, `MERGE`, `TRUNCATE`,
   `RETURNING`, `TRANSACTION`, and `PREPARE`.
 - Replace existing adapter outputs on Windows even when they carry the

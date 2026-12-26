@@ -18,6 +18,7 @@ priv struct AdapterTransaction {
   manifest_path : String
   parquet : AdapterTransactionOutput
   events : AdapterTransactionOutput
+  published : Bool
 }
 
 ///|
@@ -64,6 +65,38 @@ fn transaction_run_id_is_safe(value : String) -> Bool {
 }
 
 ///|
+fn transaction_run_id_is_uuid(value : String) -> Bool {
+  if value.length() != 36 {
+    return false
+  }
+  let units = value.code_units()
+  let mut index = 0
+  while index < 36 {
+    let unit = units[index]
+    let hyphen = index == 8 || index == 13 || index == 18 || index == 23
+    if hyphen {
+      if unit.to_int() != 45 {
+        return false
+      }
+    } else if !((unit.to_int() >= 48 && unit.to_int() <= 57) ||
+      (unit.to_int() >= 65 && unit.to_int() <= 70) ||
+      (unit.to_int() >= 97 && unit.to_int() <= 102)) {
+      return false
+    }
+    index += 1
+  }
+  true
+}
+
+///|
+fn transaction_run_id_key(value : String) -> String {
+  if !transaction_run_id_is_uuid(value) {
+    return value
+  }
+  transaction_lock_casefold(value)
+}
+
+///|
 fn transaction_manifest_path_for_run(run_id : String) -> Result[String, String] {
   if !transaction_run_id_is_safe(run_id) {
     return Err("invalid transaction run id")
@@ -73,7 +106,11 @@ fn transaction_manifest_path_for_run(run_id : String) -> Result[String, String] 
     Some(directory) =>
       Ok(
         @path.Path(directory)
-        .join(@path.Path("moonlineage-adapter-\{run_id}.txn.json"))
+        .join(
+          @path.Path(
+            "moonlineage-adapter-\{transaction_run_id_key(run_id)}.txn.json",
+          ),
+        )
         .to_string(),
       )
   }
@@ -91,9 +128,11 @@ fn transaction_output_json(entry : AdapterTransactionOutput) -> Json {
 
 ///|
 fn transaction_json(transaction : AdapterTransaction) -> Json {
+  let phase = if transaction.published { "published" } else { "prepared" }
   Json::object({
     "schema": Json::string(ADAPTER_TRANSACTION_SCHEMA),
     "runId": Json::string(transaction.run_id),
+    "phase": Json::string(phase),
     "parquet": transaction_output_json(transaction.parquet),
     "events": transaction_output_json(transaction.events),
   })
@@ -356,7 +395,7 @@ async fn find_overlapping_transaction(
   defer entries.close()
   let prefix = "moonlineage-adapter-"
   let suffix = ".txn.json"
-  let current_name = "\{prefix}\{current_run_id}\{suffix}"
+  let current_name = "\{prefix}\{transaction_run_id_key(current_run_id)}\{suffix}"
   while true {
     let entry = match entries.next(include_hidden=true) {
       Some(value) => value
@@ -384,8 +423,9 @@ async fn find_overlapping_transaction(
       Ok(value) => value
       Err(_) => continue
     }
-    if normalize_temp_case(name) !=
-      normalize_temp_case("\{prefix}\{transaction.run_id}\{suffix}") {
+    let expected_name = "\{prefix}\{transaction_run_id_key(transaction.run_id)}\{suffix}"
+    if transaction_lock_casefold(name) !=
+      transaction_lock_casefold(expected_name) {
       continue
     }
     let referenced = [

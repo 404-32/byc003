@@ -101,6 +101,18 @@ fn decode_adapter_transaction(
   if normalize_temp_case(parquet.output) == normalize_temp_case(events.output) {
     return Err("$: transaction outputs must be distinct")
   }
+  let published = match object.get("phase") {
+    None => false
+    Some(String(value)) =>
+      if value == "prepared" {
+        false
+      } else if value == "published" {
+        true
+      } else {
+        return Err("$.phase: expected prepared or published")
+      }
+    Some(_) => return Err("$.phase: expected string")
+  }
   if !transaction_paths_pairwise_distinct([
       parquet.output,
       parquet.backup,
@@ -113,7 +125,7 @@ fn decode_adapter_transaction(
       "$: transaction outputs and backups must use distinct paths, including staging paths",
     )
   }
-  Ok({ run_id, manifest_path: "", parquet, events, })
+  Ok({ run_id, manifest_path: "", parquet, events, published, })
 }
 
 ///|
@@ -170,6 +182,35 @@ async fn create_transaction_manifest(
       return Err(
         "transaction manifest already exists or cannot be published: \{error}",
       )
+    }
+  }
+  Ok(())
+}
+
+///|
+async fn update_transaction_manifest(
+  transaction : AdapterTransaction,
+) -> Result[Unit, String] {
+  let text = transaction_json(transaction).stringify(indent=2)
+  let directory = @path.Path(transaction.manifest_path).dirname().to_string()
+  let temporary = @path.Path(directory)
+    .join(@path.Path(".moonlineage-txn-\{random_suffix()}.tmp"))
+    .to_string()
+  @fs.write_text(
+    temporary,
+    text,
+    sync=@fs.Full,
+    create_mode=@fs.CreateMode::CreateNew,
+    permission=0o600,
+  ) catch {
+    error => return Err("cannot stage transaction manifest update: \{error}")
+  }
+  @fs.rename(temporary, transaction.manifest_path, replace=true) catch {
+    error => {
+      @fs.remove(temporary, allow_missing=true) catch {
+        _ => ()
+      }
+      return Err("cannot publish transaction manifest update: \{error}")
     }
   }
   Ok(())
@@ -272,6 +313,7 @@ async fn prepare_adapter_transaction(
       stage: events_stage,
       existed: events_existed,
     },
+    published: false,
   }
   match
     validate_transaction_paths_distinct_os(
@@ -510,9 +552,42 @@ async fn rollback_adapter_transaction(
 }
 
 ///|
-async fn commit_adapter_transaction(
+async fn finalize_published_transaction(
   transaction : AdapterTransaction,
 ) -> Result[Unit, String] {
+  let mut failure : String? = None
+  for entry in [transaction.parquet, transaction.events] {
+    for path in [entry.stage, entry.backup] {
+      if !path.is_empty() {
+        match remove_transaction_file(path) {
+          Ok(_) => ()
+          Err(message) =>
+            if failure is None {
+              failure = Some(
+                "cannot remove published-transaction artifact \{path}: \{message}",
+              )
+            }
+        }
+      }
+    }
+  }
+  match failure {
+    Some(message) => return Err(message)
+    None => ()
+  }
+  @fs.remove(transaction.manifest_path, allow_missing=false) catch {
+    error =>
+      return Err(
+        "cannot remove published transaction manifest \{transaction.manifest_path}: \{error}",
+      )
+  }
+  Ok(())
+}
+
+///|
+async fn commit_adapter_transaction(
+  transaction : AdapterTransaction,
+) -> Result[Array[String], String] {
   let reserved = [
     transaction.manifest_path,
     transaction.parquet.output,
@@ -577,15 +652,42 @@ async fn commit_adapter_transaction(
         }
     }
   }
-  @fs.remove(transaction.manifest_path, allow_missing=false) catch {
-    error => return Err("cannot finalize transaction manifest: \{error}")
+  let published_transaction = {
+    run_id: transaction.run_id,
+    manifest_path: transaction.manifest_path,
+    parquet: transaction.parquet,
+    events: transaction.events,
+    published: true,
   }
+  match update_transaction_manifest(published_transaction) {
+    Ok(_) => ()
+    Err(message) => return Err(message)
+  }
+  let warnings : Array[String] = []
   for entry in [transaction.parquet, transaction.events] {
     if entry.existed {
-      ignore(remove_transaction_file(entry.backup))
+      match remove_transaction_file(entry.backup) {
+        Ok(_) => ()
+        Err(message) =>
+          warnings.push(
+            "outputs are committed but backup cleanup failed for \{entry.backup}: \{message}",
+          )
+      }
     }
   }
-  Ok(())
+  if warnings.is_empty() {
+    @fs.remove(transaction.manifest_path, allow_missing=false) catch {
+      error =>
+        warnings.push(
+          "outputs are committed but the completed manifest could not be removed: \{error}",
+        )
+    }
+  } else {
+    warnings.push(
+      "recovery record retained for run \{transaction.run_id}; rerun recover after the cleanup blocker is released",
+    )
+  }
+  Ok(warnings)
 }
 
 ///|
@@ -675,8 +777,47 @@ async fn read_transaction_manifest_text(
 }
 
 ///|
+async fn locate_transaction_manifest(run_id : String) -> Result[String, String] {
+  let canonical = match transaction_manifest_path_for_run(run_id) {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  let canonical_exists = @fs.exists(canonical) catch { _ => false }
+  if canonical_exists {
+    return Ok(canonical)
+  }
+  let directory = @path.Path(canonical).dirname().to_string()
+  let raw_legacy = @path.Path(directory)
+    .join(@path.Path("moonlineage-adapter-\{run_id}.txn.json"))
+    .to_string()
+  let legacy_exists = @fs.exists(raw_legacy) catch { _ => false }
+  if transaction_lock_casefold(raw_legacy) !=
+    transaction_lock_casefold(canonical) &&
+    legacy_exists {
+    return Ok(raw_legacy)
+  }
+  let expected = transaction_lock_casefold(
+    "moonlineage-adapter-\{transaction_run_id_key(run_id)}.txn.json",
+  )
+  let entries = @fs.opendir(directory) catch { _ => return Ok(canonical) }
+  defer entries.close()
+  while true {
+    match entries.next(include_hidden=true) {
+      Some(entry) =>
+        if transaction_lock_casefold(entry.name) == expected {
+          return Ok(
+            @path.Path(directory).join(@path.Path(entry.name)).to_string(),
+          )
+        }
+      None => break
+    }
+  }
+  Ok(canonical)
+}
+
+///|
 async fn recover_adapter_transaction(run_id : String) -> Result[String, String] {
-  let manifest_path = match transaction_manifest_path_for_run(run_id) {
+  let manifest_path = match locate_transaction_manifest(run_id) {
     Ok(value) => value
     Err(message) => return Err(message)
   }
@@ -695,7 +836,8 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
     Ok(value) => value
     Err(message) => return Err("invalid transaction manifest: \{message}")
   }
-  if transaction.run_id != run_id {
+  if transaction_run_id_key(transaction.run_id) !=
+    transaction_run_id_key(run_id) {
     return Err("transaction manifest run id does not match the requested run")
   }
   let with_manifest = {
@@ -703,6 +845,7 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
     manifest_path,
     parquet: transaction.parquet,
     events: transaction.events,
+    published: transaction.published,
   }
   if !transaction_paths_pairwise_distinct([
       manifest_path,
@@ -742,7 +885,12 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
     Err(message) => return Err(message)
   }
   defer close_adapter_output_locks(output_locks)
-  match rollback_adapter_transaction(with_manifest) {
+  let recovery = if with_manifest.published {
+    finalize_published_transaction(with_manifest)
+  } else {
+    rollback_adapter_transaction(with_manifest)
+  }
+  match recovery {
     Ok(_) => Ok(manifest_path)
     Err(message) => Err(message)
   }

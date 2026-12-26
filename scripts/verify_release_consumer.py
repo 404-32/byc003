@@ -216,6 +216,38 @@ test "published graph views detach mutable event containers" {
   }
   assert_eq(graph.snapshot_json_text(), before)
 }
+
+///|
+test "published global Run UUID ownership is enforced" {
+  let graph = @moonlineage.LineageGraph::new()
+  let lower = "abcdef01-2345-4678-8abc-0123456789ab"
+  let upper = "ABCDEF01-2345-4678-8ABC-0123456789AB"
+  let start = @moonlineage.LineageEvent::new(
+    "2026-12-21T10:00:00Z",
+    "https://github.com/404-32/byc003",
+    @moonlineage.Start,
+    lower,
+    @moonlineage.JobId::new("check", "owner-a"),
+    [],
+    [],
+  )
+  let conflicting = @moonlineage.LineageEvent::new(
+    "2026-12-21T10:01:00Z",
+    "https://github.com/404-32/byc003",
+    @moonlineage.Complete,
+    upper,
+    @moonlineage.JobId::new("check", "owner-b"),
+    [],
+    [],
+  )
+  assert_true(graph.apply(start))
+  match graph.apply_openlineage_event_checked(@moonlineage.Run(conflicting)) {
+    Ok(_) => fail("cross-job Run UUID reuse was accepted")
+    Err(_) => ()
+  }
+  assert_eq(graph.loaded_event_count(), 1)
+  assert_eq(graph.event_count(), 1)
+}
 """
 
 
@@ -288,7 +320,7 @@ def main() -> int:
         )
         run([args.moon, "check", "--deny-warn"], consumer)
         test_result = run([args.moon, "test"], consumer)
-        if "Total tests: 5, passed: 5, failed: 0." not in test_result.stdout:
+        if "Total tests: 6, passed: 6, failed: 0." not in test_result.stdout:
             raise AssertionError(
                 f"published consumer tests did not all pass:\n{test_result.stdout}"
             )
@@ -297,7 +329,7 @@ def main() -> int:
             consumer,
         )
         if (
-            "Total tests: 5, passed: 5, failed: 0."
+            "Total tests: 6, passed: 6, failed: 0."
             not in native_test_result.stdout
         ):
             raise AssertionError(

@@ -406,8 +406,10 @@ confirmed defects were fixed and verified together before one patch release.
   accepted common standard keywords such as `CHECK`, `COLUMN`, `CONSTRAINT`,
   `SCHEMA`, `PROCEDURE`, `TRIGGER`, `MERGE`, `TRUNCATE`, `RETURNING`,
   `TRANSACTION`, and `PREPARE` as unquoted table, column, or alias names.
-  The complete standard/common set is now rejected and covered by core and
-  CLI regressions.
+  The table was expanded to 118 entries and covered by core and CLI
+  regressions. The later `0.21.10` three-pass audit corrected the
+  “complete set” wording, expanded the guard to 141 entries, and fixed the
+  first-unqualified-projection bypass.
 - **P2 Windows read-only output replacement:** staging a replacement for an
   existing file with the Windows read-only attribute attempted `rename` over
   the protected destination, failed publication, and then rollback could not
@@ -471,3 +473,59 @@ confirmed defects were fixed and verified together before one patch release.
   so no additional product version was created. Remaining watch items are
   platform file metadata preservation for unusual existing destinations and
   database-backed scale beyond the documented in-memory snapshot boundary.
+
+## 2026-12-26 three-pass audit and 0.21.10 remediation
+
+### Pass 1: implementation, invariants, and release reconciliation
+
+- Re-ran the earlier six candidates from the current `main` and reproduced all
+  of them: generic CLI read-only replacement exited `2`; a canonical Run UUID
+  assigned to two jobs validated as two runs; seven standard/common SQL words
+  were accepted; `v0.21.8` had no tag/Release/evidence file while registry
+  `0.21.8` remained installable; `v0.21.1`-`v0.21.6` trees lacked their re-added
+  documents; and post-publication backup cleanup errors were ignored.
+- Traced the writable boundaries through root CLI I/O, the direct MoonFrame
+  Parquet API, the adapter staged CLI, and the transaction manifest. Only the
+  adapter CLI had a Windows read-only fallback.
+- Traced Run identity through normalization, source-event buckets, run lookup,
+  status queries, snapshot replay, CLI validation, and snapshot updates. The
+  index key included the job, contradicting OpenLineage 2.0.2's documented
+  globally unique `runId`.
+
+### Pass 2: new adversarial and fault-injection cases
+
+- Held the manifest-tracked Parquet backup open during a real Windows adapter
+  commit. Before remediation the process exited `0`, emitted no warning, removed
+  the manifest, and left the hidden backup behind permanently.
+- Polled the destination while replacing read-only Adapter CLI outputs and
+  observed the Parquet path absent for 20 polling intervals between the backup
+  move and stage publication. This confirmed that the README's unconditional
+  “readable throughout” claim was too broad.
+- Recovered a synthetic legacy uppercase UUID manifest using a lowercase RFC
+  9562 spelling. Recovery failed before remediation even on Windows and would
+  also miss the filename entirely on case-sensitive hosts.
+- Added direct negative SQL probes at the start of an unqualified projection.
+  This exposed a second parser gap: the first projection word bypassed the
+  reserved-word validator, so even table-listed words such as `SELECT leading`
+  were accepted without a dot qualifier.
+- Rechecked the 141-word guard against standard/common keyword lists and kept it
+  explicitly conservative rather than claiming dialect-wide exhaustiveness.
+
+### Pass 3: candidate consolidation and false-positive control
+
+- Confirmed the global UUID defect at the graph boundary, not in JSON decoding:
+  individual events remain schema-valid, while `apply_openlineage_event_checked`
+  and every CLI/snapshot ingestion path now reject cross-job reassignment.
+- Confirmed cleanup failure is a commit-finalization problem: fixing it requires
+  an atomic `published` phase so recovery can distinguish rollback from
+  post-commit cleanup. No backup cleanup result remains ignored.
+- Treated immutable historical tag trees and withdrawn registry `0.21.8` as
+  provenance/documentation defects. They are recorded explicitly in README,
+  ACCEPTANCE, and release policy rather than rewriting published history.
+- Centralized fixes: canonical global run ownership; checked event ingestion;
+  SQL 141-word guard plus first-projection validation; root CLI and direct
+  Parquet read-only fallback; UUID-case manifest lookup; published transaction
+  phase and visible cleanup warnings/recovery; honest visibility and keyword
+  documentation.
+- Regression coverage now includes 136 core tests, 11 adapter tests in both
+  current-source and published-dependency modes, and 419 executable scenarios.

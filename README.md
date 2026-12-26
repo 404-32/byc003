@@ -1,14 +1,14 @@
 # MoonLineage
 
 [![CI](https://github.com/404-32/byc003/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/404-32/byc003/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/404-32/byc003?display_name=tag&sort=semver&color=4f46e5)](https://github.com/404-32/byc003/releases/tag/v0.21.9)
-[![Mooncakes](https://img.shields.io/badge/Mooncakes-404--32%2Fmoonlineage%400.21.9-0ea5e9)](https://mooncakes.io/package/404-32/moonlineage)
+[![Release](https://img.shields.io/github/v/release/404-32/byc003?display_name=tag&sort=semver&color=4f46e5)](https://github.com/404-32/byc003/releases/tag/v0.21.10)
+[![Mooncakes](https://img.shields.io/badge/Mooncakes-404--32%2Fmoonlineage%400.21.10-0ea5e9)](https://mooncakes.io/package/404-32/moonlineage)
 [![License](https://img.shields.io/github/license/404-32/byc003?color=22c55e)](LICENSE)
 [![MoonBit](https://img.shields.io/badge/MoonBit-1.0.0--rc1%2B-7c3aed)](https://www.moonbitlang.com/)
 
-**Release:** [GitHub Release v0.21.9](https://github.com/404-32/byc003/releases/tag/v0.21.9) ·
-**Package:** [404-32/moonlineage@0.21.9](https://mooncakes.io/package/404-32/moonlineage) ·
-**Evidence:** [release-evidence-0.21.9.json](docs/release-evidence-0.21.9.json)
+**Release:** [GitHub Release v0.21.10](https://github.com/404-32/byc003/releases/tag/v0.21.10) ·
+**Package:** [404-32/moonlineage@0.21.10](https://mooncakes.io/package/404-32/moonlineage) ·
+**Evidence:** [audit and release verification](docs/audits.md)
 
 MoonLineage is an OpenLineage-compatible data lineage graph and change-impact
 analysis library written primarily in MoonBit.
@@ -108,14 +108,15 @@ GitHub Actions installs MoonBit's explicit stable `pre-release` channel on
 Windows and Unix. `scripts/check_toolchain.py` enforces the compiler minimum
 and can also verify `MOONBIT_EXPECTED_VERSION` during an exact local audit.
 
-The core suite has 135 meaningful tests on the default target, Wasm GC, JS, and
-native targets. The adapter verifier also runs 10 MoonFrame tests both in a
+The core suite has 136 meaningful tests on the default target, Wasm GC, JS, and
+native targets. The adapter verifier also runs 11 MoonFrame tests both in a
 temporary current-source workspace and against published dependencies, and the
-formal scenario ledger contains 407 de-duplicated executable scenarios.
+formal scenario ledger contains 419 de-duplicated executable scenarios.
 The package archive verifier extracts the generated Mooncakes ZIP and reruns
-strict checking, all 135 tests, event/snapshot report workflows, and five
+strict checking, all 136 tests, event/snapshot report workflows, and six
 default/native public API tests from a separate local consumer workspace.
-The `0.21.9` release completed the feature-free audit passes and fresh-consumer
+The `0.21.10` release completed the three-pass audit, centralized defect fixes,
+new fault-injection regressions, and fresh-consumer
 registry gate; the maturity parity criteria are satisfied for this declared
 scope. It includes the offline HTML/SVG report, snapshot-backed reporting,
 package self-containment checks, and the hardening batch recorded in the
@@ -162,6 +163,8 @@ The current foundation includes:
   illegal minutes and unknown/future dates are rejected.
 - UUID run identities are compared case-insensitively per RFC 9562 while source
   events preserve each original spelling for lossless snapshots and replay.
+  A canonical Run UUID has one global job owner within a graph; reuse by a
+  different job is rejected instead of being split into contradictory runs.
 - Standard OpenLineage `ParentRunFacet`, `JobDependenciesRunFacet`, and
   `LineageFacet` UUID references share the same canonical event identity across
   Run, Job, and Dataset events, while opaque custom-facet `runId` strings remain
@@ -182,12 +185,16 @@ The current foundation includes:
   instead of racing.
 - MoonFrame adapter updates stage and sync both new files before publication,
   copy existing outputs to backups without hiding them, and replace each output
-  with an atomic rename. Existing outputs therefore remain readable throughout
-  a successful update; interruption before publication leaves them unchanged
-  and recovery removes staged files.
+  with an atomic rename. Writable existing outputs remain readable throughout a
+  successful update. Windows read-only fallback necessarily moves the old output
+  to its tracked backup before publishing the replacement, so the destination
+  name can be briefly absent during that fallback; interruption before
+  publication leaves old outputs recoverable, and recovery removes staged files.
 - CLI round-trip and snapshot outputs are written with a synced temporary file
   and atomic replacement, preventing interrupted writes from truncating the
   previously valid output, including Windows max-path output directories.
+  Windows read-only destinations use a tracked same-directory fallback and
+  restore the old output if publishing or backup cleanup fails.
   Staging data is written through the exclusively reserved file handle rather
   than reopening its path.
 - Strict CLI dataset queries reject unknown targets instead of returning a
@@ -254,10 +261,10 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.21.9
+moon add 404-32/moonlineage@0.21.10
 ```
 
-The published `0.21.9` package includes the offline `report` command, snapshot
+The published `0.21.10` package includes the offline `report` command, snapshot
 queries, and the verified release workflows described in this file.
 
 Build from source:
@@ -395,7 +402,7 @@ Optional output schema facets use the OpenLineage schema shape:
 
 ## Development roadmap
 
-Both numerical maturity thresholds are exceeded. The `0.21.9` release is the
+Both numerical maturity thresholds are exceeded. The `0.21.10` release is the
 latest verified Mooncakes edition. Subsequent development focuses on
 correctness and release hardening: review production, CLI, adapter,
 verification, packaging, and documentation areas; construct adversarial cases;
@@ -431,6 +438,9 @@ defects rather than repeating green suites whose inputs have not changed.
   offending item. CLI snapshot replay enforces the same 10,000-event limit.
 - Producer and facet metadata accept ASCII RFC 3986 URIs, not arbitrary
   colon-containing text or non-ASCII IRIs.
+- The column-lineage guard rejects the documented 141-keyword standard/common
+  deny-list. It is a deterministic conservative set, not a claim that every SQL
+  dialect uses the same reserved-word list.
 - JSON text and programmatic decoder inputs are limited to 256 nested
   object/array levels; snapshots allow 258 levels because the root object and
   `events` array wrap each event.
@@ -468,10 +478,22 @@ defects rather than repeating green suites whose inputs have not changed.
   before decoding.
   Coordination-lock and transaction-manifest basenames are reserved from CLI
   outputs.
+  After both files publish, the manifest atomically records the `published`
+  phase before backups are removed. Cleanup failures are reported and retain a
+  `published` recovery record; `recover <run-id>` finishes cleanup without
+  rolling committed outputs back. UUID recovery accepts RFC 9562 letter-case
+  variants, including legacy uppercase manifest names.
   Direct `run_dataframe_adapter` callers still receive events for their own
   publication and are responsible for coordinating that second write;
   `run_dataframe_adapter_staged` lets callers use the same staging contract
   while retaining logical dataset identity.
+  Direct Parquet publication also handles an existing Windows read-only output
+  and rolls back if replacement-backup cleanup fails.
+- Historical provenance caveat: tags `v0.21.1` through `v0.21.6` were rewritten
+  during an earlier history-cleanup request and no longer contain the later
+  re-added project documents; `0.21.8` was a registry-only intermediate release
+  superseded by `0.21.9` and intentionally has no promoted release tag. Current
+  and future releases carry complete docs, evidence, tag, and Release records.
 
 ## Project documents
 

@@ -8,9 +8,9 @@ cached package state.
 
 `scripts/verify_package_archive.py` first builds the local archive with
 `moon package --list`, extracts it into a fresh directory, checks every packaged
-source bytes and CLI/example document, then runs strict checking, all 135 tests,
+source bytes and CLI/example document, then runs strict checking, all 136 tests,
 default+native event report generation, snapshot creation, default+native
-snapshot-backed reporting, and five default/native public API tests from a
+snapshot-backed reporting, and six default/native public API tests from a
 separate local workspace consumer.
 
 `scripts/verify_release_consumer.py` performs this check:
@@ -24,12 +24,12 @@ separate local workspace consumer.
    package manifest, and nested adapter source against the committed `HEAD` Git
    blob, avoiding false mismatches from Windows CRLF working-tree checkout
    normalization.
-7. Runs strict checking and five public API tests in the consumer, covering
+7. Runs strict checking and six public API tests in the consumer, covering
    graph queries, static-event idempotency, static-job status, defensive
    source-event snapshots, parsed-JSON schema decoding, exact decimal integer
    validation, mixed-family decoder rejection, graph view immutability, and
    Python-consumer timestamp compatibility. The
-   same five public API tests are also executed on the native target.
+   same six public API tests are also executed on the native target.
 8. Executes the installed CLI from the exact downloaded package archive through
    `demo`, `validate`, `validate-json`, `impact`, `impact-json`, offline HTML
    `report`, `upstream`, `upstream-json`, `status`, `status-json`, `roundtrip`,
@@ -62,3 +62,15 @@ The command exits nonzero when:
 - an installed CLI command fails or returns unexpected output;
 
 No timing threshold is involved. Network access to Mooncakes is required.
+
+## Historical provenance notes
+
+- `v0.21.1` through `v0.21.6` were rewritten during an earlier history-cleanup
+  request. Their trees retain release evidence JSON but not the project
+  documents that were re-added from `v0.21.7` onward.
+- Mooncakes `0.21.8` was published as an intermediate candidate and superseded
+  by `0.21.9` after post-publication cleanup verification found the issue
+  documented in the changelog. It is intentionally not promoted with a tag or
+  GitHub Release.
+- `v0.21.7`, `v0.21.9`, and all subsequent promoted releases have complete
+  documentation, tag, Release, Mooncakes, CI, and exact-consumer evidence.

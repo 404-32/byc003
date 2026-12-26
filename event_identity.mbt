@@ -866,9 +866,8 @@ fn job_lookup_key(id : JobId) -> String {
 }
 
 ///|
-fn run_lookup_key(run_id : String, job : JobId) -> String {
-  let canonical = canonical_run_id(run_id)
-  "\{canonical.length()}:\{canonical}:\{job_lookup_key(job)}"
+fn run_lookup_key(run_id : String) -> String {
+  canonical_run_id(run_id)
 }
 
 ///|
@@ -880,10 +879,20 @@ fn find_job(graph : LineageGraph, id : JobId) -> Int32 {
 }
 
 ///|
-fn find_run(graph : LineageGraph, run_id : String, job : JobId) -> Int32 {
-  match graph.run_indices.get(run_lookup_key(run_id, job)) {
+fn find_run_any(graph : LineageGraph, run_id : String) -> Int32 {
+  match graph.run_indices.get(run_lookup_key(run_id)) {
     Some(index) => index
     None => -1
+  }
+}
+
+///|
+fn find_run(graph : LineageGraph, run_id : String, job : JobId) -> Int32 {
+  let index = find_run_any(graph, run_id)
+  if index >= 0 && graph.runs[index].job == job {
+    index
+  } else {
+    -1
   }
 }
 
@@ -928,7 +937,7 @@ fn update_run_state(
   event : LineageEvent,
   ingestion_order : Int32,
 ) -> Unit {
-  let run_index = find_run(graph, event.run_id, event.job)
+  let run_index = find_run_any(graph, event.run_id)
   let event_time_key = parse_event_time(event.event_time)
   if run_index >= 0 {
     let run = graph.runs[run_index]
@@ -959,10 +968,7 @@ fn update_run_state(
       lifecycle_ingestion_order: ingestion_order,
       has_lifecycle_event: event.state != Other,
     })
-    graph.run_indices.set(
-      run_lookup_key(event.run_id, event.job),
-      new_run_index,
-    )
+    graph.run_indices.set(run_lookup_key(event.run_id), new_run_index)
   }
 }
 

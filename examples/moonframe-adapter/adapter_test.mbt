@@ -329,3 +329,67 @@ async test "library run rejects non-regular and missing inputs before output" {
   }
   assert_false(@fs.exists(missing_output) catch { _ => true })
 }
+
+///|
+async test "direct adapter replaces an existing read-only Parquet output" {
+  let root = "_build/moonframe_adapter"
+  let directory = "\{root}/readonly-direct"
+  @fs.mkdir(directory, recursive=true, allow_existing=true)
+  let input = "\{directory}/orders.csv"
+  let output = "\{directory}/orders.parquet"
+  @fs.remove(output, allow_missing=true) catch {
+    _ => ()
+  }
+  @moonframe.write_csv(
+    input,
+    @moonframe.DataFrame::DataFrame([
+      @moonframe.Series::from_strings("order_id", ["A", "B"]),
+      @moonframe.Series::from_strings("customer_id", ["c1", "c2"]),
+      @moonframe.Series::from_ints("amount", [10, 20]),
+      @moonframe.Series::from_strings("status", ["paid", "paid"]),
+    ]),
+  )
+  @fs.write_text(output, "old-readonly-parquet")
+  if @path.sep == '\\' {
+    ignore(
+      @process.run(
+        "attrib.exe",
+        ["+R", output],
+        stdout=@process.ProcessOutput::Discard,
+        stderr=@process.ProcessOutput::Discard,
+        no_console_window=true,
+      ),
+    )
+  } else {
+    @fs.chmod(output, 0o444) catch {
+      _ => ()
+    }
+  }
+  let result = @adapter.run_dataframe_adapter(
+    input, output, "99999999-9999-4999-8999-999999999999", "2026-12-25T22:00:00Z",
+    "2026-12-25T22:01:00Z",
+  )
+  match result {
+    Ok(value) => assert_eq(value.output_rows, 2)
+    Err(message) => fail("read-only direct output was not replaced: \{message}")
+  }
+  assert_true(@fs.exists(output) catch { _ => false })
+  let entries = @fs.opendir(directory) catch {
+    error => {
+      fail("cannot inspect read-only replacement directory: \{error}")
+      return
+    }
+  }
+  defer entries.close()
+  let mut leftovers = 0
+  while true {
+    match entries.next(include_hidden=true) {
+      Some(entry) =>
+        if entry.name.has_prefix(".moonlineage-parquet-") {
+          leftovers += 1
+        }
+      None => break
+    }
+  }
+  assert_eq(leftovers, 0)
+}

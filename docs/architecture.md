@@ -55,6 +55,10 @@ length-prefixed identity keys preserve
 arbitrary namespace and name contents without delimiter collisions.
 `contains_dataset` resolves target existence directly through the dataset index,
 and `job_status` examines only the requested job's indexed runs.
+Run UUIDs are indexed canonically and globally: one canonical UUID owns one job
+within a graph, and reuse by another job is rejected before any graph mutation.
+The checked event-application API reports conflicts, while the compatibility
+`apply` method returns `false`.
 All graph internal fields are private. `apply`, `apply_job_event`, and
 `apply_dataset_event` deep-copy event containers, `source_events` returns
 deep-copied views, and event/dataset constructors recursively detach schema and
@@ -89,6 +93,9 @@ near-limit valid queries remain linear instead of rescanning prior projections
 or joined sources. Keywords and identifier comparisons are ASCII
 case-insensitive, while source-table, output, and input-column spellings
 preserve the first written form in reports.
+The 141-entry standard/common deny-list applies to tables, aliases, qualified
+columns, and the first unqualified projection position; it is documented as a
+conservative cross-dialect guard rather than an exhaustive SQL standard claim.
 
 ### CLI layer
 
@@ -127,7 +134,11 @@ semantically identical for consumers. CLI and adapter output staging files are
 created exclusively before writing, then atomically renamed after the event
 stream is synced or the staged Parquet file is reopened and validated. Text
 staging writes through the exclusively created file handle before syncing,
-closing, and renaming.
+closing, and renaming. On Windows a replace-blocked regular destination uses a
+tracked same-directory fallback: move the old file aside, publish with a
+non-replacing rename, then clear the read-only attribute and remove the backup;
+publish or cleanup failures restore the old file when possible and never
+silently discard the backup.
 Staging paths use short fixed-prefix names in the destination directory instead
 of appending long suffixes to near-limit output basenames. When a Windows
 destination parent is near `MAX_PATH`, root CLI and adapter staging switch to
@@ -153,8 +164,12 @@ the system temporary directory and hold them through publication or recovery,
 so overlapping different-run publications cannot mix Parquet and event pairs.
 Valid incomplete transaction manifests with overlapping outputs block new runs
 until recovered; the temporary directory is streamed rather than sorted into
-one in-memory listing. Coordination-lock and transaction-manifest basenames
-are reserved from CLI outputs. Programmatic events are depth-checked,
+one in-memory listing. After both outputs publish, the manifest is atomically
+rewritten with `phase: "published"` before backup cleanup. Cleanup failures are
+reported and retain the published manifest so `recover` only completes cleanup;
+prepared-phase recovery still rolls back. Manifest lookup canonicalizes RFC 9562
+UUID case and also finds legacy uppercase names. Coordination-lock and
+transaction-manifest basenames are reserved from CLI outputs. Programmatic events are depth-checked,
 finite-number checked, and normalized through the official decoders before
 graph state stores them. Core
 tests and CLI demos run on native in addition to

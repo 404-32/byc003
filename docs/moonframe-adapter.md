@@ -13,12 +13,12 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
 MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is
-declared as `404-32/moonlineage@0.21.9`. To prevent adapter changes from
+declared as `404-32/moonlineage@0.21.10`. To prevent adapter changes from
 silently bypassing the library under review without making root builds depend
 on MoonFrame, the module verifier copies the repository into a temporary
 workspace mapping the adapter to current local source. It also copies the
 adapter into an isolated temporary project and runs the same tests through the
-published `0.21.9` dependency, preserving both checks.
+published `0.21.10` dependency, preserving both checks.
 
 ## Run
 
@@ -102,6 +102,9 @@ the same metadata, path, and destination-parent/regular-file contracts for
 direct library callers; the staged API keeps lineage dataset identity on the
 logical output path while writing to a distinct physical staging path;
 identical or OS-equivalent input/output paths fail before CSV data is read.
+On Windows, direct `run_dataframe_adapter` publication also handles an existing
+read-only Parquet destination through a tracked same-directory fallback and
+restores it if publication or backup cleanup fails.
 Run-time ordering resolves known RFC 3339 `:60` leap seconds between `:59` and
 the next minute for both legacy published parsers and the current normalized
 parser. The same known-IERS-date policy and illegal-minute rejection described
@@ -119,7 +122,15 @@ completed stage. On Windows, if an existing read-only output blocks the direct
 rename, the transaction moves it into its manifest-tracked backup, publishes
 the staged file, and cleans the backup after commit; rollback quarantines a
 replace-blocked destination through its tracked stage path before restoring.
-Handled failures restore any replaced output automatically.
+That fallback has a brief path-absence window between the two renames, unlike a
+direct atomic replacement over a writable file. Handled failures restore any
+replaced output automatically.
+After both outputs publish, the manifest is atomically rewritten with
+`phase: "published"` before backup cleanup. A cleanup failure is reported as an
+adapter warning, retains that published manifest, and `recover <run-id>` only
+finishes cleanup while keeping the committed outputs. Prepared manifests still
+roll back to the previous pair. RFC 9562 UUID case variants address the same
+manifest, including legacy uppercase names.
 On interruption, `moon run cmd/main -- recover <run-id>` validates the
 resolved manifest paths, restores replaced outputs, removes staging files, and
 deletes the manifest. Manifest, output, backup, and staging paths must be
@@ -167,7 +178,7 @@ It also runs the adapter against a CSV missing `customer_id` and requires:
 - an actionable `customer_id` diagnostic;
 - no lineage event file on failure.
 
-`scripts/verify_moonframe_adapter_module.py` runs the nested module's ten tests
+`scripts/verify_moonframe_adapter_module.py` runs the nested module's eleven tests
 against a verifier-built temporary workspace with current source and an
 isolated published dependency on both the default target and native in
 Windows/Linux CI, where a platform C compiler is available. The
@@ -181,7 +192,9 @@ an illegal future second `60` is rejected before outputs are created. The
 nullable-data test contains missing
 `order_id` and `amount` keys plus a missing non-key `customer_id`; it verifies
 that only key-null rows are dropped, the retained rows and values survive
-Parquet write/reopen, and the remaining non-key null is preserved.
+Parquet write/reopen, and the remaining non-key null is preserved. A direct API
+test replaces an existing read-only Parquet destination and checks that no
+replacement staging files remain.
 `scripts/verify_moonframe_adapter.py` also runs one full CSV-to-Parquet CLI
 workflow on native, validates both emitted events against the official
 OpenLineage schema, and proves a hardlink alias leaves the CSV bytes unchanged
@@ -193,7 +206,8 @@ collisions (including case-equivalent paths on case-insensitive filesystems),
 cross-role backup collisions, a backup alias to the manifest itself, oversized
 or changing manifest bounds, overlapping and misnamed stale transactions,
 output paths colliding with coordination lock paths, read-only lock files on
-POSIX, owner-only manifest permissions, and empty temporary-directory
+POSIX, owner-only manifest permissions, UUID-case recovery, published-phase
+recovery, live Windows backup-cleanup fault visibility, and empty temporary-directory
 environment fallback/failure behavior. Deeply nested corrupt manifests are
 ignored during overlap scans and fail explicitly on recovery before JSON-tree
 allocation. A big-input/small-input concurrency
@@ -209,8 +223,8 @@ targets.
 `scripts/verify_moonframe_adapter_module.py` checks both resolutions in
 temporary directories: a generated workspace member against current local
 source and an isolated copy against published
-`404-32/moonlineage@0.21.9`. Both run strict checks, 10 default-target tests,
-and 10 native tests.
+`404-32/moonlineage@0.21.10`. Both run strict checks, 11 default-target tests,
+and 11 native tests.
 
 ## Dependencies and licensing
 

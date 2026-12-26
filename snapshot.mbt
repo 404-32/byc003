@@ -57,7 +57,11 @@ pub fn replay_snapshot_json(value : Json) -> Result[LineageGraph, String] {
       Ok(value) => value
       Err(message) => return Err("$.events[\{index}]: \{message}")
     }
-    graph.apply_openlineage_event(event)
+    match graph.apply_openlineage_event_checked(event) {
+      Ok(_) => ()
+      Err(message) =>
+        return Err("$.events[\{index}]: event rejected: \{message}")
+    }
     index += 1
   }
   Ok(graph)

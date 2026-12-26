@@ -240,8 +240,8 @@ is a capability threshold, not an exact line-count copy:
 - the final gate is repeated through three consecutive feature-free audit runs.
 
 The 80-test core threshold was reached on 2026-12-14 and the suite now
-contains 135 tests after the 2026-12-26 boundary audit, including native CI
-coverage. The formal ledger contains 407 de-duplicated executable scenarios,
+contains 136 tests after the 2026-12-26 three-pass audit, including native CI
+coverage. The formal ledger contains 419 de-duplicated executable scenarios,
 including
 independent chronology, schema, wide-schema, generated-SQL, SQL-scale,
 snapshot, graph, graph-ingest-scale, graph-run-scale, and stress oracles. The
@@ -357,11 +357,19 @@ interruption recoverable, rejects reserved SQL identifiers and trailing
 `demo`/`help` arguments, preserves schema-valid RunEvent `dataset` and
 DatasetEvent `run` extensions, benchmarks full upstream traversal, and
 reconstructs all variant facet containers in independent consumer checks.
-Further boundary review completed the reserved SQL keyword set and fixed
+Further boundary review expanded the reserved SQL keyword set and fixed
 pre-publication replacement of existing Windows read-only outputs, including
 manifest-tracked fallback and rollback handling; `0.21.8` carries those fixes.
-The maturity parity criteria are claimed only for the latest corrected
-`0.21.9` release within its declared scope.
+Three subsequent independent passes found that those fixes were narrower than
+claimed: generic CLI and direct adapter writers still failed on Windows
+read-only targets, a canonical Run UUID could be reassigned across jobs,
+adapter recovery was UUID-case-sensitive, backup cleanup failures were ignored
+after the manifest was removed, and the SQL keyword coverage/release wording
+overstated its scope. `0.21.10` centralizes fixes for all five areas, adds a
+published transaction phase and fault-injection regressions, and records the
+historic tag/registry provenance boundaries explicitly. The maturity parity
+criteria are claimed only for the latest corrected `0.21.10` release within its
+declared scope.
 
 ## Project verification gate
 

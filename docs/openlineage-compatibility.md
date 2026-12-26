@@ -57,6 +57,9 @@ MoonLineage currently supports the three OpenLineage core event families:
   classification while adjacent large integers remain distinct. RunEvent
   fingerprints and equality canonicalize the RFC 9562 UUID letter case, so
   case-only duplicates count once without altering the stored source event.
+  Within a graph, one canonical Run UUID has one job owner; reusing that UUID
+  for another job is rejected because the schema identifies it as globally
+  unique, and CLI validation/snapshot paths report the conflicting event index.
   The canonical UUID view also applies to standard `ParentRunFacet`,
   `JobDependenciesRunFacet`, and `LineageFacet` references in Run, Job, and
   Dataset events, identified by their official facet `_schemaURL`; opaque

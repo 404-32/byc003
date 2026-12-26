@@ -73,21 +73,25 @@ fn sql_word_equals(left : String, right : String) -> Bool {
 ///|
 fn sql_reserved_keyword(value : String) -> Bool {
   let keywords = [
-    "ALL", "ALTER", "ANALYZE", "AND", "ANY", "AS", "ASC", "AUTHORIZATION", "BETWEEN",
-    "BOTH", "BY", "CALL", "CASE", "CAST", "CHECK", "COLLATE", "COLLATION", "COLUMN",
-    "COMMENT", "COMMIT", "CONFLICT", "CONSTRAINT", "CREATE", "CROSS", "CURRENT_DATE",
-    "CURRENT_TIME", "CURRENT_TIMESTAMP", "CURRENT_USER", "DATABASE", "DEALLOCATE",
-    "DEFAULT", "DELETE", "DESC", "DESCRIBE", "DISTINCT", "DO", "DROP", "ELSE", "END",
-    "ESCAPE", "EXCEPT", "EXECUTE", "EXISTS", "EXPLAIN", "FALSE", "FETCH", "FOR",
-    "FOREIGN", "FROM", "FULL", "GRANT", "GROUP", "HAVING", "ILIKE", "IN", "INDEX",
-    "INNER", "INSERT", "INTERSECT", "INTO", "IS", "ISNULL", "JOIN", "LEFT", "LIKE",
-    "LIMIT", "LOCALTIME", "LOCALTIMESTAMP", "MERGE", "NATURAL", "NOT", "NOTNULL",
-    "NULL", "OFFSET", "ON", "OR", "ORDER", "OUTER", "OVER", "PARTITION", "PREPARE",
-    "PRIMARY", "PROCEDURE", "QUALIFY", "RECURSIVE", "REFERENCES", "RETURNING", "REVOKE",
-    "RIGHT", "ROLLBACK", "SAVEPOINT", "SCHEMA", "SELECT", "SESSION_USER", "SET",
-    "SIMILAR", "SOME", "START", "SYSTEM_USER", "TABLE", "TEMPORARY", "THEN", "TO",
-    "TRANSACTION", "TRIGGER", "TRUE", "TRUNCATE", "UNION", "UNIQUE", "UPDATE", "USER",
-    "USING", "VALUES", "VIEW", "WHEN", "WHERE", "WINDOW", "WITH",
+    "ALL", "ALTER", "ANALYZE", "AND", "ANY", "ARRAY", "AS", "ASC", "ASYMMETRIC",
+    "AUTHORIZATION", "BETWEEN", "BOTH", "BY", "CALL", "CASE", "CAST", "CHECK", "COLLATE",
+    "COLLATION", "COLUMN", "COMMENT", "COMMIT", "CONFLICT", "CONCURRENTLY", "CONSTRAINT",
+    "CREATE", "CROSS", "CUBE", "CURRENT_CATALOG", "CURRENT_DATE", "CURRENT_PATH",
+    "CURRENT_ROLE", "CURRENT_SCHEMA", "CURRENT_TIME", "CURRENT_TIMESTAMP", "CURRENT_USER",
+    "DATABASE", "DEALLOCATE", "DEFAULT", "DELETE", "DESC", "DESCRIBE", "DISTINCT",
+    "DO", "DROP", "ELSE", "END", "ESCAPE", "EXCEPT", "EXECUTE", "EXISTS", "EXPLAIN",
+    "FALSE", "FETCH", "FOR", "FOREIGN", "FREEZE", "FROM", "FULL", "GRANT", "GROUP",
+    "GROUPING", "HAVING", "ILIKE", "IN", "INDEX", "INNER", "INSERT", "INTERSECT",
+    "INTO", "IS", "ISNULL", "JOIN", "LATERAL", "LEADING", "LEFT", "LIKE", "LIMIT",
+    "LOCALTIME", "LOCALTIMESTAMP", "MATCH", "MERGE", "NATURAL", "NOT", "NOTNULL",
+    "NULL", "OFFSET", "ON", "ONLY", "OR", "ORDER", "OUTER", "OVER", "OVERLAPS", "PARTITION",
+    "PLACING", "PREPARE", "PRIMARY", "PROCEDURE", "QUALIFY", "RECURSIVE", "REFERENCES",
+    "RETURNING", "REVOKE", "RIGHT", "ROLLBACK", "ROLLUP", "SAVEPOINT", "SCHEMA",
+    "SELECT", "SESSION_USER", "SET", "SIMILAR", "SOME", "START", "SYMMETRIC", "SYSTEM_USER",
+    "TABLE", "TABLESAMPLE", "TEMPORARY", "THEN", "TO", "TRAILING", "TRANSACTION",
+    "TRIGGER", "TRUE", "TRUNCATE", "UNION", "UNIQUE", "UNKNOWN", "UPDATE", "USER",
+    "USING", "VALUES", "VARIADIC", "VERBOSE", "VIEW", "WHEN", "WHERE", "WINDOW",
+    "WITH",
   ]
   for keyword in keywords {
     if sql_word_equals(value, keyword) {
@@ -306,7 +310,14 @@ fn SqlParser::parse_projection(self : SqlParser) -> Result[Projection, String] {
       return Err(
         "unsupported SQL construct: SELECT *; list output columns explicitly",
       )
-    Some(Word(value)) => value
+    Some(Word(value)) =>
+      if sql_reserved_keyword(value) {
+        return Err(
+          "reserved SQL keyword '\{value}' cannot be used as an unquoted identifier",
+        )
+      } else {
+        value
+      }
     _ => return Err("expected output column")
   }
   self.index += 1

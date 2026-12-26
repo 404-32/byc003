@@ -144,9 +144,9 @@ def main() -> int:
 
         run([args.moon, "check", "--deny-warn"], module_root)
         test_result = run([args.moon, "test"], module_root)
-        if "135, passed: 135, failed: 0." not in test_result.stdout:
+        if "136, passed: 136, failed: 0." not in test_result.stdout:
             raise AssertionError(
-                f"packed archive core tests did not report 135/135:\n"
+                f"packed archive core tests did not report 136/136:\n"
                 f"{test_result.stdout}"
             )
 
@@ -292,9 +292,9 @@ def main() -> int:
             [args.moon, "test", "-p", "404-32/releasecheck"],
             consumer,
         )
-        if "Total tests: 5, passed: 5, failed: 0." not in consumer_tests.stdout:
+        if "Total tests: 6, passed: 6, failed: 0." not in consumer_tests.stdout:
             raise AssertionError(
-                "packed archive public API tests did not report 5/5:\n"
+                "packed archive public API tests did not report 6/6:\n"
                 f"{consumer_tests.stdout}"
             )
         consumer_native = run(
@@ -308,17 +308,17 @@ def main() -> int:
             ],
             consumer,
         )
-        if "Total tests: 5, passed: 5, failed: 0." not in consumer_native.stdout:
+        if "Total tests: 6, passed: 6, failed: 0." not in consumer_native.stdout:
             raise AssertionError(
-                "packed archive native public API tests did not report 5/5:\n"
+                "packed archive native public API tests did not report 6/6:\n"
                 f"{consumer_native.stdout}"
             )
 
     print(
         f"MoonLineage package archive: {len(expected_files)} source files, "
-        "CLI/example docs, check, 135 tests, default+native event/snapshot "
+        "CLI/example docs, check, 136 tests, default+native event/snapshot "
         "reports, and "
-        "5 default+native consumer API tests passed"
+        "6 default+native consumer API tests passed"
     )
     return 0
 

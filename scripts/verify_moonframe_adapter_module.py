@@ -117,9 +117,9 @@ def verify_checkout(moon: str) -> None:
             ["test", "-p", "404-32/moonlineage_moonframe_adapter"],
             adapter_copy,
         )
-        if "Total tests: 10, passed: 10, failed: 0." not in tests.stdout:
+        if "Total tests: 11, passed: 11, failed: 0." not in tests.stdout:
             raise AssertionError(
-                "current-source MoonFrame adapter tests did not report 10/10 "
+                "current-source MoonFrame adapter tests did not report 11/11 "
                 f"passing:\n{tests.stdout}"
             )
         native_tests = checked(
@@ -133,10 +133,10 @@ def verify_checkout(moon: str) -> None:
             ],
             adapter_copy,
         )
-        if "Total tests: 10, passed: 10, failed: 0." not in native_tests.stdout:
+        if "Total tests: 11, passed: 11, failed: 0." not in native_tests.stdout:
             raise AssertionError(
                 "current-source MoonFrame adapter native tests did not "
-                f"report 10/10 passing:\n{native_tests.stdout}"
+                f"report 11/11 passing:\n{native_tests.stdout}"
             )
 
 
@@ -152,7 +152,7 @@ def verify_published_dependency(moon: str) -> None:
         tree = checked(moon, ["tree"], isolated)
         dependency = moonlineage_tree_line(tree.stdout)
         if (
-            "404-32/moonlineage@0.21.9" not in dependency
+            "404-32/moonlineage@0.21.10" not in dependency
             or "(local " in dependency
             or "[workspace member]" in dependency
         ):
@@ -167,9 +167,9 @@ def verify_published_dependency(moon: str) -> None:
             ["test", "-p", "404-32/moonlineage_moonframe_adapter"],
             isolated,
         )
-        if "Total tests: 10, passed: 10, failed: 0." not in tests.stdout:
+        if "Total tests: 11, passed: 11, failed: 0." not in tests.stdout:
             raise AssertionError(
-                "published-dependency adapter tests did not report 10/10 "
+                "published-dependency adapter tests did not report 11/11 "
                 f"passing:\n{tests.stdout}"
             )
         native_tests = checked(
@@ -183,10 +183,10 @@ def verify_published_dependency(moon: str) -> None:
             ],
             isolated,
         )
-        if "Total tests: 10, passed: 10, failed: 0." not in native_tests.stdout:
+        if "Total tests: 11, passed: 11, failed: 0." not in native_tests.stdout:
             raise AssertionError(
                 "published-dependency adapter native tests did not report "
-                f"10/10 passing:\n{native_tests.stdout}"
+                f"11/11 passing:\n{native_tests.stdout}"
             )
 
 

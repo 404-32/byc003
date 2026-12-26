@@ -204,6 +204,41 @@ REJECTED = [
         "SELECT schema.id FROM orders AS schema",
         "reserved SQL keyword 'schema'",
     ),
+    (
+        "reserved-leading-column",
+        "SELECT leading FROM orders",
+        "reserved SQL keyword 'leading'",
+    ),
+    (
+        "reserved-trailing-column",
+        "SELECT trailing FROM orders",
+        "reserved SQL keyword 'trailing'",
+    ),
+    (
+        "reserved-lateral-table",
+        "SELECT lateral.id FROM orders AS lateral",
+        "reserved SQL keyword 'lateral'",
+    ),
+    (
+        "reserved-only-alias",
+        "SELECT only.id FROM orders AS only",
+        "reserved SQL keyword 'only'",
+    ),
+    (
+        "reserved-tablesample-column",
+        "SELECT a.tablesample FROM orders AS a",
+        "reserved SQL keyword 'tablesample'",
+    ),
+    (
+        "reserved-variadic-column",
+        "SELECT variadic FROM orders",
+        "reserved SQL keyword 'variadic'",
+    ),
+    (
+        "reserved-current-catalog-column",
+        "SELECT current_catalog FROM orders",
+        "reserved SQL keyword 'current_catalog'",
+    ),
 ]
 
 RESOURCE = [

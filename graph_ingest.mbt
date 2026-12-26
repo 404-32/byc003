@@ -1,17 +1,31 @@
 ///|
-pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
+fn normalize_run_event(event : LineageEvent) -> Result[LineageEvent, String] {
   if parse_event_time(event.event_time) is Invalid ||
     !lineage_event_within_encoded_depth(event) {
-    return false
+    return Err("invalid or over-depth RunEvent")
   }
-  let event = match decode_run_event(encode_run_event(event)) {
+  decode_run_event(encode_run_event(event))
+}
+
+///|
+fn LineageGraph::apply_run_event_checked(
+  self : LineageGraph,
+  event : LineageEvent,
+) -> Result[Bool, String] {
+  let event = match normalize_run_event(event) {
     Ok(value) => value
-    Err(_) => return false
+    Err(message) => return Err(message)
   }
   let lookup_source = Run(event)
   let source_key = source_event_bucket_key(lookup_source)
   if contains_source_event(self, lookup_source, source_key) {
-    return false
+    return Ok(false)
+  }
+  let existing_run = find_run_any(self, event.run_id)
+  if existing_run >= 0 && self.runs[existing_run].job != event.job {
+    return Err(
+      "runId is already associated with another job; RFC 9562 run identities are global",
+    )
   }
   let source_event = Run(event)
   let ingestion_order = self.next_event_order
@@ -70,26 +84,39 @@ pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
       register_job_edge(self.output_jobs, output, new_job_index)
     }
   }
-  true
+  Ok(true)
 }
 
 ///|
-pub fn LineageGraph::apply_job_event(
-  self : LineageGraph,
-  event : JobEvent,
-) -> Unit {
+pub fn LineageGraph::apply(self : LineageGraph, event : LineageEvent) -> Bool {
+  match self.apply_run_event_checked(event) {
+    Ok(accepted) => accepted
+    Err(_) => false
+  }
+}
+
+///|
+fn normalize_job_event(event : JobEvent) -> Result[JobEvent, String] {
   if parse_event_time(event.event_time) is Invalid ||
     !job_event_within_encoded_depth(event) {
-    return
+    return Err("invalid or over-depth JobEvent")
   }
-  let event = match decode_job_event(encode_job_event(event)) {
+  decode_job_event(encode_job_event(event))
+}
+
+///|
+fn LineageGraph::apply_job_event_checked(
+  self : LineageGraph,
+  event : JobEvent,
+) -> Result[Bool, String] {
+  let event = match normalize_job_event(event) {
     Ok(value) => value
-    Err(_) => return
+    Err(message) => return Err(message)
   }
   let lookup_source = Job(event)
   let source_key = source_event_bucket_key(lookup_source)
   if contains_source_event(self, lookup_source, source_key) {
-    return
+    return Ok(false)
   }
   let source_event = Job(event)
   record_source_event(self, source_event, source_key)
@@ -139,6 +166,47 @@ pub fn LineageGraph::apply_job_event(
       register_job_edge(self.output_jobs, output, new_job_index)
     }
   }
+  Ok(true)
+}
+
+///|
+pub fn LineageGraph::apply_job_event(
+  self : LineageGraph,
+  event : JobEvent,
+) -> Unit {
+  ignore(self.apply_job_event_checked(event))
+}
+
+///|
+fn normalize_dataset_event(
+  event : DatasetEvent,
+) -> Result[DatasetEvent, String] {
+  if parse_event_time(event.event_time) is Invalid ||
+    !dataset_event_within_encoded_depth(event) {
+    return Err("invalid or over-depth DatasetEvent")
+  }
+  decode_dataset_event(encode_dataset_event(event))
+}
+
+///|
+fn LineageGraph::apply_dataset_event_checked(
+  self : LineageGraph,
+  event : DatasetEvent,
+) -> Result[Bool, String] {
+  let event = match normalize_dataset_event(event) {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  let lookup_source = Dataset(event)
+  let source_key = source_event_bucket_key(lookup_source)
+  if contains_source_event(self, lookup_source, source_key) {
+    return Ok(false)
+  }
+  let source_event = Dataset(event)
+  record_source_event(self, source_event, source_key)
+  self.loaded_event_count += 1
+  add_unique_dataset(self, event.dataset.id)
+  Ok(true)
 }
 
 ///|
@@ -146,23 +214,7 @@ pub fn LineageGraph::apply_dataset_event(
   self : LineageGraph,
   event : DatasetEvent,
 ) -> Unit {
-  if parse_event_time(event.event_time) is Invalid ||
-    !dataset_event_within_encoded_depth(event) {
-    return
-  }
-  let event = match decode_dataset_event(encode_dataset_event(event)) {
-    Ok(value) => value
-    Err(_) => return
-  }
-  let lookup_source = Dataset(event)
-  let source_key = source_event_bucket_key(lookup_source)
-  if contains_source_event(self, lookup_source, source_key) {
-    return
-  }
-  let source_event = Dataset(event)
-  record_source_event(self, source_event, source_key)
-  self.loaded_event_count += 1
-  add_unique_dataset(self, event.dataset.id)
+  ignore(self.apply_dataset_event_checked(event))
 }
 
 ///|
@@ -170,9 +222,20 @@ pub fn LineageGraph::apply_openlineage_event(
   self : LineageGraph,
   event : OpenLineageEvent,
 ) -> Unit {
+  ignore(self.apply_openlineage_event_checked(event))
+}
+
+///|
+/// Applies one normalized event and distinguishes idempotent duplicates from
+/// invalid cross-event identities. `Ok(false)` means the exact source event was
+/// already present; `Err` means it was rejected without mutating graph state.
+pub fn LineageGraph::apply_openlineage_event_checked(
+  self : LineageGraph,
+  event : OpenLineageEvent,
+) -> Result[Bool, String] {
   match event {
-    Run(event) => ignore(self.apply(event))
-    Job(event) => self.apply_job_event(event)
-    Dataset(event) => self.apply_dataset_event(event)
+    Run(event) => self.apply_run_event_checked(event)
+    Job(event) => self.apply_job_event_checked(event)
+    Dataset(event) => self.apply_dataset_event_checked(event)
   }
 }

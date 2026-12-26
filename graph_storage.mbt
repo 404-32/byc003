@@ -10,6 +10,8 @@ struct LineageGraph {
   input_jobs : Map[String, Array[Int32]]
   output_jobs : Map[String, Array[Int32]]
   runs : Array[RunRecord]
+  // Keyed by canonical Run UUID only. A Run UUID is globally unique and cannot
+  // belong to two different jobs within one graph.
   run_indices : Map[String, Int32]
   mut next_event_order : Int32
   mut loaded_event_count : Int32

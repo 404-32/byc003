@@ -44,7 +44,9 @@ Replay rejects:
   event input cap for envelope fields and event separators);
 - merged snapshot output above 67,174,400 bytes, rejected before replacing the
   destination;
-- invalid nested events, with the failing array index in the diagnostic.
+- invalid nested events, with the failing array index in the diagnostic;
+- a Run UUID reassigned to another job, with the conflicting `$.events[index]`
+  and an explicit global run-identity diagnostic.
 
 ## CLI
 
@@ -69,7 +71,8 @@ through the 4,096-entry shard table. A full regeneration therefore cannot
 interleave with an in-place update, and parallel updates are applied in
 sequence without losing batches. `snapshot-update`
 loads and verifies both inputs before writing, preserves the original
-ingestion order, de-duplicates exact semantic duplicates, and never replaces
+ingestion order, de-duplicates exact semantic duplicates, rejects cross-job Run
+UUID conflicts, and never replaces
 the destination when validation or the output budget fails. Snapshot updates
 remain whole-file rewrites;
 merging concurrent streams into a shared distinct destination from an

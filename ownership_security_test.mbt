@@ -551,6 +551,50 @@ test "UUID case variants share one run identity and preserve source events" {
 }
 
 ///|
+test "same canonical Run UUID cannot be reassigned to another job" {
+  let lower = "abcdef01-2345-4678-8abc-0123456789ab"
+  let upper = "ABCDEF01-2345-4678-8ABC-0123456789AB"
+  let job_a = @moonlineage.JobId::new("check", "uuid-owner-a")
+  let job_b = @moonlineage.JobId::new("check", "uuid-owner-b")
+  let graph = @moonlineage.LineageGraph::new()
+  let start = @moonlineage.LineageEvent::new(
+    "2026-12-20T10:00:00Z",
+    "https://example.com/producer",
+    @moonlineage.Start,
+    lower,
+    job_a,
+    [],
+    [],
+  )
+  let conflicting_complete = @moonlineage.LineageEvent::new(
+    "2026-12-20T10:01:00Z",
+    "https://example.com/producer",
+    @moonlineage.Complete,
+    upper,
+    job_b,
+    [],
+    [],
+  )
+  assert_true(graph.apply(start))
+  match
+    graph.apply_openlineage_event_checked(
+      @moonlineage.Run(conflicting_complete),
+    ) {
+    Ok(_) => fail("expected cross-job Run UUID reuse to fail")
+    Err(message) =>
+      assert_true(message.contains("already associated with another job"))
+  }
+  assert_false(graph.apply(conflicting_complete))
+  assert_eq(graph.event_count(), 1)
+  assert_eq(graph.loaded_event_count(), 1)
+  assert_eq(graph.job_count(), 1)
+  assert_true(graph.job_status(job_b) is None)
+  let status_a = graph.job_status(job_a).unwrap()
+  assert_eq(status_a.lifecycle_state, @moonlineage.Active)
+  assert_eq(status_a.active_runs, 1)
+}
+
+///|
 test "standard facet UUID references share event identity without altering custom facets" {
   let parent_upper =
     #|{"eventType":"START","eventTime":"2026-12-25T15:00:00Z","producer":"https://example.com/producer","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent","run":{"runId":"21111111-1111-4111-8111-111111111111","facets":{"parent":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet","run":{"runId":"2AAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA","facets":{"jobDependencies":{"_producer":"https://example.com/producer","_schemaURL":"https://openlineage.io/spec/facets/1-0-1/JobDependenciesRunFacet.json#/$defs/JobDependenciesRunFacet","upstream":[{"job":{"namespace":"parent-up","name":"job"},"run":{"runId":"2ABABABA-ABAB-4ABA-8ABA-ABABABABABAB"}}]}}},"job":{"namespace":"parent","name":"job"},"root":{"run":{"runId":"2BBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"},"job":{"namespace":"root","name":"job"}}}}},"job":{"namespace":"check","name":"facet-uuid-case"}}

@@ -483,6 +483,82 @@ def main() -> int:
             f"{uuid_case_validation.stdout}\n{uuid_case_validation.stderr}",
         )
 
+    with tempfile.TemporaryDirectory(prefix="moonlineage-cross-job-uuid-") as owner_temp:
+        owner_input = Path(owner_temp) / "cross-job.ndjson"
+        owner_lower = "abcdef01-2345-4678-8abc-0123456789ab"
+        owner_upper = owner_lower.upper()
+        same_run = {
+            "eventTime": "2026-12-20T10:00:00Z",
+            "producer": "https://example.com/producer",
+            "schemaURL": (
+                "https://openlineage.io/spec/2-0-2/"
+                "OpenLineage.json#/$defs/RunEvent"
+            ),
+        }
+        owner_events = [
+            {
+                **same_run,
+                "eventType": "START",
+                "run": {"runId": owner_lower},
+                "job": {"namespace": "compat", "name": "owner-a"},
+            },
+            {
+                **same_run,
+                "eventType": "COMPLETE",
+                "run": {"runId": owner_upper},
+                "job": {"namespace": "compat", "name": "owner-b"},
+            },
+        ]
+        owner_input.write_text(
+            "".join(
+                json.dumps(event, separators=(",", ":")) + "\n"
+                for event in owner_events
+            ),
+            encoding="utf-8",
+        )
+        for command in ("validate", "validate-json"):
+            conflict_result = run_cli(args.moon, [command, str(owner_input)])
+            expect(
+                conflict_result.returncode == 2
+                and conflict_result.stdout == ""
+                and "already associated with another job" in conflict_result.stderr,
+                f"{command} must reject a globally reused Run UUID: "
+                f"{conflict_result.stdout}\n{conflict_result.stderr}",
+            )
+        conflict_snapshot = Path(owner_temp) / "conflict.snapshot.json"
+        conflict_snapshot_result = run_cli(
+            args.moon,
+            ["snapshot", str(owner_input), str(conflict_snapshot)],
+        )
+        expect(
+            conflict_snapshot_result.returncode == 2
+            and not conflict_snapshot.exists(),
+            "snapshot creation must reject conflicting Run UUID owners: "
+            f"{conflict_snapshot_result.stdout}\n{conflict_snapshot_result.stderr}",
+        )
+        conflict_snapshot.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.snapshot.v1",
+                    "openlineageSpecVersion": "2.0.2",
+                    "events": owner_events,
+                },
+                separators=(",", ":"),
+            ),
+            encoding="utf-8",
+        )
+        replay_conflict = run_cli(
+            args.moon,
+            ["replay", str(conflict_snapshot)],
+        )
+        expect(
+            replay_conflict.returncode == 2
+            and "$.events[1]" in replay_conflict.stderr
+            and "already associated with another job" in replay_conflict.stderr,
+            "snapshot replay must report the conflicting event index: "
+            f"{replay_conflict.stdout}\n{replay_conflict.stderr}",
+        )
+
     with tempfile.TemporaryDirectory(prefix="moonlineage-facet-uuid-") as facet_temp:
         facet_root = Path(facet_temp)
         producer = "https://example.com/producer"
@@ -1171,6 +1247,25 @@ def main() -> int:
         expect(
             list(temp_root.glob(".moonlineage-tmp-*")) == [],
             "roundtrip left a temporary output file",
+        )
+        os.chmod(output, 0o444)
+        try:
+            readonly_roundtrip = run_cli(
+                args.moon,
+                [
+                    "roundtrip",
+                    str(ROOT / "compat" / "run-event.json"),
+                    str(output),
+                ],
+            )
+        finally:
+            os.chmod(output, 0o666)
+        expect(
+            readonly_roundtrip.returncode == 0
+            and json.loads(output.read_text(encoding="utf-8")) == original
+            and list(temp_root.glob(".moonlineage-tmp-*")) == [],
+            "read-only CLI output replacement failed or left staging files: "
+            f"{readonly_roundtrip.stdout}\n{readonly_roundtrip.stderr}",
         )
 
         mixed_input = temp_root / "mixed.ndjson"

@@ -41,9 +41,14 @@ Keywords and unquoted identifier comparisons are ASCII case-insensitive, while
 the original spelling is preserved in `source_tables`, output names, and input
 table/column references. For example, `RawOrders AS O` resolves references to
 `O` or `o` but reports `RawOrders`; duplicate output names or aliases differing
-only by case are rejected. Common SQL reserved keywords such as `SELECT`,
-`FROM`, `JOIN`, `ON`, `WHERE`, `ORDER`, `GROUP`, `UNION`, and `AS` are rejected
-when used as unquoted table names, columns, or aliases.
+only by case are rejected. The deterministic standard/common deny-list contains
+141 keywords, including `SELECT`, `FROM`, `JOIN`, `ON`, `WHERE`, `ORDER`,
+`GROUP`, `UNION`, `AS`, `LEADING`, `TRAILING`, `LATERAL`, `ONLY`, `TABLESAMPLE`,
+`VARIADIC`, `CURRENT_CATALOG`, `CURRENT_PATH`, `CURRENT_ROLE`, and
+`CURRENT_SCHEMA`. They are rejected as unquoted tables, aliases, qualified
+columns, and the first unqualified projection identifier. This is a
+conservative cross-dialect guard, not a claim that every SQL product shares one
+reserved-word list.
 
 ```sql
 SELECT o.order_id AS order_id, c.segment AS segment
@@ -85,8 +90,9 @@ Failure never produces a partial lineage report.
 
 ## Independent verification
 
-`scripts/verify_column_lineage.py` checks documented supported and rejected
-fixtures, including mixed-case identifiers and case-equivalent duplicates.
+`scripts/verify_column_lineage.py` checks documented supported, rejected, and
+resource fixtures, including mixed-case identifiers, case-equivalent duplicates,
+and the expanded reserved-keyword positions.
 `scripts/verify_column_oracle.py` additionally generates 20
 multi-branch, multi-join `UNION ALL` queries with deterministic aliases and
 independently derives expected ordered source tables, outputs, and merged

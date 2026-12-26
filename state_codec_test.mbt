@@ -353,7 +353,7 @@ test "indexed job and run keys do not collide on delimiter-heavy identities" {
     "2026-12-16T10:01:00Z",
     "https://example.com/producer",
     @moonlineage.Start,
-    "97777777-7777-4777-8777-777777777777",
+    "97777777-7777-4777-8777-777777777778",
     second_job,
     [],
     [],

@@ -67,6 +67,12 @@ an unrelated or stale run from being presented as the current condition.
 Run UUIDs are compared case-insensitively per RFC 9562, so lowercase START and
 uppercase COMPLETE events update the same run. Stored source events keep their
 original spelling, and status reports retain the first observed spelling.
+The UUID is also globally unique within a graph: once it belongs to Job A, a
+later event that assigns the same canonical UUID to Job B is rejected without
+recording the event or mutating either job. This prevents one run from being
+silently split into an active run under one job and a completed run under
+another. `apply_openlineage_event_checked` returns the conflict explicitly;
+the compatibility `apply` method returns `false`.
 Graph-level idempotency also compares RunEvent buckets, fingerprints, and exact
 equality through a canonical UUID-case view: a semantically identical event
 whose only difference is UUID letter case is counted once, while START,

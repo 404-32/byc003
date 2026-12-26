@@ -149,8 +149,15 @@ async fn load_events(path : String) -> Array[@moonlineage.OpenLineageEvent] {
 ///|
 async fn load_graph(path : String) -> @moonlineage.LineageGraph {
   let graph = @moonlineage.LineageGraph::new()
-  for event in load_events(path) {
-    graph.apply_openlineage_event(event)
+  let events = load_events(path)
+  let mut index = 0
+  while index < events.length() {
+    match graph.apply_openlineage_event_checked(events[index]) {
+      Ok(_) => ()
+      Err(message) =>
+        raise Failure::Failure("event \{index + 1}: event rejected: \{message}")
+    }
+    index += 1
   }
   graph
 }
@@ -490,8 +497,16 @@ async fn update_snapshot_file(
   }
   let graph = load_snapshot(snapshot_path)
   let events = load_events(events_path)
-  for event in events {
-    graph.apply_openlineage_event(event)
+  let mut index = 0
+  while index < events.length() {
+    match graph.apply_openlineage_event_checked(events[index]) {
+      Ok(_) => ()
+      Err(message) =>
+        raise Failure::Failure(
+          "snapshot update event \{index + 1}: event rejected: \{message}",
+        )
+    }
+    index += 1
   }
   if graph.loaded_event_count() > MAX_INPUT_EVENTS {
     raise Failure::Failure("combined snapshot exceeds the 10000-event limit")
@@ -568,8 +583,18 @@ async fn main {
           }
         }
         let graph = @moonlineage.LineageGraph::new()
-        for event in events {
-          graph.apply_openlineage_event(event)
+        let mut index = 0
+        while index < events.length() {
+          match graph.apply_openlineage_event_checked(events[index]) {
+            Ok(_) => ()
+            Err(message) => {
+              eprintln(
+                "validation failed: event \{index + 1}: event rejected: \{cli_label(message)}",
+              )
+              @env.exit(2)
+            }
+          }
+          index += 1
         }
         println(
           "valid: \{events.length()} events, \{graph.event_count()} run events, \{graph.job_count()} jobs, \{graph.dataset_count()} datasets",
@@ -599,8 +624,18 @@ async fn main {
           }
         }
         let graph = @moonlineage.LineageGraph::new()
-        for event in events {
-          graph.apply_openlineage_event(event)
+        let mut index = 0
+        while index < events.length() {
+          match graph.apply_openlineage_event_checked(events[index]) {
+            Ok(_) => ()
+            Err(message) => {
+              eprintln(
+                "validation failed: event \{index + 1}: event rejected: \{cli_label(message)}",
+              )
+              @env.exit(2)
+            }
+          }
+          index += 1
         }
         print_validation_json(events.length(), graph)
       } else {
