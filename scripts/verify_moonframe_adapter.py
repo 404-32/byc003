@@ -901,6 +901,102 @@ def main() -> int:
                 "outputs"
             )
 
+        race_parquet = root / "recover-race.parquet"
+        race_events = root / "recover-race.ndjson"
+        race_run_id = "cccccccc-cccc-4ccc-8ccc-ccccccccccc4"
+        race_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{race_run_id}.txn.json"
+        )
+        race_owner = subprocess.Popen(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                str(big_csv),
+                str(race_parquet),
+                str(race_events),
+                race_run_id,
+                "2026-12-22T22:06:00Z",
+                "2026-12-22T22:07:00Z",
+            ],
+            cwd=ADAPTER,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        race_recovery = None
+        try:
+            race_deadline = time.monotonic() + 30
+            while (
+                not race_manifest.exists()
+                and race_deadline > time.monotonic()
+                and race_owner.poll() is None
+            ):
+                time.sleep(0.002)
+            if not race_manifest.exists():
+                raise AssertionError(
+                    "recovery race owner did not publish a prepared manifest"
+                )
+            race_recovery = subprocess.Popen(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    "recover",
+                    race_run_id,
+                ],
+                cwd=ADAPTER,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+            )
+            race_owner_stdout, race_owner_stderr = race_owner.communicate(
+                timeout=60
+            )
+            race_recovery_stdout, race_recovery_stderr = (
+                race_recovery.communicate(timeout=60)
+            )
+        finally:
+            for process in (race_owner, race_recovery):
+                if process is not None and process.poll() is None:
+                    process.kill()
+                    process.communicate()
+        race_events_payload = (
+            [
+                json.loads(line)
+                for line in race_events.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            if race_events.exists()
+            else []
+        )
+        if (
+            race_owner.returncode != 0
+            or race_recovery is None
+            or race_recovery.returncode != 2
+            or not race_parquet.is_file()
+            or race_parquet.read_bytes()[:4] != b"PAR1"
+            or not race_events_payload
+            or any(
+                event.get("run", {}).get("runId") != race_run_id
+                for event in race_events_payload
+            )
+            or race_manifest.exists()
+        ):
+            raise AssertionError(
+                "concurrent recovery must not roll back a transaction it "
+                "observed before acquiring the output locks: "
+                f"owner={race_owner.returncode} recovery="
+                f"{race_recovery.returncode if race_recovery else None}\n"
+                f"{race_owner_stdout}\n{race_owner_stderr}\n"
+                f"{race_recovery_stdout}\n{race_recovery_stderr}"
+            )
+
         visible_parquet = root / "visible-update.parquet"
         visible_events = root / "visible-update.ndjson"
         visible_parquet.write_bytes(b"old-visible-parquet")
@@ -1642,6 +1738,61 @@ def main() -> int:
             raise AssertionError(
                 "published-phase recovery must keep committed outputs and remove backups"
             )
+
+        missing_published_dir = root / "recover-published-missing"
+        missing_published_dir.mkdir()
+        missing_published_run_id = "aaaaaaaa-0000-4000-8000-00000000000c"
+        missing_published_manifest = (
+            transaction_temp
+            / f"moonlineage-adapter-{missing_published_run_id}.txn.json"
+        )
+        missing_published_manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "moonlineage.adapter-transaction.v1",
+                    "runId": missing_published_run_id,
+                    "phase": "published",
+                    "parquet": {
+                        "output": str(
+                            (missing_published_dir / "orders.parquet").resolve()
+                        ),
+                        "backup": "",
+                        "existed": False,
+                    },
+                    "events": {
+                        "output": str(
+                            (missing_published_dir / "events.ndjson").resolve()
+                        ),
+                        "backup": "",
+                        "existed": False,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        missing_published_recovery = run(
+            [
+                args.moon,
+                "run",
+                "cmd/main",
+                "--",
+                "recover",
+                missing_published_run_id,
+            ],
+            ADAPTER,
+            expected=2,
+        )
+        if (
+            "published transaction output is missing"
+            not in missing_published_recovery.stderr
+            or not missing_published_manifest.exists()
+        ):
+            raise AssertionError(
+                "published recovery must fail and retain the manifest when "
+                "committed outputs are missing"
+            )
+        missing_published_manifest.unlink()
 
         recovery_partial = root / "recover-partial"
         recovery_partial.mkdir()

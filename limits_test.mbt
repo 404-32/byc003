@@ -420,3 +420,44 @@ test "programmatic non-finite JSON numbers are rejected" {
     Err(message) => assert_true(message.contains("must be finite"))
   }
 }
+
+///|
+test "programmatic preserved number representations must be valid JSON" {
+  let make_event = fn(repr : String) -> @moonlineage.LineageEvent {
+    let facets : Map[String, Json] = Map([])
+    let facet : Map[String, Json] = Map([])
+    facet.set("_producer", Json::string("https://example.com/producer"))
+    facet.set("_schemaURL", Json::string("https://example.com/facet"))
+    facet.set("payload", Json::number(1.0, repr~))
+    facets.set("custom", Json::object(facet))
+    @moonlineage.LineageEvent::with_facets(
+      "2026-12-23T22:06:00Z",
+      "https://example.com/producer",
+      @moonlineage.RUN_EVENT_SCHEMA_URL,
+      @moonlineage.Start,
+      "57575757-5757-4575-8575-575757575757",
+      @moonlineage.JobId::new("audit", "number-repr"),
+      facets,
+      Map([]),
+      [],
+      [],
+    )
+  }
+  for invalid in ["NaN", "", "01", "1.", "1e", "1e+", "0x10", " 1"] {
+    let event = make_event(invalid)
+    match @moonlineage.decode_run_event(@moonlineage.encode_run_event(event)) {
+      Ok(_) => fail("invalid preserved number repr must not decode: \{invalid}")
+      Err(message) =>
+        assert_true(message.contains("JSON number representation"))
+    }
+    let graph = @moonlineage.LineageGraph::new()
+    assert_false(graph.apply(event))
+    assert_eq(graph.loaded_event_count(), 0)
+  }
+  let valid = make_event("1e400")
+  let graph = @moonlineage.LineageGraph::new()
+  assert_true(graph.apply(valid))
+  let snapshot = graph.snapshot_json_text()
+  assert_true(snapshot.contains("\"payload\":1e400"))
+  assert_true(@moonlineage.replay_snapshot_json_text(snapshot) is Ok(_))
+}

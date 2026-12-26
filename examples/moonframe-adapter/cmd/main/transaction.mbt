@@ -555,6 +555,19 @@ async fn rollback_adapter_transaction(
 async fn finalize_published_transaction(
   transaction : AdapterTransaction,
 ) -> Result[Unit, String] {
+  for entry in [transaction.parquet, transaction.events] {
+    let kind = @fs.kind(entry.output) catch {
+      _ =>
+        return Err(
+          "published transaction output is missing or inaccessible: \{entry.output}",
+        )
+    }
+    if kind != @fs.FileKind::Regular {
+      return Err(
+        "published transaction output is not a regular file: \{entry.output}",
+      )
+    }
+  }
   let mut failure : String? = None
   for entry in [transaction.parquet, transaction.events] {
     for path in [entry.stage, entry.backup] {
@@ -816,6 +829,23 @@ async fn locate_transaction_manifest(run_id : String) -> Result[String, String] 
 }
 
 ///|
+fn parse_transaction_manifest_text(
+  text : String,
+) -> Result[AdapterTransaction, String] {
+  match @moonlineage.validate_json_nesting(text) {
+    Ok(_) => ()
+    Err(message) => return Err("invalid transaction manifest: \{message}")
+  }
+  let value = @json.parse(text, reject_duplicate_keys=true) catch {
+    error => return Err("invalid transaction manifest: \{error}")
+  }
+  match decode_adapter_transaction(value) {
+    Ok(transaction) => Ok(transaction)
+    Err(message) => Err("invalid transaction manifest: \{message}")
+  }
+}
+
+///|
 async fn recover_adapter_transaction(run_id : String) -> Result[String, String] {
   let manifest_path = match locate_transaction_manifest(run_id) {
     Ok(value) => value
@@ -825,27 +855,60 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
     Ok(value) => value
     Err(message) => return Err(message)
   }
-  match @moonlineage.validate_json_nesting(text) {
-    Ok(_) => ()
-    Err(message) => return Err("invalid transaction manifest: \{message}")
-  }
-  let value = @json.parse(text, reject_duplicate_keys=true) catch {
-    error => return Err("invalid transaction manifest: \{error}")
-  }
-  let transaction = match decode_adapter_transaction(value) {
+  let transaction = match parse_transaction_manifest_text(text) {
     Ok(value) => value
-    Err(message) => return Err("invalid transaction manifest: \{message}")
+    Err(message) => return Err(message)
   }
   if transaction_run_id_key(transaction.run_id) !=
     transaction_run_id_key(run_id) {
     return Err("transaction manifest run id does not match the requested run")
   }
-  let with_manifest = {
+  let initial = {
     run_id: transaction.run_id,
     manifest_path,
     parquet: transaction.parquet,
     events: transaction.events,
     published: transaction.published,
+  }
+  let output_locks = match
+    acquire_adapter_output_locks(initial.parquet.output, initial.events.output) {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  defer close_adapter_output_locks(output_locks)
+  // Re-read after acquiring output locks. A concurrent owner may have
+  // committed, switched the manifest to published, or removed it while this
+  // recovery was waiting; acting on the pre-lock snapshot could delete a
+  // freshly committed output pair.
+  let fresh_text = match read_transaction_manifest_text(run_id, manifest_path) {
+    Ok(value) => value
+    Err(_) =>
+      return Err(
+        "transaction completed or changed before recovery acquired output locks; no files were modified",
+      )
+  }
+  let fresh_transaction = match parse_transaction_manifest_text(fresh_text) {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  if transaction_run_id_key(fresh_transaction.run_id) !=
+    transaction_run_id_key(run_id) {
+    return Err("transaction manifest run id changed while acquiring locks")
+  }
+  if transaction_path_key(fresh_transaction.parquet.output) !=
+    transaction_path_key(initial.parquet.output) ||
+    transaction_path_key(fresh_transaction.events.output) !=
+    transaction_path_key(initial.events.output) {
+    return Err(
+      "transaction output paths changed while acquiring locks; no files were modified",
+    )
+  }
+  let with_manifest = {
+    run_id: fresh_transaction.run_id,
+    manifest_path,
+    parquet: fresh_transaction.parquet,
+    events: fresh_transaction.events,
+    published: fresh_transaction.published,
   }
   if !transaction_paths_pairwise_distinct([
       manifest_path,
@@ -876,15 +939,6 @@ async fn recover_adapter_transaction(run_id : String) -> Result[String, String] 
     Ok(_) => ()
     Err(message) => return Err(message)
   }
-  let output_locks = match
-    acquire_adapter_output_locks(
-      with_manifest.parquet.output,
-      with_manifest.events.output,
-    ) {
-    Ok(value) => value
-    Err(message) => return Err(message)
-  }
-  defer close_adapter_output_locks(output_locks)
   let recovery = if with_manifest.published {
     finalize_published_transaction(with_manifest)
   } else {

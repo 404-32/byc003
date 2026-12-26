@@ -134,11 +134,12 @@ semantically identical for consumers. CLI and adapter output staging files are
 created exclusively before writing, then atomically renamed after the event
 stream is synced or the staged Parquet file is reopened and validated. Text
 staging writes through the exclusively created file handle before syncing,
-closing, and renaming. On Windows a replace-blocked regular destination uses a
-tracked same-directory fallback: move the old file aside, publish with a
-non-replacing rename, then clear the read-only attribute and remove the backup;
-publish or cleanup failures restore the old file when possible and never
-silently discard the backup.
+closing, and renaming. On Windows a replace-blocked regular destination clears
+the read-only attribute and retries the same direct atomic rename; it never
+moves the old output into an unmanifested random backup, so forced termination
+leaves either complete destination file rather than a missing path. The
+coordinated adapter CLI transaction still uses its manifest-tracked move-aside
+fallback when the direct replace is read-only blocked.
 Staging paths use short fixed-prefix names in the destination directory instead
 of appending long suffixes to near-limit output basenames. When a Windows
 destination parent is near `MAX_PATH`, root CLI and adapter staging switch to
@@ -168,9 +169,13 @@ one in-memory listing. After both outputs publish, the manifest is atomically
 rewritten with `phase: "published"` before backup cleanup. Cleanup failures are
 reported and retain the published manifest so `recover` only completes cleanup;
 prepared-phase recovery still rolls back. Manifest lookup canonicalizes RFC 9562
-UUID case and also finds legacy uppercase names. Coordination-lock and
-transaction-manifest basenames are reserved from CLI outputs. Programmatic events are depth-checked,
-finite-number checked, and normalized through the official decoders before
+UUID case and also finds legacy uppercase names. Recovery re-reads the manifest
+only after acquiring output locks and refuses to touch files if the transaction
+completed or changed while waiting; published recovery also requires both
+outputs to exist as regular files before removing backups/manifest.
+Coordination-lock and transaction-manifest basenames are reserved from CLI
+outputs. Programmatic events are depth-checked, checked for finite bare numbers
+or RFC 8259-valid preserved number representations, and normalized through the official decoders before
 graph state stores them. Core
 tests and CLI demos run on native in addition to
 Wasm and JS targets when a platform C compiler is available.

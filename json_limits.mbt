@@ -56,6 +56,87 @@ pub fn validate_snapshot_json_nesting(
 }
 
 ///|
+/// RFC 8259 number grammar for preserved numeric representations supplied by
+/// programmatic `Json::number(..., repr=...)` callers.
+fn validate_json_number_repr(raw : String) -> Result[Unit, String] {
+  let units = raw.code_units()
+  let length = units.length()
+  if length == 0 {
+    return Err("JSON number representation must not be empty")
+  }
+  let mut index = 0
+  if units[index].to_int() == 45 {
+    index += 1
+    if index >= length {
+      return Err("JSON number representation is malformed")
+    }
+  }
+  let first = units[index].to_int()
+  if first == 48 {
+    index += 1
+    if index < length {
+      let next = units[index].to_int()
+      if next >= 48 && next <= 57 {
+        return Err("JSON number representation must not contain a leading zero")
+      }
+    }
+  } else if first >= 49 && first <= 57 {
+    index += 1
+    while index < length {
+      let code = units[index].to_int()
+      if code < 48 || code > 57 {
+        break
+      }
+      index += 1
+    }
+  } else {
+    return Err("JSON number representation is malformed")
+  }
+  if index < length && units[index].to_int() == 46 {
+    index += 1
+    let fraction_start = index
+    while index < length {
+      let code = units[index].to_int()
+      if code < 48 || code > 57 {
+        break
+      }
+      index += 1
+    }
+    if index == fraction_start {
+      return Err("JSON number representation has no fractional digits")
+    }
+  }
+  if index < length {
+    let exponent_marker = units[index].to_int()
+    if exponent_marker != 101 && exponent_marker != 69 {
+      return Err("JSON number representation is malformed")
+    }
+    index += 1
+    if index < length {
+      let sign = units[index].to_int()
+      if sign == 43 || sign == 45 {
+        index += 1
+      }
+    }
+    let exponent_start = index
+    while index < length {
+      let code = units[index].to_int()
+      if code < 48 || code > 57 {
+        return Err("JSON number representation has an invalid exponent")
+      }
+      index += 1
+    }
+    if index == exponent_start {
+      return Err("JSON number representation has no exponent digits")
+    }
+  }
+  if index != length {
+    return Err("JSON number representation is malformed")
+  }
+  Ok(())
+}
+
+///|
 /// Validates an already parsed JSON value without recursive traversal, so
 /// programmatic library callers cannot bypass the same depth bound enforced
 /// for text inputs.
@@ -73,8 +154,16 @@ fn validate_json_value_nesting_limit(
     let next_depth = depth + 1
     match current {
       Number(number, repr~) =>
-        if repr is None && !number.is_finite() {
-          return Err("JSON number must be finite")
+        match repr {
+          None =>
+            if !number.is_finite() {
+              return Err("JSON number must be finite")
+            }
+          Some(raw) =>
+            match validate_json_number_repr(raw) {
+              Ok(_) => ()
+              Err(message) => return Err(message)
+            }
         }
       Array(values) => {
         if next_depth > limit {

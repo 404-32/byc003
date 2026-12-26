@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.21.10`
+- 本次申报版本：`0.21.11`
 
 ## 项目定位
 
@@ -83,7 +83,7 @@ OpenLineage 兼容血缘层。若每个框架自行定义事件、Facet、去重
 当前已完成 RunEvent 校验/序列化/NDJSON 回写、幂等增量图、双向影响查询、受影响
 任务分析、UTC 时间线、多 run 当前状态、三类核心事件、版本化快照与确定性重放、
 Schema Diff、机器可读的 Schema 兼容性策略、方向安全的上下游任务分析、
-受限但真实可用的列级 SQL 血缘、136 个 MoonBit 核心测试、419 个去重独立场景、
+受限但真实可用的列级 SQL 血缘、137 个 MoonBit 核心测试、421 个去重独立场景、
 独立图/时间线/递归 Schema/宽 Schema/生成 SQL/快照/规模压力 oracle、
 MoonFrame CSV→Parquet 适配与 11 个额外集成测试（临时当前源码工作区与已发布依赖双验证）、可复现端到端基准、
 机器可读的 `validate-json`/`impact-json`/`upstream-json`/`status-json` CLI、
@@ -143,6 +143,12 @@ SQL 文本在分词前限制为 1 MiB。
 且“完整保留字/全程可见”的文档表述过强。`0.21.10` 集中修复上述问题，新增
 `published` 事务阶段、141 项保守保留字守卫、提交及恢复故障注入回归，并在发布文档
 中明确记录历史标签和仅注册表中间版本 `0.21.8` 的溯源边界。
+随后再次执行三次互不继承结论的独立审查，新发现程序化保留数字文本可绕过 JSON
+合法性校验、并发恢复会在获得锁前读取过期清单并误删刚提交输出、Windows 通用只读
+回退在强制终止时存在目标缺失窗口、以及 `published` 恢复缺少输出存在性验证。
+`0.21.11` 集中修复这些根因：保留数字文本按 RFC 8259 校验；恢复在持锁后重新读取并
+验证清单；通用 CLI 与直接 Parquet API 改为清除只读属性后重试原子重命名；已提交
+阶段恢复必须先确认两个输出均为正常文件。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 源码已按模型、图存储/摄取/查询、事件身份、JSON 编解码、URI、Schema、
@@ -157,7 +163,7 @@ MoonFrame CSV→Parquet 到影响查询、报告、快照和破坏性 Schema 阻
 持久化和重放，并提供进程内事件/任务/运行/数据集索引与有序邻接表；增量数据库
 存储、持久化二级索引及更大规模性能调优仍列入后续计划。
 
-验收产物包括：已发布至 Mooncakes 的 `0.21.10` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
+验收产物包括：已发布至 Mooncakes 的 `0.21.11` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及
 CI、README、架构、兼容范围、许可证、来源说明和
-`docs/release-evidence-0.21.10.json` 精确消费证据。
+`docs/release-evidence-0.21.11.json` 精确消费证据。

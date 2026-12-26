@@ -308,46 +308,31 @@ fn parquet_temp_path(path : String, attempt : Int32) -> String {
 }
 
 ///|
-async fn remove_parquet_replace_backup(path : String) -> Result[Unit, String] {
-  if @path.sep == '\\' {
-    let exists = @fs.exists(path) catch { _ => false }
-    if exists {
+async fn set_parquet_windows_readonly(
+  path : String,
+  make_read_only : Bool,
+) -> Result[Unit, String] {
+  if @path.sep != '\\' {
+    return Ok(())
+  }
+  let flag = if make_read_only { "+R" } else { "-R" }
+  let result : Result[Unit, String] = Ok(
+    {
       ignore(
         @process.run(
           "attrib.exe",
-          ["-R", path],
+          [flag, path],
           stdout=@process.ProcessOutput::Discard,
           stderr=@process.ProcessOutput::Discard,
           no_console_window=true,
         ),
       )
-    }
+      ()
+    },
+  ) catch {
+    error => Err(error.to_string())
   }
-  @fs.remove(path, allow_missing=true) catch {
-    error => return Err(error.to_string())
-  }
-  Ok(())
-}
-
-///|
-async fn choose_parquet_replacement_backup(
-  output_path : String,
-  staging : String,
-) -> Result[String, String] {
-  let mut attempt = 0
-  while attempt < 128 {
-    let candidate = parquet_temp_path(output_path, attempt)
-    let key = normalize_path_case(candidate)
-    if key != normalize_path_case(output_path) &&
-      key != normalize_path_case(staging) {
-      let exists = @fs.exists(candidate) catch { _ => true }
-      if !exists {
-        return Ok(candidate)
-      }
-    }
-    attempt += 1
-  }
-  Err("no Parquet replacement backup path was available")
+  result
 }
 
 ///|
@@ -440,86 +425,34 @@ async fn write_parquet_atomic(
             "cannot publish Parquet output atomically: \{initial_error}",
           )
         }
-        let mut backup = ""
-        let mut backup_error = ""
-        let backup_result : Result[String, String] = choose_parquet_replacement_backup(
-          output_path, temporary,
+        let cleared : Result[Unit, String] = set_parquet_windows_readonly(
+          output_path, false,
         ) catch {
           error => Err(error.to_string())
         }
-        match backup_result {
-          Ok(value) => backup = value
-          Err(message) => backup_error = message
-        }
-        if !backup_error.is_empty() {
-          raise @types.InvalidOperation(
-            "cannot publish Parquet output atomically: \{initial_error}; \{backup_error}",
-          )
-        }
-        @fs.rename(output_path, backup, replace=false) catch {
-          error =>
+        match cleared {
+          Ok(_) => ()
+          Err(error) =>
             raise @types.InvalidOperation(
-              "cannot publish Parquet output atomically: \{initial_error}; cannot move existing output: \{error}",
+              "cannot publish Parquet output atomically: \{initial_error}; cannot clear read-only attribute: \{error}",
             )
         }
-        let fallback_published : Result[Unit, String] = Ok(
-          @fs.rename(temporary, output_path, replace=false),
+        let retried : Result[Unit, String] = Ok(
+          @fs.rename(temporary, output_path, replace=true),
         ) catch {
           error => Err(error.to_string())
         }
-        match fallback_published {
+        match retried {
           Ok(_) => ()
           Err(error) => {
-            @fs.rename(backup, output_path, replace=false) catch {
-              restore_error =>
-                raise @types.InvalidOperation(
-                  "cannot publish Parquet output: \{error}; cannot restore backup \{backup}: \{restore_error}",
-                )
+            let _ : Result[Unit, String] = set_parquet_windows_readonly(
+              output_path, true,
+            ) catch {
+              error => Err(error.to_string())
             }
             raise @types.InvalidOperation(
-              "cannot publish Parquet output from replacement staging: \{error}",
+              "cannot publish Parquet output after clearing read-only attribute: \{error}",
             )
-          }
-        }
-        let mut cleanup_error = ""
-        let cleanup_result : Result[Unit, String] = remove_parquet_replace_backup(
-          backup,
-        ) catch {
-          error => Err(error.to_string())
-        }
-        match cleanup_result {
-          Ok(_) => ()
-          Err(message) => cleanup_error = message
-        }
-        if !cleanup_error.is_empty() {
-          let rolled_back : Result[Unit, String] = Ok(
-            @fs.rename(output_path, temporary, replace=false),
-          ) catch {
-            error => Err(error.to_string())
-          }
-          match rolled_back {
-            Ok(_) => {
-              @fs.rename(backup, output_path, replace=false) catch {
-                restore_error => {
-                  @fs.rename(temporary, output_path, replace=false) catch {
-                    _ => ()
-                  }
-                  raise @types.InvalidOperation(
-                    "Parquet output was published but backup cleanup failed (\{cleanup_error}); restore failed (\{restore_error}); backup remains at \{backup}",
-                  )
-                }
-              }
-              @fs.remove(temporary, allow_missing=true) catch {
-                _ => ()
-              }
-              raise @types.InvalidOperation(
-                "Parquet replacement rolled back because backup cleanup failed: \{cleanup_error}",
-              )
-            }
-            Err(error) =>
-              raise @types.InvalidOperation(
-                "Parquet output was published but backup cleanup failed (\{cleanup_error}) and rollback staging failed (\{error}); backup remains at \{backup}",
-              )
           }
         }
       }

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.21.11
+
+- Validate programmatic `Json::number(..., repr=...)` text against RFC 8259
+  number grammar during decoder and graph normalization. Invalid preserved
+  representations such as `NaN`, leading zeros, or incomplete exponents are
+  rejected before graph state, direct encoding, or snapshot output can become
+  invalid JSON.
+- Re-read and revalidate the adapter transaction manifest only after recovery
+  has acquired the output locks. A concurrent `recover <run-id>` that observed
+  an earlier prepared manifest now exits without touching a transaction that
+  committed while it was waiting, preventing deletion of newly published
+  outputs.
+- Require both committed output paths to exist as regular files before a
+  `published` manifest is finalized. Missing outputs now retain the recovery
+  manifest and fail explicitly instead of reporting successful recovery.
+- Replace the generic CLI and direct adapter Parquet move-aside read-only
+  fallback with clearing the Windows read-only attribute and retrying the
+  direct atomic rename. A hard process termination can no longer leave the
+  destination missing while old bytes sit in an unmanifested random temporary
+  file; the destination is always the complete old or complete new file.
+- Add invalid-number-representation, concurrent recovery, missing published
+  output, and read-only replacement regressions. The suite now has 137 core
+  tests, 11 adapter tests, and 421 executable scenarios.
+
 ## 0.21.10
 
 - Enforce OpenLineage's globally unique Run UUID contract within each graph:

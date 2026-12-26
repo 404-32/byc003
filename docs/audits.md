@@ -546,3 +546,57 @@ confirmed defects were fixed and verified together before one patch release.
   UUID-case recovery, published-phase recovery, concurrency, and failure suite.
   Evidence is in
   [release-evidence-0.21.10.json](release-evidence-0.21.10.json).
+
+## 2026-12-26 follow-up three-pass audit and 0.21.11 remediation
+
+### Pass 1: programmatic value and serialization invariants
+
+- Independently checked the public `Json::number(value, repr=...)` surface
+  against the claim that admitted programmatic events remain snapshot-replayable.
+- Reproduced a new P1/P2 defect: `Json::number(1.0, repr="NaN")` passed the
+  programmatic depth validator because it only checked finiteness when `repr`
+  was absent. Supply inside a Run facet, `graph.apply` returned `true`, the
+  in-memory snapshot stringified `"payload":NaN`, and snapshot text replay then
+  failed as invalid JSON. The same gap accepted empty strings, leading zeros,
+  incomplete fractions/exponents, hex text, and padded number text.
+- Fix: validate every preserved representation against RFC 8259 number grammar
+  before admitting it to a decoder, graph, encoder output, or snapshot. Valid
+  enormous literals such as `1e400` remain lossless; malformed text is rejected.
+
+### Pass 2: concurrent transaction recovery against a real committing owner
+
+- Built an independent concurrency probe: a large adapter run held the output
+  locks after publishing its manifest, while a second process invoked
+  `recover <run-id>`.
+- Reproduced a new P1 data-loss defect: recovery read the prepared manifest,
+  blocked on output locks, then the owner committed both outputs and removed
+  the manifest. After acquiring the locks, recovery acted on its stale pre-lock
+  snapshot, deleted both newly committed outputs because `existed=false`, and
+  only then failed when removing the already-removed manifest. The original run
+  had exited `0` with a valid Parquet/event pair; recovery erased it.
+- Fix: recovery now acquires locks from the preliminary manifest, re-locates and
+  re-reads the manifest only after locking, rejects missing or changed output
+  identities without touching files, and performs all path validation and
+  rollback/finalization from the fresh locked snapshot.
+
+### Pass 3: forced termination and committed-output presence
+
+- Repeatedly started a Windows read-only CLI replacement and terminated the
+  process as soon as the destination path disappeared. Before remediation one
+  run left the destination absent with the complete old file hidden under one
+  random `.moonlineage-tmp-*` name and the new stage under another; other runs
+  left orphaned old backups. The move-aside fallback therefore violated the
+  root CLI's interrupted-write availability guarantee because it had no
+  manifest/recovery record.
+- Fix: generic CLI and direct Parquet publication now clear the Windows
+  read-only attribute and retry the direct atomic rename. Repeated kill probes
+  observed no destination-missing interval and no leftover random backup.
+- Also constructed a syntactically valid `phase: "published"` manifest with both
+  committed output paths absent. Recovery previously exited `0`, removed the
+  manifest, and reported success despite having no outputs. Published recovery
+  now verifies both outputs exist as regular files before deleting any backup or
+  manifest and fails while retaining the record otherwise.
+- Regression inventory is now 137 core tests, 11 adapter tests, and 421
+  executable scenarios, including invalid preserved-number grammar, concurrent
+  recovery after commit, missing published-output rejection, and two-platform
+  crash-atomic read-only replacement.

@@ -1,14 +1,14 @@
 # MoonLineage
 
 [![CI](https://github.com/404-32/byc003/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/404-32/byc003/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/404-32/byc003?display_name=tag&sort=semver&color=4f46e5)](https://github.com/404-32/byc003/releases/tag/v0.21.10)
-[![Mooncakes](https://img.shields.io/badge/Mooncakes-404--32%2Fmoonlineage%400.21.10-0ea5e9)](https://mooncakes.io/package/404-32/moonlineage)
+[![Release](https://img.shields.io/github/v/release/404-32/byc003?display_name=tag&sort=semver&color=4f46e5)](https://github.com/404-32/byc003/releases/tag/v0.21.11)
+[![Mooncakes](https://img.shields.io/badge/Mooncakes-404--32%2Fmoonlineage%400.21.11-0ea5e9)](https://mooncakes.io/package/404-32/moonlineage)
 [![License](https://img.shields.io/github/license/404-32/byc003?color=22c55e)](LICENSE)
 [![MoonBit](https://img.shields.io/badge/MoonBit-1.0.0--rc1%2B-7c3aed)](https://www.moonbitlang.com/)
 
-**Release:** [GitHub Release v0.21.10](https://github.com/404-32/byc003/releases/tag/v0.21.10) ·
-**Package:** [404-32/moonlineage@0.21.10](https://mooncakes.io/package/404-32/moonlineage) ·
-**Evidence:** [release-evidence-0.21.10.json](docs/release-evidence-0.21.10.json)
+**Release:** [GitHub Release v0.21.11](https://github.com/404-32/byc003/releases/tag/v0.21.11) ·
+**Package:** [404-32/moonlineage@0.21.11](https://mooncakes.io/package/404-32/moonlineage) ·
+**Evidence:** [audit and release verification](docs/audits.md)
 
 MoonLineage is an OpenLineage-compatible data lineage graph and change-impact
 analysis library written primarily in MoonBit.
@@ -108,15 +108,16 @@ GitHub Actions installs MoonBit's explicit stable `pre-release` channel on
 Windows and Unix. `scripts/check_toolchain.py` enforces the compiler minimum
 and can also verify `MOONBIT_EXPECTED_VERSION` during an exact local audit.
 
-The core suite has 136 meaningful tests on the default target, Wasm GC, JS, and
+The core suite has 137 meaningful tests on the default target, Wasm GC, JS, and
 native targets. The adapter verifier also runs 11 MoonFrame tests both in a
 temporary current-source workspace and against published dependencies, and the
-formal scenario ledger contains 419 de-duplicated executable scenarios.
+formal scenario ledger contains 421 de-duplicated executable scenarios.
 The package archive verifier extracts the generated Mooncakes ZIP and reruns
-strict checking, all 136 tests, event/snapshot report workflows, and six
+strict checking, all 137 tests, event/snapshot report workflows, and six
 default/native public API tests from a separate local consumer workspace.
-The `0.21.10` release completed the three-pass audit, centralized defect fixes,
-new fault-injection regressions, and fresh-consumer
+The `0.21.11` release completed three further independent audit passes,
+centralized fixes for numeric representations and concurrent recovery,
+crash-atomic read-only replacement, and fresh-consumer
 registry gate; the maturity parity criteria are satisfied for this declared
 scope. It includes the offline HTML/SVG report, snapshot-backed reporting,
 package self-containment checks, and the hardening batch recorded in the
@@ -186,15 +187,16 @@ The current foundation includes:
 - MoonFrame adapter updates stage and sync both new files before publication,
   copy existing outputs to backups without hiding them, and replace each output
   with an atomic rename. Writable existing outputs remain readable throughout a
-  successful update. Windows read-only fallback necessarily moves the old output
-  to its tracked backup before publishing the replacement, so the destination
-  name can be briefly absent during that fallback; interruption before
-  publication leaves old outputs recoverable, and recovery removes staged files.
+  successful update. For the coordinated CLI transaction, Windows read-only
+  fallback moves the old output to its tracked backup before publishing the
+  replacement, so the destination name can be briefly absent during that
+  fallback; interruption remains recoverable from the manifest.
 - CLI round-trip and snapshot outputs are written with a synced temporary file
   and atomic replacement, preventing interrupted writes from truncating the
   previously valid output, including Windows max-path output directories.
-  Windows read-only destinations use a tracked same-directory fallback and
-  restore the old output if publishing or backup cleanup fails.
+  Windows read-only destinations clear the read-only attribute and retry the
+  same direct atomic rename; there is no move-aside backup window or hidden
+  old-file dependency.
   Staging data is written through the exclusively reserved file handle rather
   than reopening its path.
 - Strict CLI dataset queries reject unknown targets instead of returning a
@@ -261,10 +263,10 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.21.10
+moon add 404-32/moonlineage@0.21.11
 ```
 
-The published `0.21.10` package includes the offline `report` command, snapshot
+The published `0.21.11` package includes the offline `report` command, snapshot
 queries, and the verified release workflows described in this file.
 
 Build from source:
@@ -402,7 +404,7 @@ Optional output schema facets use the OpenLineage schema shape:
 
 ## Development roadmap
 
-Both numerical maturity thresholds are exceeded. The `0.21.10` release is the
+Both numerical maturity thresholds are exceeded. The `0.21.11` release is the
 latest verified Mooncakes edition. Subsequent development focuses on
 correctness and release hardening: review production, CLI, adapter,
 verification, packaging, and documentation areas; construct adversarial cases;
@@ -487,8 +489,8 @@ defects rather than repeating green suites whose inputs have not changed.
   publication and are responsible for coordinating that second write;
   `run_dataframe_adapter_staged` lets callers use the same staging contract
   while retaining logical dataset identity.
-  Direct Parquet publication also handles an existing Windows read-only output
-  and rolls back if replacement-backup cleanup fails.
+  Direct Parquet publication clears an existing Windows read-only attribute and
+  retries an atomic replacement, preserving the old complete file on failure.
 - Historical provenance caveat: tags `v0.21.1` through `v0.21.6` were rewritten
   during an earlier history-cleanup request and no longer contain the later
   re-added project documents; `0.21.8` was a registry-only intermediate release

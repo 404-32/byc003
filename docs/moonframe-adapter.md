@@ -13,12 +13,12 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
 MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is
-declared as `404-32/moonlineage@0.21.10`. To prevent adapter changes from
+declared as `404-32/moonlineage@0.21.11`. To prevent adapter changes from
 silently bypassing the library under review without making root builds depend
 on MoonFrame, the module verifier copies the repository into a temporary
 workspace mapping the adapter to current local source. It also copies the
 adapter into an isolated temporary project and runs the same tests through the
-published `0.21.10` dependency, preserving both checks.
+published `0.21.11` dependency, preserving both checks.
 
 ## Run
 
@@ -103,8 +103,8 @@ direct library callers; the staged API keeps lineage dataset identity on the
 logical output path while writing to a distinct physical staging path;
 identical or OS-equivalent input/output paths fail before CSV data is read.
 On Windows, direct `run_dataframe_adapter` publication also handles an existing
-read-only Parquet destination through a tracked same-directory fallback and
-restores it if publication or backup cleanup fails.
+read-only Parquet destination by clearing the read-only attribute and retrying
+the direct atomic rename, preserving the complete old file if that retry fails.
 Run-time ordering resolves known RFC 3339 `:60` leap seconds between `:59` and
 the next minute for both legacy published parsers and the current normalized
 parser. The same known-IERS-date policy and illegal-minute rejection described
@@ -130,7 +130,10 @@ After both outputs publish, the manifest is atomically rewritten with
 adapter warning, retains that published manifest, and `recover <run-id>` only
 finishes cleanup while keeping the committed outputs. Prepared manifests still
 roll back to the previous pair. RFC 9562 UUID case variants address the same
-manifest, including legacy uppercase names.
+manifest, including legacy uppercase names. Recovery re-reads the manifest only
+after acquiring output locks, so a concurrent `recover` cannot act on a stale
+prepared snapshot and delete outputs committed while it waited. Published
+recovery requires both regular outputs to remain present before cleanup.
 On interruption, `moon run cmd/main -- recover <run-id>` validates the
 resolved manifest paths, restores replaced outputs, removes staging files, and
 deletes the manifest. Manifest, output, backup, and staging paths must be
@@ -206,8 +209,9 @@ collisions (including case-equivalent paths on case-insensitive filesystems),
 cross-role backup collisions, a backup alias to the manifest itself, oversized
 or changing manifest bounds, overlapping and misnamed stale transactions,
 output paths colliding with coordination lock paths, read-only lock files on
-POSIX, owner-only manifest permissions, UUID-case recovery, published-phase
-recovery, live Windows backup-cleanup fault visibility, and empty temporary-directory
+POSIX, owner-only manifest permissions, UUID-case recovery, concurrent recovery
+after a waiting run commits, published-phase recovery, missing published-output
+rejection, live Windows backup-cleanup fault visibility, and empty temporary-directory
 environment fallback/failure behavior. Deeply nested corrupt manifests are
 ignored during overlap scans and fail explicitly on recovery before JSON-tree
 allocation. A big-input/small-input concurrency
@@ -223,7 +227,7 @@ targets.
 `scripts/verify_moonframe_adapter_module.py` checks both resolutions in
 temporary directories: a generated workspace member against current local
 source and an isolated copy against published
-`404-32/moonlineage@0.21.10`. Both run strict checks, 11 default-target tests,
+`404-32/moonlineage@0.21.11`. Both run strict checks, 11 default-target tests,
 and 11 native tests.
 
 ## Dependencies and licensing

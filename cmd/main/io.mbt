@@ -204,49 +204,39 @@ fn atomic_temp_path(path : String, attempt : Int32) -> String {
 }
 
 ///|
-async fn remove_replacement_backup(path : String) -> Result[Unit, String] {
-  if @path.sep == '\\' {
-    let exists = @fs.exists(path) catch { _ => false }
-    if exists {
+async fn set_windows_readonly(
+  path : String,
+  make_read_only : Bool,
+) -> Result[Unit, String] {
+  if @path.sep != '\\' {
+    return Ok(())
+  }
+  let flag = if make_read_only { "+R" } else { "-R" }
+  let result : Result[Unit, String] = Ok(
+    {
       ignore(
         @process.run(
           "attrib.exe",
-          ["-R", path],
+          [flag, path],
           stdout=@process.ProcessOutput::Discard,
           stderr=@process.ProcessOutput::Discard,
           no_console_window=true,
         ),
       )
-    }
+      ()
+    },
+  ) catch {
+    error => Err(error.to_string())
   }
-  @fs.remove(path, allow_missing=true) catch {
-    error => return Err(error.to_string())
-  }
-  Ok(())
+  result
 }
 
 ///|
-async fn choose_replacement_backup(
-  path : String,
-  staging : String,
-) -> Result[String, String] {
-  let mut attempt = 0
-  while attempt < 128 {
-    let candidate = atomic_temp_path(path, attempt)
-    let key = normalize_path_case(candidate)
-    if key != normalize_path_case(path) && key != normalize_path_case(staging) {
-      let exists = @fs.exists(candidate) catch { _ => true }
-      if !exists {
-        return Ok(candidate)
-      }
-    }
-    attempt += 1
-  }
-  Err("no replacement backup path was available")
-}
-
-///|
-async fn publish_text_with_windows_readonly_fallback(
+/// Clear the Windows read-only bit and retry the direct atomic replacement.
+/// Unlike a move-aside fallback, a forced termination can leave either the old
+/// or new complete file at the destination path, never a missing destination
+/// with the old bytes hidden in a random staging file.
+async fn publish_text_with_windows_readonly_retry(
   temporary : String,
   path : String,
   initial_error : String,
@@ -267,70 +257,26 @@ async fn publish_text_with_windows_readonly_fallback(
       "cannot replace text output \{path}: \{initial_error}",
     )
   }
-  let backup = match choose_replacement_backup(path, temporary) {
-    Ok(value) => value
-    Err(message) =>
+  let cleared = set_windows_readonly(path, false)
+  match cleared {
+    Ok(_) => ()
+    Err(error) =>
       raise Failure::Failure(
-        "cannot replace text output \{path}: \{initial_error}; \{message}",
+        "cannot replace text output \{path}: \{initial_error}; cannot clear read-only attribute: \{error}",
       )
   }
-  @fs.rename(path, backup, replace=false) catch {
-    error =>
-      raise Failure::Failure(
-        "cannot replace text output \{path}: \{initial_error}; cannot move existing output: \{error}",
-      )
-  }
-  let published : Result[Unit, String] = Ok(
-    @fs.rename(temporary, path, replace=false),
+  let retried : Result[Unit, String] = Ok(
+    @fs.rename(temporary, path, replace=true),
   ) catch {
     error => Err(error.to_string())
   }
-  match published {
+  match retried {
     Ok(_) => ()
     Err(error) => {
-      @fs.rename(backup, path, replace=false) catch {
-        restore_error =>
-          raise Failure::Failure(
-            "cannot publish text output \{path}: \{error}; cannot restore backup \{backup}: \{restore_error}",
-          )
-      }
+      let _ : Result[Unit, String] = set_windows_readonly(path, true)
       raise Failure::Failure(
-        "cannot publish text output \{path} from replacement staging: \{error}",
+        "cannot publish text output \{path} after clearing read-only attribute: \{error}",
       )
-    }
-  }
-  match remove_replacement_backup(backup) {
-    Ok(_) => ()
-    Err(cleanup_error) => {
-      let rolled_back : Result[Unit, String] = Ok(
-        @fs.rename(path, temporary, replace=false),
-      ) catch {
-        error => Err(error.to_string())
-      }
-      match rolled_back {
-        Ok(_) => {
-          @fs.rename(backup, path, replace=false) catch {
-            restore_error => {
-              @fs.rename(temporary, path, replace=false) catch {
-                _ => ()
-              }
-              raise Failure::Failure(
-                "text output was published but backup cleanup failed (\{cleanup_error}); restore failed (\{restore_error}); backup remains at \{backup}",
-              )
-            }
-          }
-          @fs.remove(temporary, allow_missing=true) catch {
-            _ => ()
-          }
-          raise Failure::Failure(
-            "text output replacement rolled back because backup cleanup failed: \{cleanup_error}",
-          )
-        }
-        Err(error) =>
-          raise Failure::Failure(
-            "text output was published but backup cleanup failed (\{cleanup_error}) and rollback staging failed (\{error}); backup remains at \{backup}",
-          )
-      }
     }
   }
 }
@@ -404,9 +350,7 @@ async fn write_text_atomic(path : String, text : String) -> Unit {
   match published {
     Ok(_) => ()
     Err(initial_error) =>
-      publish_text_with_windows_readonly_fallback(
-        temporary, path, initial_error,
-      )
+      publish_text_with_windows_readonly_retry(temporary, path, initial_error)
   }
 }
 

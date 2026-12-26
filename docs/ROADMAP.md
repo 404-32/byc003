@@ -240,8 +240,8 @@ is a capability threshold, not an exact line-count copy:
 - the final gate is repeated through three consecutive feature-free audit runs.
 
 The 80-test core threshold was reached on 2026-12-14 and the suite now
-contains 136 tests after the 2026-12-26 three-pass audit, including native CI
-coverage. The formal ledger contains 419 de-duplicated executable scenarios,
+contains 137 tests after the 2026-12-26 follow-up three-pass audit, including native CI
+coverage. The formal ledger contains 421 de-duplicated executable scenarios,
 including
 independent chronology, schema, wide-schema, generated-SQL, SQL-scale,
 snapshot, graph, graph-ingest-scale, graph-run-scale, and stress oracles. The
@@ -369,7 +369,14 @@ overstated its scope. `0.21.10` centralizes fixes for all five areas, adds a
 published transaction phase and fault-injection regressions, and records the
 historic tag/registry provenance boundaries explicitly. The maturity parity
 criteria are claimed only for the latest corrected `0.21.10` release within its
-declared scope.
+declared scope. A second set of three independent passes then found that
+programmatic preserved number text could bypass JSON validation, concurrent
+recovery could act on a pre-lock manifest and delete newly committed outputs,
+the generic read-only move-aside fallback had an unmanifested hard-kill window,
+and published recovery accepted missing outputs. `0.21.11` fixes those root
+causes, makes generic/read-only publication atomic after clearing the attribute,
+revalidates manifests after locks, and claims maturity only for the latest
+`0.21.11` release.
 
 ## Project verification gate
 

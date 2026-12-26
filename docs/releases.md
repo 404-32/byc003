@@ -8,7 +8,7 @@ cached package state.
 
 `scripts/verify_package_archive.py` first builds the local archive with
 `moon package --list`, extracts it into a fresh directory, checks every packaged
-source bytes and CLI/example document, then runs strict checking, all 136 tests,
+source bytes and CLI/example document, then runs strict checking, all 137 tests,
 default+native event report generation, snapshot creation, default+native
 snapshot-backed reporting, and six default/native public API tests from a
 separate local workspace consumer.
@@ -27,8 +27,8 @@ separate local workspace consumer.
 7. Runs strict checking and six public API tests in the consumer, covering
    graph queries, static-event idempotency, static-job status, defensive
    source-event snapshots, parsed-JSON schema decoding, exact decimal integer
-   validation, mixed-family decoder rejection, graph view immutability, and
-   Python-consumer timestamp compatibility. The
+   validation, mixed-family decoder rejection, graph view immutability,
+   global Run UUID ownership, and Python-consumer timestamp compatibility. The
    same six public API tests are also executed on the native target.
 8. Executes the installed CLI from the exact downloaded package archive through
    `demo`, `validate`, `validate-json`, `impact`, `impact-json`, offline HTML
