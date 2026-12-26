@@ -399,3 +399,31 @@ confirmed defects were fixed and verified together before one patch release.
   and passed all 18 installed CLI workflows. The corrected process-tree
   interruption test passed on Windows locally and is recorded in
   [release-evidence-0.21.7.json](release-evidence-0.21.7.json).
+
+## 2026-12-26 boundary audit and 0.21.8 remediation
+
+- **P3 SQL reserved identifiers:** the initial reserved-keyword set still
+  accepted common standard keywords such as `CHECK`, `COLUMN`, `CONSTRAINT`,
+  `SCHEMA`, `PROCEDURE`, `TRIGGER`, `MERGE`, `TRUNCATE`, `RETURNING`,
+  `TRANSACTION`, and `PREPARE` as unquoted table, column, or alias names.
+  The complete standard/common set is now rejected and covered by core and
+  CLI regressions.
+- **P2 Windows read-only output replacement:** staging a replacement for an
+  existing file with the Windows read-only attribute attempted `rename` over
+  the protected destination, failed publication, and then rollback could not
+  replace the same read-only path. Commit now falls back by moving the old
+  output into its manifest-tracked backup, publishing the stage, and cleaning
+  the backup; rollback uses the tracked stage path to quarantine a
+  replace-blocked destination before restoring. POSIX keeps the direct atomic
+  replacement path.
+- Fresh property verification passed 120 exact-decimal duplicate pairs, 150
+  generated valid URIs with invalid controls, and RFC 3339 valid/illegal
+  leap-second boundaries. The formal ledger increases to 407 scenarios
+  (column lineage 21, adapter 50).
+- The final `0.21.8` candidate passed the complete pre-publication gate once:
+  toolchain, interfaces, release build, fmt, strict check, 135 core tests on
+  default/Wasm GC/JS/native, package archive extraction and replay,
+  CLI/input/snapshot matrices, 407-scenario ledger, all graph/chronology/schema/
+  column/report oracles and scale guards, OpenLineage schema and Python consumer
+  checks, MoonFrame current-workspace default/native tests, benchmark smoke,
+  and `moon package --list`.

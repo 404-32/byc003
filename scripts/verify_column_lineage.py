@@ -189,6 +189,21 @@ REJECTED = [
         "SELECT where.id FROM orders AS where",
         "reserved SQL keyword 'where'",
     ),
+    (
+        "reserved-check-column",
+        "SELECT a.check FROM orders AS a",
+        "reserved SQL keyword 'check'",
+    ),
+    (
+        "reserved-constraint-table",
+        "SELECT a.id FROM constraint AS a",
+        "reserved SQL keyword 'constraint'",
+    ),
+    (
+        "reserved-schema-alias",
+        "SELECT schema.id FROM orders AS schema",
+        "reserved SQL keyword 'schema'",
+    ),
 ]
 
 RESOURCE = [

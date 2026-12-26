@@ -9,6 +9,7 @@ import json
 import os
 import signal
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1091,6 +1092,42 @@ def main() -> int:
         ):
             raise AssertionError(
                 "successful transaction did not replace existing outputs cleanly"
+            )
+
+        readonly_parquet = root / "readonly-replace.parquet"
+        readonly_events = root / "readonly-replace.ndjson"
+        readonly_parquet.write_bytes(b"readonly-old-parquet")
+        readonly_events.write_bytes(b"readonly-old-events")
+        os.chmod(readonly_parquet, stat.S_IREAD)
+        os.chmod(readonly_events, stat.S_IREAD)
+        try:
+            readonly_replace = run(
+                [
+                    args.moon,
+                    "run",
+                    "cmd/main",
+                    "--",
+                    str(FIXTURE),
+                    str(readonly_parquet),
+                    str(readonly_events),
+                    "aaaaaaaa-0000-4000-8000-000000000005",
+                    "2026-12-22T22:08:00Z",
+                    "2026-12-22T22:09:00Z",
+                ],
+                ADAPTER,
+            )
+        finally:
+            os.chmod(readonly_parquet, stat.S_IWRITE | stat.S_IREAD)
+            os.chmod(readonly_events, stat.S_IWRITE | stat.S_IREAD)
+        if (
+            "adapter: 4 input rows" not in readonly_replace.stdout
+            or readonly_parquet.read_bytes()[:4] != b"PAR1"
+            or not readonly_events.is_file()
+            or list(root.glob(".moonlineage-tmp-*"))
+        ):
+            raise AssertionError(
+                "existing read-only outputs must be replaced cleanly without "
+                f"breaking rollback state: {readonly_replace.stderr}"
             )
 
         oversized_csv = root / "oversized.csv"

@@ -419,11 +419,42 @@ async fn rollback_adapter_transaction(
         _ => return Err("cannot inspect transaction backup: \{entry.backup}")
       }
       if backup_exists {
-        @fs.rename(entry.backup, entry.output, replace=true) catch {
-          error =>
-            return Err(
-              "cannot restore \{entry.output} from transaction backup: \{error}",
-            )
+        let restored : Result[Unit, String] = Ok(
+          @fs.rename(entry.backup, entry.output, replace=true),
+        ) catch {
+          error => Err(error.to_string())
+        }
+        match restored {
+          Ok(_) => ()
+          Err(initial_error) =>
+            if entry.stage.is_empty() {
+              return Err(
+                "cannot restore \{entry.output} from transaction backup: \{initial_error}",
+              )
+            } else {
+              @fs.remove(entry.stage, allow_missing=true) catch {
+                error =>
+                  return Err(
+                    "cannot prepare transaction staging path for rollback \{entry.stage}: \{error}",
+                  )
+              }
+              @fs.rename(entry.output, entry.stage, replace=false) catch {
+                error =>
+                  return Err(
+                    "cannot quarantine replace-blocked output \{entry.output}: \{error}",
+                  )
+              }
+              @fs.rename(entry.backup, entry.output, replace=true) catch {
+                error => {
+                  @fs.rename(entry.stage, entry.output, replace=true) catch {
+                    _ => ()
+                  }
+                  return Err(
+                    "cannot restore \{entry.output} from transaction backup: \{error}",
+                  )
+                }
+              }
+            }
         }
       } else {
         let output_exists = @fs.exists(entry.output) catch { _ => false }
@@ -484,11 +515,41 @@ async fn commit_adapter_transaction(
         "cannot publish transaction output without a staging path: \{entry.output}",
       )
     }
-    @fs.rename(entry.stage, entry.output, replace=true) catch {
-      error =>
-        return Err(
-          "cannot publish \{entry.output} from transaction staging: \{error}",
-        )
+    let published : Result[Unit, String] = Ok(
+      @fs.rename(entry.stage, entry.output, replace=true),
+    ) catch {
+      error => Err(error.to_string())
+    }
+    match published {
+      Ok(_) => ()
+      Err(initial_error) =>
+        if !entry.existed {
+          return Err(
+            "cannot publish \{entry.output} from transaction staging: \{initial_error}",
+          )
+        } else {
+          // On Windows, replacing a read-only destination fails. Move the
+          // existing output into its manifest-tracked backup, publish the
+          // stage, and let normal commit cleanup remove the old file.
+          @fs.remove(entry.backup, allow_missing=false) catch {
+            error =>
+              return Err(
+                "cannot publish \{entry.output} from transaction staging: \{initial_error}; cannot prepare transaction backup: \{error}",
+              )
+          }
+          @fs.rename(entry.output, entry.backup, replace=false) catch {
+            error =>
+              return Err(
+                "cannot publish \{entry.output} from transaction staging: \{initial_error}; cannot move existing output: \{error}",
+              )
+          }
+          @fs.rename(entry.stage, entry.output, replace=false) catch {
+            error =>
+              return Err(
+                "cannot publish \{entry.output} from transaction staging after fallback: \{error}",
+              )
+          }
+        }
     }
   }
   @fs.remove(transaction.manifest_path, allow_missing=false) catch {

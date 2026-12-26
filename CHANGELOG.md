@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.21.8
+
+- Complete the reserved SQL keyword rejection set for unquoted identifiers,
+  covering additional standard and common keywords such as `CHECK`, `COLUMN`,
+  `CONSTRAINT`, `SCHEMA`, `PROCEDURE`, `TRIGGER`, `MERGE`, `TRUNCATE`,
+  `RETURNING`, `TRANSACTION`, and `PREPARE`.
+- Replace existing adapter outputs on Windows even when they carry the
+  read-only attribute. The transaction first attempts the normal atomic rename;
+  if replacement is blocked, it moves the existing file into its
+  manifest-tracked backup, publishes the staged output, and lets normal commit
+  cleanup remove the old file. Rollback likewise uses the tracked stage path to
+  quarantine a replace-blocked destination before restoring the backup.
+- Add reserved-keyword and read-only-output regressions. The formal scenario
+  inventory increases to 407 scenarios (column lineage 21, adapter 50).
+
 ## 0.21.7
 
 - Make the staged-interruption adapter regression terminate the entire

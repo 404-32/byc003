@@ -288,6 +288,7 @@ test "column lineage rejects unsupported non-ASCII and reserved identifiers" {
   for
     reserved in [
       "SELECT a.id FROM select AS a", "SELECT a.from FROM orders AS a", "SELECT where.id FROM orders AS where",
+      "SELECT a.check FROM orders AS a", "SELECT a.id FROM constraint AS a", "SELECT schema.id FROM orders AS schema",
     ] {
     match @moonlineage.parse_column_lineage_sql(reserved) {
       Ok(_) => fail("expected reserved identifier to fail")

@@ -13,12 +13,12 @@ real data-pipeline workflow using both MoonFrame and MoonLineage:
 6. emit START and COMPLETE OpenLineage RunEvents with schema facets.
 
 MoonFrame is pinned to `0.10.0` in the standalone module. MoonLineage is
-declared as `404-32/moonlineage@0.21.7`. To prevent adapter changes from
+declared as `404-32/moonlineage@0.21.8`. To prevent adapter changes from
 silently bypassing the library under review without making root builds depend
 on MoonFrame, the module verifier copies the repository into a temporary
 workspace mapping the adapter to current local source. It also copies the
 adapter into an isolated temporary project and runs the same tests through the
-published `0.21.7` dependency, preserving both checks.
+published `0.21.8` dependency, preserving both checks.
 
 ## Run
 
@@ -115,7 +115,11 @@ system temporary directory. Both new outputs are fully prepared in
 same-directory staging files before existing outputs are copied to synced
 backups; existing outputs therefore remain visible and readable throughout
 generation, and each publication step atomically replaces one output with its
-completed stage. Handled failures restore any replaced output automatically.
+completed stage. On Windows, if an existing read-only output blocks the direct
+rename, the transaction moves it into its manifest-tracked backup, publishes
+the staged file, and cleans the backup after commit; rollback quarantines a
+replace-blocked destination through its tracked stage path before restoring.
+Handled failures restore any replaced output automatically.
 On interruption, `moon run cmd/main -- recover <run-id>` validates the
 resolved manifest paths, restores replaced outputs, removes staging files, and
 deletes the manifest. Manifest, output, backup, and staging paths must be
@@ -205,7 +209,7 @@ targets.
 `scripts/verify_moonframe_adapter_module.py` checks both resolutions in
 temporary directories: a generated workspace member against current local
 source and an isolated copy against published
-`404-32/moonlineage@0.21.7`. Both run strict checks, 10 default-target tests,
+`404-32/moonlineage@0.21.8`. Both run strict checks, 10 default-target tests,
 and 10 native tests.
 
 ## Dependencies and licensing

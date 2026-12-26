@@ -241,7 +241,7 @@ is a capability threshold, not an exact line-count copy:
 
 The 80-test core threshold was reached on 2026-12-14 and the suite now
 contains 135 tests after the 2026-12-26 boundary audit, including native CI
-coverage. The formal ledger contains 403 de-duplicated executable scenarios,
+coverage. The formal ledger contains 407 de-duplicated executable scenarios,
 including
 independent chronology, schema, wide-schema, generated-SQL, SQL-scale,
 snapshot, graph, graph-ingest-scale, graph-run-scale, and stress oracles. The
@@ -356,9 +356,12 @@ adapter outputs before atomically replacing files, keeps pre-publication
 interruption recoverable, rejects reserved SQL identifiers and trailing
 `demo`/`help` arguments, preserves schema-valid RunEvent `dataset` and
 DatasetEvent `run` extensions, benchmarks full upstream traversal, and
-reconstructs all variant facet containers in independent consumer checks. The
-maturity parity criteria are claimed only for the latest corrected `0.21.7`
-release within its declared scope.
+reconstructs all variant facet containers in independent consumer checks.
+Further boundary review completed the reserved SQL keyword set and fixed
+pre-publication replacement of existing Windows read-only outputs, including
+manifest-tracked fallback and rollback handling; `0.21.8` carries those fixes.
+The maturity parity criteria are claimed only for the latest corrected
+`0.21.8` release within its declared scope.
 
 ## Project verification gate
 

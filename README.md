@@ -1,14 +1,14 @@
 # MoonLineage
 
 [![CI](https://github.com/404-32/byc003/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/404-32/byc003/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/404-32/byc003?display_name=tag&sort=semver&color=4f46e5)](https://github.com/404-32/byc003/releases/tag/v0.21.7)
-[![Mooncakes](https://img.shields.io/badge/Mooncakes-404--32%2Fmoonlineage%400.21.7-0ea5e9)](https://mooncakes.io/package/404-32/moonlineage)
+[![Release](https://img.shields.io/github/v/release/404-32/byc003?display_name=tag&sort=semver&color=4f46e5)](https://github.com/404-32/byc003/releases/tag/v0.21.8)
+[![Mooncakes](https://img.shields.io/badge/Mooncakes-404--32%2Fmoonlineage%400.21.8-0ea5e9)](https://mooncakes.io/package/404-32/moonlineage)
 [![License](https://img.shields.io/github/license/404-32/byc003?color=22c55e)](LICENSE)
 [![MoonBit](https://img.shields.io/badge/MoonBit-1.0.0--rc1%2B-7c3aed)](https://www.moonbitlang.com/)
 
-**Release:** [GitHub Release v0.21.7](https://github.com/404-32/byc003/releases/tag/v0.21.7) ·
-**Package:** [404-32/moonlineage@0.21.7](https://mooncakes.io/package/404-32/moonlineage) ·
-**Evidence:** [release-evidence-0.21.7.json](docs/release-evidence-0.21.7.json)
+**Release:** [GitHub Release v0.21.8](https://github.com/404-32/byc003/releases/tag/v0.21.8) ·
+**Package:** [404-32/moonlineage@0.21.8](https://mooncakes.io/package/404-32/moonlineage) ·
+**Evidence:** [audit and release verification](docs/audits.md)
 
 MoonLineage is an OpenLineage-compatible data lineage graph and change-impact
 analysis library written primarily in MoonBit.
@@ -111,11 +111,11 @@ and can also verify `MOONBIT_EXPECTED_VERSION` during an exact local audit.
 The core suite has 135 meaningful tests on the default target, Wasm GC, JS, and
 native targets. The adapter verifier also runs 10 MoonFrame tests both in a
 temporary current-source workspace and against published dependencies, and the
-formal scenario ledger contains 403 de-duplicated executable scenarios.
+formal scenario ledger contains 407 de-duplicated executable scenarios.
 The package archive verifier extracts the generated Mooncakes ZIP and reruns
 strict checking, all 135 tests, event/snapshot report workflows, and five
 default/native public API tests from a separate local consumer workspace.
-The `0.21.7` release completed the feature-free audit passes and fresh-consumer
+The `0.21.8` release completed the feature-free audit passes and fresh-consumer
 registry gate; the maturity parity criteria are satisfied for this declared
 scope. It includes the offline HTML/SVG report, snapshot-backed reporting,
 package self-containment checks, and the hardening batch recorded in the
@@ -254,10 +254,10 @@ MoonLineage requires MoonBit `moonc >= 1.0.0-rc1`.
 Install the published package:
 
 ```bash
-moon add 404-32/moonlineage@0.21.7
+moon add 404-32/moonlineage@0.21.8
 ```
 
-The published `0.21.7` package includes the offline `report` command, snapshot
+The published `0.21.8` package includes the offline `report` command, snapshot
 queries, and the verified release workflows described in this file.
 
 Build from source:
@@ -395,7 +395,7 @@ Optional output schema facets use the OpenLineage schema shape:
 
 ## Development roadmap
 
-Both numerical maturity thresholds are exceeded. The `0.21.7` release is the
+Both numerical maturity thresholds are exceeded. The `0.21.8` release is the
 latest verified Mooncakes edition. Subsequent development focuses on
 correctness and release hardening: review production, CLI, adapter,
 verification, packaging, and documentation areas; construct adversarial cases;
