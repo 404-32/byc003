@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.9
+
+- Clear the Windows read-only attribute with `attrib.exe -R` before removing
+  manifest-tracked old outputs, quarantined rollback files, or stale staging
+  files. `0.21.8` could publish a Windows read-only replacement successfully
+  but leave the read-only old file at its hidden backup path because ordinary
+  deletion preserved the attribute.
+- Keep the complete reserved SQL keyword set and read-only replacement
+  fallback from `0.21.8`; the adapter end-to-end suite now confirms both output
+  publication and complete temporary-file cleanup.
+
 ## 0.21.8
 
 - Complete the reserved SQL keyword rejection set for unquoted identifiers,

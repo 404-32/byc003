@@ -427,3 +427,17 @@ confirmed defects were fixed and verified together before one patch release.
   column/report oracles and scale guards, OpenLineage schema and Python consumer
   checks, MoonFrame current-workspace default/native tests, benchmark smoke,
   and `moon package --list`.
+- Post-publication adapter end-to-end verification exposed incomplete cleanup
+  for the read-only fallback: Windows preserved the read-only attribute when
+  moving the old output into its backup path, so ordinary deletion left the
+  hidden backup behind. `0.21.9` clears the read-only attribute through
+  `attrib.exe -R` on Windows before deleting tracked backups, quarantined
+  rollback files, and stale stages; the full adapter suite confirms outputs
+  publish and temporary files are fully removed.
+- The final `0.21.9` candidate passed the complete pre-publication gate once:
+  toolchain, interfaces, release build, fmt, strict check, 135 core tests on
+  default/Wasm GC/JS/native, package archive extraction and replay,
+  CLI/input/snapshot matrices, 407-scenario ledger, all graph/chronology/schema/
+  column/report oracles and scale guards, OpenLineage schema and Python consumer
+  checks, MoonFrame current-workspace default/native tests, benchmark smoke,
+  and `moon package --list`.

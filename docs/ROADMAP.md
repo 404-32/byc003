@@ -361,7 +361,7 @@ Further boundary review completed the reserved SQL keyword set and fixed
 pre-publication replacement of existing Windows read-only outputs, including
 manifest-tracked fallback and rollback handling; `0.21.8` carries those fixes.
 The maturity parity criteria are claimed only for the latest corrected
-`0.21.8` release within its declared scope.
+`0.21.9` release within its declared scope.
 
 ## Project verification gate
 

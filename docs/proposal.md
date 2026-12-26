@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.21.8`
+- 本次申报版本：`0.21.9`
 
 ## 项目定位
 
@@ -135,8 +135,9 @@ SQL 文本在分词前限制为 1 MiB。
 同时拒绝列级 SQL 保留字误用和 CLI 多余参数，补齐 OpenLineage 2.0.2 `oneOf`
 允许的 RunEvent `dataset`、DatasetEvent `run` 扩展无损保留，修正上游基准为空查询
 的问题，并让 DatasetEvent/JobEvent 独立消费者验证重建全部 Facet 容器。
-`0.21.8` 进一步补全标准及常用 SQL 保留字集合，并修复 Windows 只读已有输出在
-事务替换时被拒绝的问题，使用清单跟踪的备份回退与回滚路径。
+`0.21.8`/`0.21.9` 进一步补全标准及常用 SQL 保留字集合，并修复 Windows 只读
+已有输出在事务替换时被拒绝及旧备份清理失败的问题，使用清单跟踪的备份回退、
+回滚路径和 Windows 只读属性清理。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 源码已按模型、图存储/摄取/查询、事件身份、JSON 编解码、URI、Schema、
@@ -151,7 +152,7 @@ MoonFrame CSV→Parquet 到影响查询、报告、快照和破坏性 Schema 阻
 持久化和重放，并提供进程内事件/任务/运行/数据集索引与有序邻接表；增量数据库
 存储、持久化二级索引及更大规模性能调优仍列入后续计划。
 
-验收产物包括：已发布至 Mooncakes 的 `0.21.8` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
+验收产物包括：已发布至 Mooncakes 的 `0.21.9` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及
 CI、README、架构、兼容范围、许可证、来源说明和
-`docs/release-evidence-0.21.8.json` 精确消费证据。
+`docs/release-evidence-0.21.9.json` 精确消费证据。

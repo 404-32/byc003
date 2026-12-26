@@ -410,6 +410,28 @@ async fn copy_transaction_backup(
 }
 
 ///|
+async fn remove_transaction_file(path : String) -> Result[Unit, String] {
+  if @path.sep == '\\' {
+    let exists = @fs.exists(path) catch { _ => false }
+    if exists {
+      ignore(
+        @process.run(
+          "attrib.exe",
+          ["-R", path],
+          stdout=@process.ProcessOutput::Discard,
+          stderr=@process.ProcessOutput::Discard,
+          no_console_window=true,
+        ),
+      )
+    }
+  }
+  @fs.remove(path, allow_missing=true) catch {
+    error => return Err(error.to_string())
+  }
+  Ok(())
+}
+
+///|
 async fn rollback_adapter_transaction(
   transaction : AdapterTransaction,
 ) -> Result[Unit, String] {
@@ -432,8 +454,9 @@ async fn rollback_adapter_transaction(
                 "cannot restore \{entry.output} from transaction backup: \{initial_error}",
               )
             } else {
-              @fs.remove(entry.stage, allow_missing=true) catch {
-                error =>
+              match remove_transaction_file(entry.stage) {
+                Ok(_) => ()
+                Err(error) =>
                   return Err(
                     "cannot prepare transaction staging path for rollback \{entry.stage}: \{error}",
                   )
@@ -471,8 +494,9 @@ async fn rollback_adapter_transaction(
       }
     }
     if !entry.stage.is_empty() {
-      @fs.remove(entry.stage, allow_missing=true) catch {
-        error =>
+      match remove_transaction_file(entry.stage) {
+        Ok(_) => ()
+        Err(error) =>
           return Err(
             "cannot remove transaction staging file \{entry.stage}: \{error}",
           )
@@ -531,8 +555,9 @@ async fn commit_adapter_transaction(
           // On Windows, replacing a read-only destination fails. Move the
           // existing output into its manifest-tracked backup, publish the
           // stage, and let normal commit cleanup remove the old file.
-          @fs.remove(entry.backup, allow_missing=false) catch {
-            error =>
+          match remove_transaction_file(entry.backup) {
+            Ok(_) => ()
+            Err(error) =>
               return Err(
                 "cannot publish \{entry.output} from transaction staging: \{initial_error}; cannot prepare transaction backup: \{error}",
               )
@@ -557,9 +582,7 @@ async fn commit_adapter_transaction(
   }
   for entry in [transaction.parquet, transaction.events] {
     if entry.existed {
-      @fs.remove(entry.backup, allow_missing=true) catch {
-        _ => ()
-      }
+      ignore(remove_transaction_file(entry.backup))
     }
   }
   Ok(())
