@@ -600,3 +600,21 @@ confirmed defects were fixed and verified together before one patch release.
   executable scenarios, including invalid preserved-number grammar, concurrent
   recovery after commit, missing published-output rejection, and two-platform
   crash-atomic read-only replacement.
+- Fix commit `c591184d2696dd695fcf5f5ee56aa88e922f7257` passed the complete
+  pre-publication gate once: toolchain minimum, interfaces, release build, fmt,
+  strict check, 137 core tests on default/Wasm GC/JS/native, package archive
+  extraction and six default/native consumer API tests, CLI/input/snapshot
+  matrices, 421-scenario ledger, all graph/chronology/schema/column/report
+  oracles and scale guards, OpenLineage 2.0.2 schema plus Python consumer
+  reconstruction, current-source adapter tests/E2E including concurrent recovery
+  and missing published-output faults, benchmark smoke, and `moon package
+  --list`.
+- `moon publish --dry-run` and `moon publish` returned `200 OK`. A clean
+  exact-version consumer installed `404-32/moonlineage@0.21.11`, matched all 40
+  committed file hashes, passed six default/native public API tests and all
+  eighteen installed CLI workflows. Current-source and published-dependency
+  MoonFrame suites passed 11/11 on default and native, followed by the complete
+  CSV/Parquet/OpenLineage, concurrent recovery, published-output presence,
+  read-only atomic replacement, cleanup-fault, concurrency, and failure checks.
+  Evidence is in
+  [release-evidence-0.21.11.json](release-evidence-0.21.11.json).

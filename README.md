@@ -8,7 +8,7 @@
 
 **Release:** [GitHub Release v0.21.11](https://github.com/404-32/byc003/releases/tag/v0.21.11) ·
 **Package:** [404-32/moonlineage@0.21.11](https://mooncakes.io/package/404-32/moonlineage) ·
-**Evidence:** [audit and release verification](docs/audits.md)
+**Evidence:** [release-evidence-0.21.11.json](docs/release-evidence-0.21.11.json)
 
 MoonLineage is an OpenLineage-compatible data lineage graph and change-impact
 analysis library written primarily in MoonBit.
