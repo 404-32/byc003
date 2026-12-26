@@ -1,0 +1,401 @@
+# Independent audit log
+
+This file records feature-free audit rounds with reproducible evidence. Random
+oracles are development checks and supplement, rather than replace, committed
+CI scenarios.
+
+## 2026-12-24 feature-free round
+
+### Defects found and corrected
+
+- HTML report control and bidirectional formatting characters were initially
+  written as numeric HTML entities, which browsers decode back to active
+  formatting controls. Reports now use visible `\u{...}` escapes and enforce a
+  no-script/no-network Content-Security-Policy.
+- Report source labels embedded the caller-provided absolute input path,
+  leaking local directory layout and making identical reports differ by
+  machine. Labels now use only the input basename.
+- Long entity-expandable labels could amplify a bounded input into a very large
+  HTML string. Reports now cap list/SVG rendering, truncate visible SVG labels,
+  estimate worst-case output before rendering, and retain an exact 8 MiB
+  post-render byte check. The first estimate counted upstream dataset labels
+  only once even though each appears in both an SVG tooltip and the HTML list;
+  the preflight now counts both full occurrences while keeping downstream
+  dataset and job labels at one, with a line-limit-compliant three-label
+  regression that previously bypassed the estimate. A companion valid
+  downstream-only boundary verifies the tighter model avoids false rejection.
+- Concurrent report writers, failed unknown-target generation, oversized
+  generation, invalid snapshot input, and snapshot-backed reporting now have
+  explicit atomicity, preservation, equivalence, and scale regressions.
+- The package archive verifier now rejects `_build`, cache, `.mooncakes`,
+  `__pycache__`, `.pyc`, and workspace entries; extracts the generated
+  Mooncakes ZIP; and runs core tests, event and snapshot reports on both default
+  and native targets, and five public API tests from a separate local workspace
+  consumer on default and native targets. The exact-release consumer verifier
+  now also requires the installed event report to byte-match the packaged
+  example, checks graph/CSP markers, and normalizes only the source basename to
+  assert snapshot/event report byte equivalence.
+
+### Random and differential oracles
+
+All checks below were executed against the current MoonBit implementation in
+addition to the committed 132-test and 393-scenario gates:
+
+| Check | Result |
+| --- | --- |
+| Python `Decimal` equivalence for 3,000 generated event lines | 268 unique values matched exactly |
+| Extreme UTC-offset chronology pairs | 100/100 status selections matched |
+| Random cyclic graph reachability, both directions (two seeds) | 65 graphs, all referenced targets matched |
+| Random nested schema compatibility trees | 60/60 change sets and exit codes matched |
+| Generated multi-branch `UNION ALL` SQL | 60/60 source/order/input mappings matched |
+| Independent RFC 3986 URI guard | 125/125 syntax acceptance results matched |
+| Official OpenLineage 2.0.2 schema on random mixed events | 60/60 validated after round trip |
+| Mixed-family hostile-name snapshot round trips | 120/120 lossless and replayable |
+| Malformed JSON mutation corpus | 153 rejected cleanly, 7 still-valid variants parsed |
+| Multi-run shuffled lifecycle status | 40 randomized three-run jobs matched |
+| Concurrent in-place snapshot updates | 20 parallel writers retained all 21 events |
+| Event/snapshot HTML report oracle (two seeds) | 65 random graphs byte-equivalent except source label |
+| Hostile-label report budget bound | 30 randomized reports stayed below predicted upper bounds |
+| Independent report budget oracle | 30 deterministic mixed graphs stayed below the upper bound; 6/6 oversized preflights preserved old output |
+| Huge malicious report preflight | 10.8 MiB input rejected in 0.72s, old output preserved |
+| 10,000-event release report scale | 6,847-byte bounded report in 1.015s standalone (up to about 3.4s under full-gate load) |
+
+### Commands and CI
+
+The full local gate passed: toolchain check, `moon info`, release build, format,
+strict check, 132 tests on default/Wasm GC/JS/native, package archive plus local
+consumer, report scale, CLI/input/snapshot matrices and oracles, graph/schema/
+SQL/column scales, MoonFrame adapter module and interoperability, official
+OpenLineage Schema and Python consumer, benchmark smoke, and `moon package
+--list`.
+
+GitHub Actions is configured to use the explicit MoonBit `pre-release` channel
+and never cancel an in-progress `main` run. The `0.21.1` release contains this
+audit batch; final publication and exact-version consumer evidence follow.
+
+## 2026-12-24 final release audit
+
+After the feature-free code audit above, the release was rechecked through three
+consecutive feature-free passes on the release candidate. No new product
+feature was added during these passes.
+
+### Pass 1: runtime, tests, and package archive
+
+- Re-ran the full local product gate at the bumped release manifest: toolchain
+  minimum, `moon info`, release build, formatting, strict check, 132 tests on
+  default/Wasm GC/JS/native, self-contained package archive with default/native
+  report modes and five default/native consumer API tests, CLI/input/snapshot
+  matrices, all independent oracles, scale/stress guards, official OpenLineage
+  Schema and Python consumer checks, benchmark smoke, and `moon package --list`.
+- Added byte-for-content comparison to the package archive verifier, so a
+  present file with altered content can no longer pass extraction checks.
+- The 30-case independent report-budget oracle and six preserved-output
+  preflight cases passed.
+
+### Pass 2: registry artifact and fresh consumer
+
+- The first dry-run from the deeply nested checkout with a non-ASCII Windows
+  user path hit MoonBit's legacy path-length limitation while checking extracted
+  core sources. Repeating the same committed tree from short ASCII path
+  `C:\ml\mlrel20261224` passed `moon publish --dry-run` with `202 Accepted`.
+- `0.21.0` published successfully, then exposed a verifier defect rather than a
+  package defect: the exact consumer script hashed raw Windows CRLF working-tree
+  bytes while Git and Mooncakes use canonical LF bytes. The committed package
+  content was verified to match the Git blob for all 40 source/interface/
+  manifest files.
+- The verifier now hashes committed `HEAD` Git blobs, and the package verifier
+  compares normalized source content. `0.21.1` was committed, dry-run checked,
+  published with `200 OK`, and verified from a fresh exact-version consumer.
+- [release-evidence-0.21.1.json](release-evidence-0.21.1.json) records 40/40
+  source hashes, exact version installation, five default and five native public
+  API assertions, and all eighteen installed CLI workflows. Installed event and
+  snapshot reports also passed packaged-example byte equality, CSP/graph checks,
+  and source-basename-normalized equivalence.
+- `verify_moonframe_adapter_module.py` passed 10 default and 10 native tests in
+  both the temporary current-source workspace and the isolated published
+  `0.21.1` dependency project. The end-to-end CSV-to-Parquet adapter and failure
+  checks also passed.
+
+### Pass 3: requirements, documentation, and maturity gate
+
+- Rechecked all nine acceptance requirements, Apache-2.0 license, pinned
+  OpenLineage/MoonFrame third-party notices, public repository history, README
+  installation/usage/limitations, runnable examples, CI coverage, and test
+  counts.
+- Checked every local Markdown link, all 393 de-duplicated executable scenarios,
+  stale version references, and release evidence consistency. Historical
+  `0.20.x`/`0.21.0` changelog entries remain intentionally, and no current
+  installation or dependency reference points to a superseded version.
+- At the completion of this release pass, no known P0/P1 correctness defect
+  remained and the parity gate was recorded as satisfied for `0.21.1`.
+  A subsequent independent boundary audit found three missed cases, so that
+  earlier claim is superseded by the corrected `0.21.2` verification below.
+
+## 2026-12-25 external boundary audit and 0.21.2 remediation
+
+### Defects found and corrected
+
+- **P1 run identity:** UUID validation accepted upper- and lowercase spellings,
+  but per-job and graph run indexes used raw event strings. START with a
+  lowercase RFC 9562 UUID followed by COMPLETE with uppercase letters created
+  two run records and reported `active_runs=1`. Run-index keys now normalize
+  ASCII `A-F` to `a-f`; stored source events, snapshots, and the first observed
+  `run_id` spelling remain unchanged for lossless replay and auditability.
+- **P2 leap-second placement:** `:60` was accepted at every time-of-day/date.
+  Standard validation now subtracts the explicit offset and requires
+  `23:59:60 UTC` on a known positive IERS leap-second date from `1972-06-30`
+  through `2016-12-31` (27 dates, including `2016-12-31`). Equivalent local
+  offsets are accepted; ordinary minutes and unknown/future dates are rejected.
+  The policy and update procedure are documented in `docs/event-semantics.md`
+  and mirrored by the independent chronology oracle.
+- **P2 report identity:** concatenating `namespace/name` made
+  `(namespace=a/b, name=c)` and `(namespace=a, name=b/c)` render as the same
+  visible and tooltip label `a/b/c`. Dataset and job labels now render as
+  explicit quoted `namespace="..." · name="..."` fields with quote/backslash
+  escaping, preserving HTML/control/Bidi safety and bounded
+  rendering while keeping the two identities distinct.
+
+### Regression and release evidence
+
+- Core tests increased to 133, adding mixed-case UUID run identity, source-view
+  preservation, snapshot replay, known leap-second offsets, illegal leap-minute
+  rejection, and invalid future-date coverage. Adapter fixtures use the known
+  `2016-12-31T23:59:60Z` instant and reject `2026-12-01T12:34:60Z` before
+  outputs are created.
+- CLI scenarios increased to 396 (CLI 74), adding case-variant `status-json`,
+  `validate`/`validate-json` illegal-leap rejection, and ambiguous namespace/
+  name HTML report regressions. The checked-in report example and README/social
+  screenshots were regenerated from the fixed CLI.
+- Full local and Windows/Linux CI gates, package archive, `0.21.2` publication,
+  exact fresh-consumer hashes/API/18 CLI workflows, and MoonFrame current plus
+  published-dependency tests are recorded in
+  [release-evidence-0.21.2.json](release-evidence-0.21.2.json) and the final CI
+  run. That release gate was superseded by the next full-project audit below.
+
+## 2026-12-25 full-project audit and 0.21.4 remediation
+
+### Defects found and corrected
+
+- **P2 graph-level UUID idempotency:** `0.21.2` unified per-run state indexing
+  for RFC 9562 UUID case variants, but graph source-event buckets,
+  fingerprints, and exact equality still used the raw `runId` string. Two
+  otherwise identical START events differing only by UUID letter case were
+  counted as two de-duplicated RunEvents (`input_events=2, run_events=2`
+  instead of `run_events=1`). Event identity now uses a canonical UUID-case
+  encoding view for buckets, fingerprints, and exact equality, while the stored
+  source event keeps its first accepted spelling for lossless snapshots and
+  replay. START/RUNNING/OTHER/COMPLETE remain distinct states.
+- **P2 plain-CLI identity ambiguity:** the `0.21.2` quoted namespace/name fix
+  was initially applied only to HTML reports. Plain `impact`, `upstream`,
+  `demo`, and `status` output still rendered `(namespace=a/b, name=c)` and
+  `(namespace=a, name=b/c)` as identical `a/b/c` lines. Shared
+  quote/backslash-escaped `namespace="..." · name="..."` helpers now drive
+  terminal lists, target/job/schema diagnostics, and HTML reports together,
+  while JSON retains separate fields and `qualified_name()` remains a public
+  compatibility helper.
+- Refreshed the ignored screenshot generator's old `0.21.1` footer/chip text
+  and stale `132 tests`/`393 scenarios` statistics so regenerated CLI and
+  Social Preview artwork identify `0.21.4`, `133`, and `397`; this was
+  generated-asset metadata, not product behavior.
+
+### Full-project coverage and fresh adversarial checks
+
+- Manifest/docs/evidence: version, dependencies, license/third-party notices,
+  links, release evidence and CI state reviewed. The README roadmap still
+  described pre-release audit/final-publish work and was updated to the
+  post-release audit and patch-release process.
+- Time/RFC 3339/IERS: fetched the authoritative IANA `leap-seconds.list` and
+  compared all 27 positive leap-second dates (excluding the initial 1972-01-01
+  TAI-UTC step) against implementation, independent chronology oracle, and core
+  fixture. All three matched 27/27. Converted every known leap second through
+  seven positive/negative timezone offsets: 27/27 accepted; wrong local minute
+  and future `2026-12-01T12:34:60Z` cases rejected 11/11. A separate randomized
+  RFC 3339 corpus accepted 100 valid dates/times/offsets/fractions and rejected
+  50 invalid calendar, time, offset, fractional, and trailing-character forms.
+- Graph/UUID: fresh 434-event mixed-case corpus with 84 case-only semantic
+  duplicates produced 350 de-duplicated RunEvents and 25 active runs exactly;
+  another 30 pairs combining UUID case, reordered object keys, and equivalent
+  numeric spellings collapsed 60 inputs to 30 RunEvents exactly.
+  Core regression covers duplicate START suppression, mixed-case COMPLETE
+  merging, first-spelling preservation, and snapshot replay. The independent
+  chronology oracle canonicalizes UUID run keys and adds a mixed-case
+  START/COMPLETE scenario; chronology scenarios increase to 43 and the formal
+  ledger to 397. A fresh graph differential over 20 random DAGs queried two
+  targets in both directions and matched ordered datasets and affected jobs
+  40/40.
+- SQL column lineage: fresh 60-case independent differential over random 1–3
+  table INNER JOINs, mixed-case aliases/columns/keywords, multiple projections,
+  and 1–3 UNION ALL branches matched source-table order, output spelling, and
+  input mappings 60/60.
+- Schema compatibility: fresh 40-case recursive differential with dots,
+  backslash escapes, additions/removals/type changes, and missing/boolean
+  nullability matched ordered changes, severity, compatibility, and exit code
+  40/40.
+- URI/OpenLineage: 16 RFC 3986 valid forms (including one-letter schemes,
+  IPvFuture/IPv6 zone IDs, IPv4-embedded IPv6, userinfo, percent encoding) were
+  accepted and 16 malformed forms were rejected. A second independent grammar
+  corpus generated 50 valid hierarchical/opaque URIs (mixing compressed,
+  embedded-IPv4 and zoned IPv6 literals, IPvFuture, userinfo, ports, queries,
+  fragments and percent escapes) and accepted 50/50; 35 newly constructed
+  malformed schemes, host/port/IP literals, escapes and forbidden characters
+  were rejected 35/35 with exit 2, the expected `producer: expected URI`
+  diagnostic, and no partial stdout. Twenty fresh random RunEvents
+  spanning all states, timezone offsets, nested custom facets, schema facets,
+  and extensions round-tripped byte-semantically and passed the official
+  OpenLineage 2.0.2 Schema and Python consumer model 20/20. Separate fresh
+  corpora of 20 DatasetEvents and 20 JobEvents also round-tripped exactly and
+  passed their official Schema and Python model construction.
+- HTML report: five hostile namespace/name pairs containing quotes, backslashes,
+  slash ambiguity, embedded ` · name=` delimiters, newline/tab, and Bidi controls
+  rendered as five distinct quoted identities with visible control escapes.
+  Plain CLI dataset and job labels are asserted distinct for both slash and
+  embedded-delimiter collisions. A 12-label hostile property check matched an
+  independent quote/backslash/control-escaping model 12/12.
+- Snapshot/CLI/adapter: mixed-case UUID snapshot replay and status paths are
+  covered by the strengthened core/CLI regressions. Sixty fresh snapshot type,
+  truncation, and nested-event mutations produced 1 valid accepted case and 59
+  clean rejections with no panic, ICE, or partial stdout. Full local gates,
+  `0.21.4` publication, exact fresh-consumer verification (40/40 hashes, 5
+  default/native API tests, 18 CLI workflows), and MoonFrame current/published
+  tests are recorded in [release-evidence-0.21.4.json](release-evidence-0.21.4.json).
+  The parity gate is claimed only for this latest corrected release within its
+  declared scope.
+- Root JSON parser robustness: 60 fresh insert/delete/replace/truncate,
+  duplicate-key, surrogate-escape, and overflow-number mutations produced 11
+  still-valid cases and 49 clean exit-2 rejections with no panic or partial
+  stdout.
+
+## 2026-12-25 continued full-project audit and 0.21.5 remediation
+
+- **P2 standard facet UUID identity:** two otherwise identical RunEvents whose
+  only difference was the UUID letter case of `ParentRunFacet`
+  `run.runId`/`root.run.runId` produced `input_events=2, run_events=2` instead
+  of one de-duplicated event. The same issue applied to
+  `JobDependenciesRunFacet` `upstream[].run.runId`/`downstream[].run.runId`,
+  and `LineageFacet` `runId` fields in Run, Job, and Dataset events. The source
+  bucket/fingerprint/equality view canonicalized only the top-level run ID,
+  while RFC 9562 makes every UUID occurrence case-insensitive.
+- Event identity now recognizes those three standard facets by their official
+  `_schemaURL` prefix/file name, canonicalizes every standard UUID reference,
+  recursively handles forwarded standard facets, and leaves ordinary custom
+  facet payloads opaque and case-sensitive. Stored source events and snapshots
+  retain the original UUID spelling; only identity comparison uses the
+  canonical view.
+- The core regression exercises RunEvent parent/dependency facets, JobEvent and
+  DatasetEvent lineage facets, lossless snapshot replay, and custom-facet
+  non-normalization. A new CLI scenario validates eight mixed events to four
+  RunEvents/four jobs and snapshots five unique source events, proving both
+  standard normalization and custom isolation. Core tests increase to 134 and
+  the formal executable ledger to 398 (CLI 75).
+- Fresh URI grammar audit: an independent RFC 3986 generator produced 50/50
+  valid hierarchical or opaque URIs accepted (including IPv6 compression,
+  embedded IPv4, zone IDs, IPvFuture, userinfo, port, query, fragment, and
+  percent escapes), while 35/35 invalid schemes, authorities, IP literals,
+  ports, escapes, and forbidden characters were rejected with exit 2, the
+  expected `producer: expected URI` diagnostic, and no partial stdout.
+- Additional code/spec review covered graph ingestion and transitive queries,
+  snapshot replay and nesting limits, schema diff/policy, bounded SQL lineage,
+  HTML/SVG report escaping and budget estimation, CLI atomic/recovery paths,
+  MoonFrame transaction/lock recovery, and the hardened URI/time codecs. No
+  additional defect was confirmed in those paths during this pass; unknown
+  boundaries outside the exercised contract remain a continuing risk.
+- The final `0.21.5` candidate passed the complete pre-publication gate once:
+  toolchain check, generated interfaces, release build, format check, strict
+  check, 134 core tests on default/Wasm GC/JS/native, package archive extraction
+  and 134-test replay, CLI/input/snapshot matrices, 398-scenario ledger,
+  graph/chronology/schema/column/report oracles and scale guards, OpenLineage
+  2.0.2/1.55.0 checks for all event families, MoonFrame current-source default
+  and native tests, benchmark smoke, and `moon package --list`.
+- Fix commit `c9e2f8091c5f6d63d8f76e388d42088a45ef56a3` passed
+  `moon publish --dry-run` and `moon publish` (`200 OK`). A clean exact-version
+  consumer installed `404-32/moonlineage@0.21.5`, matched all 40 committed
+  source/interface/manifest hashes, passed 5 public API tests on default and
+  native targets, and passed all 18 installed CLI workflows. MoonFrame tests
+  then passed against both the current workspace and the published `0.21.5`
+  dependency on default/native targets, followed by the end-to-end CSV, Parquet,
+  OpenLineage, and failure-path adapter check. Machine-readable evidence is in
+  [release-evidence-0.21.5.json](release-evidence-0.21.5.json).
+
+## 2026-12-26 two-pass audit and 0.21.6 remediation
+
+Both audit rounds were read-only until findings were collected, then the
+confirmed defects were fixed and verified together before one patch release.
+
+- **P1 adapter update visibility:** replacing an existing large output moved
+  Parquet and events to backups before new data was generated. A 500,000-row
+  update completed successfully while `out.parquet` was absent for about 6.85
+  seconds. Transactions now allocate same-directory stage paths, fully generate
+  and sync both new outputs while old files stay visible, copy old files to
+  synced temporary backups, and replace each output with an atomic rename.
+  Legacy manifests without `stage` remain recoverable; interruption before
+  publication leaves old outputs unchanged and recovery removes stage files.
+  `run_dataframe_adapter_staged` separates logical dataset identity from the
+  physical staging path.
+- **P3 SQL identifier mode:** common SQL reserved words were accepted as table,
+  column, or alias identifiers (`FROM select`, `a.from`, `AS where`). The
+  bounded parser now rejects them explicitly while preserving supported valid
+  queries and case-insensitive resolution.
+- **P3 CLI argument mode:** `demo` and `help`/`--help`/`-h` silently ignored
+  trailing arguments. They now print usage and exit 2.
+- **OpenLineage top-level compatibility:** the official 2.0.2 `oneOf` accepts a
+  RunEvent extension named `dataset` and a DatasetEvent extension named `run`.
+  Both are now preserved through decode, graph ingestion, CLI round-trip, and
+  snapshots; ambiguous JobEvent/DatasetEvent sibling payloads remain rejected.
+- **Verification and benchmark corrections:** upstream benchmarking now queries
+  the chain tail and measures all `N` upstream datasets instead of an empty
+  result. DatasetEvent and JobEvent Python consumer reconstruction now builds
+  dataset, job, input, and output facet containers and verifies preserved
+  custom properties. Adapter regressions poll during a successful large
+  overwrite and interrupt a transaction before publication, proving old outputs
+  remain visible and recovery cleans staged files.
+- **Fresh independent edge corpora:** 276 exact-decimal events collapsed to 138
+  values; 455 valid RFC 3339 timestamps were accepted and 35 invalid forms
+  rejected; 300 valid RFC 3986 URIs were accepted and 39 invalid forms rejected;
+  120 random nested Schema Diff cases, 340 chronology order/equal-instant
+  cases, 200 valid SQL lineage cases, and 60 random cyclic graph queries all
+  matched independent Python expectations. Ninety OpenLineage Schema mutations
+  produced no case where MoonLineage accepted a root-schema-invalid event; all
+  differences were stricter constraints.
+- Core tests increase to 135 and the formal executable ledger to 403 scenarios
+  (column lineage 18, adapter 49).
+- The final `0.21.6` candidate passed the complete pre-publication gate once:
+  toolchain, interfaces, release build, fmt, strict check, 135 core tests on
+  default/Wasm GC/JS/native, package archive extraction and 135-test replay,
+  CLI/input/snapshot matrices, 403-scenario ledger, all graph/chronology/schema/
+  column/report oracles and scale guards, OpenLineage 2.0.2/1.55.0 consumer
+  checks with DatasetEvent/JobEvent facet reconstruction, MoonFrame current
+  workspace default/native tests, full-traversal benchmark smoke, and
+  `moon package --list`.
+- Fix commit `ffe425164b1403f834709479cf05b657d5473d6d` passed
+  `moon publish --dry-run` and `moon publish` (`200 OK`). A clean exact-version
+  consumer installed `404-32/moonlineage@0.21.6`, matched all 40 committed
+  source/interface/manifest hashes, passed 5 public API tests on default and
+  native targets, and passed all 18 installed CLI workflows. MoonFrame tests
+  then passed against both current source and the published `0.21.6` dependency
+  on default/native targets, followed by the full CSV, Parquet, OpenLineage,
+  visible-overwrite, interruption-recovery, and failure-path checks.
+  Machine-readable evidence is in
+  [release-evidence-0.21.6.json](release-evidence-0.21.6.json).
+
+## 2026-12-26 post-release CI correction and 0.21.7
+
+- The `0.21.6` Windows CI job passed, but Ubuntu failed in the newly added
+  staged-interruption adapter test. The test called `kill()` only on the
+  `moon run` launcher; on Linux the adapter child remained alive, completed
+  publication, and changed the outputs before the assertion ran. This was a
+  cross-platform test-harness defect rather than a rollback failure in the
+  adapter transaction.
+- The verifier now creates a POSIX session for that subprocess and terminates
+  the full process group with `SIGKILL`; Windows uses `taskkill /F /T` to kill
+  the same process tree. Both platforms therefore test the intended
+  pre-publication interruption before recovery.
+- `0.21.7` contains the deterministic cross-platform harness correction and
+  keeps the `0.21.6` product fixes, 135 core tests, and 403-scenario inventory
+  unchanged.
+- Fix commit `9a3db6287e0a2a83aae925c06bdba6071a7d0cb6` passed
+  `moon publish --dry-run` and `moon publish` (`200 OK`). A clean exact-version
+  consumer installed `404-32/moonlineage@0.21.7`, matched all 40 committed
+  source/interface/manifest hashes, passed 5 default/native public API tests,
+  and passed all 18 installed CLI workflows. The corrected process-tree
+  interruption test passed on Windows locally and is recorded in
+  [release-evidence-0.21.7.json](release-evidence-0.21.7.json).

@@ -2,7 +2,7 @@
   "schema": "moonlineage.release-consumer-verification.v1",
   "package": "404-32/moonlineage",
   "version": "0.21.2",
-  "source_commit": "51db6feab07aabe741589e01b38da31f9d0e2aad",
+  "source_commit": "de7bc03400d860bf2631ac4c0bf2d914d3efced9",
   "installed_exact_version": true,
   "public_api_test_passed": true,
   "native_public_api_test_passed": true,
