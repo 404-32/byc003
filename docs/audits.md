@@ -450,3 +450,24 @@ confirmed defects were fixed and verified together before one patch release.
   targets, followed by the full CSV/Parquet/OpenLineage, visible-overwrite,
   read-only replacement, interruption-recovery, and failure checks. Evidence is
   in [release-evidence-0.21.9.json](release-evidence-0.21.9.json).
+
+### 0.21.9 post-release coverage review
+
+- Re-read manifest/tag/CI/docs, OpenLineage event families and facets, graph/run
+  identity, snapshots, schema compatibility, bounded SQL, CLI routing,
+  HTML/SVG reporting, adapter transaction/lock/recovery paths, and independent
+  verification scripts after the `0.21.9` release.
+- All 118 entries in the SQL reserved-keyword table were exercised through the
+  current native CLI and rejected when used as unquoted projection identifiers.
+- Sixty fresh snapshot mutations (truncation, deletion, structural replacement,
+  version mismatch, wrong container types, and incomplete events) produced four
+  still-valid documents and 56 clean exit-2 rejections with no panic, ICE, or
+  partial stdout.
+- Fifteen random OpenLineage RunEvents spanning every run state, timezone
+  offsets, run/job facets, schema facets, and output facets passed the pinned
+  official JSON Schema, Python consumer construction, and lossless CLI
+  round-trip.
+- No new reproducible correctness defect was confirmed in this coverage pass,
+  so no additional product version was created. Remaining watch items are
+  platform file metadata preservation for unusual existing destinations and
+  database-backed scale beyond the documented in-memory snapshot boundary.
