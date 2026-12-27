@@ -633,3 +633,11 @@ confirmed defects were fixed and verified together before one patch release.
   tests, CLI/input/snapshot matrices, 421 scenarios, all oracles and scale
   guards, OpenLineage 2.0.2/Python consumer checks, current-source adapter
   11/11 on default/native plus E2E, and benchmark smoke.
+- Fix commit `b2d80918b535073b5a006338c3a0380e0ad8491b` passed
+  `moon publish --dry-run` and `moon publish` (`200 OK`). A clean consumer under
+  rc3 installed `404-32/moonlineage@0.21.12`, matched all 40 committed
+  root/CLI/adapter file hashes (including the regenerated rc3 `.mbti` headers),
+  passed six default/native API tests and all eighteen installed CLI workflows.
+  Current-source and published-dependency adapter suites passed 11/11 on
+  default/native, followed by the complete E2E fault/recovery suite. Evidence
+  is in [release-evidence-0.21.12.json](release-evidence-0.21.12.json).
