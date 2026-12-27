@@ -618,3 +618,18 @@ confirmed defects were fixed and verified together before one patch release.
   read-only atomic replacement, cleanup-fault, concurrency, and failure checks.
   Evidence is in
   [release-evidence-0.21.11.json](release-evidence-0.21.11.json).
+
+## Compiler baseline rc3 enforcement (0.21.12)
+
+- The revised contest requirements set `moonc >= 1.0.0-rc3`. CI already used
+  rc3, but the repository checker still accepted rc1/rc2 and README/ACCEPTANCE
+  advertised rc1. The local audit compiler was also rc1.
+- Upgraded the local toolchain to `moon 0.1.20261218` /
+  `moonc v1.0.0-rc3`, raised `MIN_PRERELEASE` to 3, updated all failure
+  diagnostics, the README badge/install baseline, ACCEPTANCE, proposal,
+  roadmap, and nested adapter version.
+- Re-ran the complete candidate gate under rc3: strict checks/build/fmt, 137
+  core tests on default/Wasm GC/JS/native, package archive and six consumer API
+  tests, CLI/input/snapshot matrices, 421 scenarios, all oracles and scale
+  guards, OpenLineage 2.0.2/Python consumer checks, current-source adapter
+  11/11 on default/native plus E2E, and benchmark smoke.

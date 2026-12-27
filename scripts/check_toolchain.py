@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 MIN_RELEASE = (1, 0, 0)
-MIN_PRERELEASE = 1
+MIN_PRERELEASE = 3
 
 
 def main() -> int:
@@ -43,17 +43,17 @@ def main() -> int:
     prerelease = match.group(4)
     if release < MIN_RELEASE:
         raise SystemExit(
-            f"MoonLineage requires moonc >= 1.0.0-rc1; found {raw}"
+            f"MoonLineage requires moonc >= 1.0.0-rc3; found {raw}"
         )
     if release == MIN_RELEASE and prerelease is not None:
         prerelease_match = re.fullmatch(r"rc([1-9]\d*)(?:\.[\w.-]+)?", prerelease)
         if prerelease_match is None:
             raise SystemExit(
-                f"MoonLineage requires moonc >= 1.0.0-rc1; found {raw}"
+                f"MoonLineage requires moonc >= 1.0.0-rc3; found {raw}"
             )
         if int(prerelease_match.group(1)) < MIN_PRERELEASE:
             raise SystemExit(
-                f"MoonLineage requires moonc >= 1.0.0-rc1; found {raw}"
+                f"MoonLineage requires moonc >= 1.0.0-rc3; found {raw}"
             )
 
     suffix = f" (pinned moon {expected_moon})" if expected_moon else ""

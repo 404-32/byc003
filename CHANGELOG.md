@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.12
+
+- Raise the enforced MoonBit compiler baseline from `moonc v1.0.0-rc1` to
+  `moonc v1.0.0-rc3`. `scripts/check_toolchain.py` now rejects rc1/rc2 and
+  earlier pre-releases.
+- Update the README badge, documented tested toolchain (`moon 0.1.20261218` /
+  `moonc v1.0.0-rc3`), installation requirement, and acceptance matrix to match
+  the revised contest baseline.
+- Regenerate package interface headers with the rc3 `moon info` format for the
+  root, CLI, and nested MoonFrame adapter packages.
+- Re-run the full gate and exact-version consumer verification under rc3 on the
+  same 137 core tests, 11 adapter tests, and 421 executable scenarios; update
+  the nested adapter dependency to `404-32/moonlineage@0.21.12`.
+
 ## 0.21.11
 
 - Validate programmatic `Json::number(..., repr=...)` text against RFC 8259

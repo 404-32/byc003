@@ -6,6 +6,9 @@ Mooncakes publication is complete only when the registry artifact can be
 installed by a project that does not share the source checkout's dependencies or
 cached package state.
 
+From `0.21.12` onward, release verification requires
+`scripts/check_toolchain.py` to accept `moonc >= 1.0.0-rc3`.
+
 `scripts/verify_package_archive.py` first builds the local archive with
 `moon package --list`, extracts it into a fresh directory, checks every packaged
 source bytes and CLI/example document, then runs strict checking, all 137 tests,

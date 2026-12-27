@@ -9,7 +9,7 @@
 - Mooncakes 包：`404-32/moonlineage`
 - 项目性质：原创实现，参考 OpenLineage 公开规范
 - 主要实现语言：MoonBit
-- 本次申报版本：`0.21.11`
+- 本次申报版本：`0.21.12`
 
 ## 项目定位
 
@@ -149,6 +149,9 @@ SQL 文本在分词前限制为 1 MiB。
 `0.21.11` 集中修复这些根因：保留数字文本按 RFC 8259 校验；恢复在持锁后重新读取并
 验证清单；通用 CLI 与直接 Parquet API 改为清除只读属性后重试原子重命名；已提交
 阶段恢复必须先确认两个输出均为正常文件。
+根据更新后的参赛要求，`0.21.12` 将最低编译器门槛从 `moonc 1.0.0-rc1` 提升为
+`moonc 1.0.0-rc3`，同步更新工具链检查脚本、README 徽章与安装说明、验收矩阵，
+并在 rc3 下重新执行完整门禁、发布和精确消费者验收。
 最终验收要求中的 MoonBit 编译器门槛、README、构建/检查/测试 CI、可运行示例、
 Mooncakes 发布和 Apache-2.0 许可均有独立复现入口，见 `docs/ACCEPTANCE.md`。
 源码已按模型、图存储/摄取/查询、事件身份、JSON 编解码、URI、Schema、
@@ -163,7 +166,7 @@ MoonFrame CSV→Parquet 到影响查询、报告、快照和破坏性 Schema 阻
 持久化和重放，并提供进程内事件/任务/运行/数据集索引与有序邻接表；增量数据库
 存储、持久化二级索引及更大规模性能调优仍列入后续计划。
 
-验收产物包括：已发布至 Mooncakes 的 `0.21.11` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
+验收产物包括：已发布至 Mooncakes 的 `0.21.12` 库与 CLI、OpenLineage `2.0.2` 兼容事件、
 Schema Facet、无损回写、官方 Schema/同版本消费者/JSON 等价性三重验证，以及
 CI、README、架构、兼容范围、许可证、来源说明和
-`docs/release-evidence-0.21.11.json` 精确消费证据。
+`docs/release-evidence-0.21.12.json` 精确消费证据。

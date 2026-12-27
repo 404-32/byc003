@@ -377,6 +377,10 @@ and published recovery accepted missing outputs. `0.21.11` fixes those root
 causes, makes generic/read-only publication atomic after clearing the attribute,
 revalidates manifests after locks, and claims maturity only for the latest
 `0.21.11` release.
+The revised contest baseline requiring `moonc >= 1.0.0-rc3` is enforced from
+`0.21.12` onward. Calls previously rejected only below rc1 (including rc1 and
+rc2) now fail `scripts/check_toolchain.py`; the full gate and exact consumer
+evidence were regenerated under rc3.
 
 ## Project verification gate
 
